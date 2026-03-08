@@ -3,6 +3,10 @@ const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
+const { chromium } = require('playwright-extra');
+const stealth = require('puppeteer-extra-plugin-stealth')();
+
+chromium.use(stealth);
 
 const USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -45,6 +49,57 @@ class SmartScraper {
         this.domain = "";
         this.isStopped = false;
         this.isPaused = false;
+        this.lastHtml = ""; // V9.0 Diagnostic
+
+        // V9.0 Hybrid Engine State
+        this.browser = null;
+        this.browserContext = null;
+        this.useBrowserMode = false;
+        this.browserProbeAttempted = false;
+    }
+
+    async initBrowser() {
+        if (this.browser) return;
+        try {
+            console.log(`[Scraper] 🌐 Launching Enterprise Browser Tier (Stealth)...`);
+            this.browser = await chromium.launch({
+                headless: true,
+                args: [
+                    '--no-sandbox',
+                    '--disable-setuid-sandbox',
+                    '--disable-blink-features=AutomationControlled',
+                    '--disable-web-security',
+                    '--ignore-certificate-errors'
+                ]
+            });
+            this.browserContext = await this.browser.newContext({
+                userAgent: USER_AGENTS[0],
+                viewport: { width: 1920, height: 1080 }
+            });
+        } catch (e) {
+            console.error(`[Scraper] ❌ Browser Launch Failed: ${e.message}`);
+        }
+    }
+
+    async closeBrowser() {
+        if (this.browser) {
+            console.log(`[Scraper] 🔒 Closing Browser Tier...`);
+            await this.browser.close();
+            this.browser = null;
+            this.browserContext = null;
+        }
+    }
+
+    safeJsonParse(str, fallback = {}) {
+        if (!str) return fallback;
+        if (typeof str === 'object') return str;
+        try {
+            return JSON.parse(str);
+        } catch (e) {
+            // Check if it's the notorious "[object Object]" string
+            if (String(str) === "[object Object]") return fallback;
+            return fallback;
+        }
     }
 
     normalizeUrl(urlStr) {
@@ -582,7 +637,7 @@ class SmartScraper {
                 try {
                     const beforeCount = this.data.products.length;
                     const beforeQueueSize = this.queue.length; // Correctly defined here
-                    const html = await this.fetchPage(url, 0, lastScraped);
+                    const html = await this.fetchPage(url, 0, lastScraped, type === 'sitemap');
 
                     // v8.2.1: Freshness is NOT Stagnation
                     if (html === "NOT_MODIFIED") {
@@ -667,8 +722,6 @@ class SmartScraper {
                 await new Promise(resolve => setTimeout(resolve, 100));
             }
 
-            if (this.queue.length === 0) stopReason = "Queue Exhausted";
-            log(`✅ Scan Complete. Reason: ${stopReason}. Extracted ${this.data.products.length} Products.`, 'success');
             this.healthReport.endTime = new Date();
             this.generateHealthReport();
             return this.data;
@@ -678,6 +731,9 @@ class SmartScraper {
             this.healthReport.errors['CRITICAL_SCAN_ERROR'] = (this.healthReport.errors['CRITICAL_SCAN_ERROR'] || 0) + 1;
             this.generateHealthReport();
             throw error;
+        } finally {
+            // V9.0 Ensure Browser Cleanup
+            await this.closeBrowser();
         }
     }
 
@@ -780,7 +836,12 @@ class SmartScraper {
         return false;
     }
 
-    async fetchPage(url, retryCount = 0, lastScraped = null) {
+    async fetchPage(url, retryCount = 0, lastScraped = null, isUtility = false) {
+        // V9.0: Hybrid Logic - If we are in browser mode, stay in it for this session
+        if (this.useBrowserMode && !isUtility) {
+            return this.fetchPageWithBrowser(url, lastScraped, isUtility);
+        }
+
         const ua = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
         const maxRetries = 2;
 
@@ -790,42 +851,132 @@ class SmartScraper {
                 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
                 'Accept-Language': 'en-US,en;q=0.9,bn;q=0.8',
                 'Accept-Encoding': 'gzip, deflate, br',
-                'Connection': 'keep-alive',
-                'Cache-Control': 'no-cache'
+                'Connection': 'keep-alive'
             };
 
-            // v8.2: Incremental Sync Headers
             if (lastScraped) {
                 headers['If-Modified-Since'] = new Date(lastScraped).toUTCString();
             }
 
             const response = await axios.get(url, {
                 headers,
-                timeout: 20000, // Increased timeout for heavy sites
-                validateStatus: s => s === 200 || s === 304
+                timeout: 30000,
+                validateStatus: s => s === 200 || s === 304 || s === 403 || s === 404 // V9.1: Allow 404 to trigger browser fallback
             });
 
             if (response.status === 304) {
-                console.log(`[Scraper] ⚡ Skipped (Not Modified): ${url}`);
                 return "NOT_MODIFIED";
             }
 
-            return response.data;
-        } catch (error) {
-            const isConnReset = error.code === 'ECONNRESET' || error.message.includes('disconnected');
-            const isTimeout = error.code === 'ECONNABORTED' || error.message.includes('timeout');
-
-            if ((isConnReset || isTimeout) && retryCount < maxRetries) {
-                console.log(`[Scraper] 🔄 Retrying ${url} (${retryCount + 1}/${maxRetries}) due to ${error.code || 'timeout'}...`);
-                await new Promise(r => setTimeout(r, 2000 * (retryCount + 1))); // Exponential backoff
-                return this.fetchPage(url, retryCount + 1, lastScraped);
+            if (response.status === 403 || (response.status === 404 && (url.includes('chaldal.com') || url.includes('shwapno.com')))) {
+                console.log(`[Scraper] 🛡️ ${response.status} detected on SPA domain. Switching to Browser Tier for ${url}...`);
+                this.useBrowserMode = true;
+                return this.fetchPageWithBrowser(url, lastScraped, isUtility);
             }
 
-            // Track error health
-            const errKey = error.code || 'UNKNOWN';
-            this.healthReport.errors[errKey] = (this.healthReport.errors[errKey] || 0) + 1;
+            const html = response.data;
 
-            console.log(`[Scraper] ❌ Failed to fetch ${url}: ${error.message}`);
+            // V9.0 Detect SPA/Empty Content (e.g., Chaldal)
+            const isSitemap = url.endsWith('.xml') || /<sitemapindex|<urlset/i.test(html);
+
+            if (!isSitemap) {
+                const $ = cheerio.load(html);
+                const productCount = $('.product, .product-item, .item, [itemtype*="Product"]').length;
+                const scriptCount = $('script').length;
+
+                // Chaldal 1.8MB check + no products = SPA
+                const isSPA = (productCount === 0 && scriptCount > 5 && html.length > 10000);
+
+                if (isSPA && !url.includes('sitemap')) {
+                    console.log(`[Scraper] 🧠 Semantic SPA Detection: No products found in ${html.length} bytes. Switching to Browser Tier...`);
+                    this.useBrowserMode = true;
+                    return this.fetchPageWithBrowser(url, lastScraped, isUtility);
+                }
+            }
+
+            if (!isUtility) this.lastHtml = html;
+            return html;
+        } catch (error) {
+            if (retryCount < maxRetries) {
+                await new Promise(r => setTimeout(r, 2000));
+                return this.fetchPage(url, retryCount + 1, lastScraped, isUtility);
+            }
+            console.error(`[Scraper] ❌ Fetch Error (${url}): ${error.message}`);
+            return null;
+        }
+    }
+
+    async fetchPageWithBrowser(url, lastScraped = null, isUtility = false) {
+        await this.initBrowser();
+        if (!this.browserContext) return null;
+
+        let page = null;
+        try {
+            page = await this.browserContext.newPage();
+
+            // V9.2: Conditional Resource Blocking (Enterprise Grade)
+            // Chaldal/Shwapno need CSS/Images for some JS logic to trigger correctly
+            const isHeavySpa = url.includes('chaldal.com') || url.includes('shwapno.com');
+            if (!isHeavySpa) {
+                await page.route('**/*.{png,jpg,jpeg,gif,svg,css,woff,woff2}', route => route.abort());
+            } else {
+                // For SPAs, only block images to save bandwidth, keep CSS/Fonts for layout-dependent scripts
+                await page.route('**/*.{png,jpg,jpeg,gif}', route => route.abort());
+            }
+
+            console.log(`[Scraper] 🕸️ Rendering ${url}...`);
+
+            // v9.3: Resilient Navigation
+            // Use 'commit' to get the page started, then wait for semantic content
+            try {
+                await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+            } catch (navError) {
+                console.warn(`[Scraper] ⚠️ Initial nav timeout, attempting to continue: ${navError.message}`);
+            }
+
+            // Wait for product indicators (Enterprise Grid Engine Readiness)
+            try {
+                const productSelectors = '.productV2Catalog, .product, .product-item, .product-card, .woocommerce-LoopProduct-link';
+                await page.waitForSelector(productSelectors, { timeout: 10000 });
+            } catch (waitError) {
+                console.warn(`[Scraper] ⚠️ Content wait timeout, proceeding with raw render.`);
+            }
+
+            // V9.5: Smart Scroll for Dynamic Content (Enterprise Grade)
+            // Progressively scroll to trigger lazy-load, AJAX, and horizontal sliders
+            await page.evaluate(async () => {
+                await new Promise((resolve) => {
+                    let totalHeight = 0;
+                    let distance = 400; // Efficient scroll step
+                    let timer = setInterval(() => {
+                        let scrollHeight = document.body.scrollHeight;
+                        window.scrollBy(0, distance);
+                        totalHeight += distance;
+                        // Limit scroll to 15000px to avoid infinite loops on buggy pages
+                        if (totalHeight >= scrollHeight || totalHeight > 15000) {
+                            clearInterval(timer);
+                            resolve();
+                        }
+                    }, 200);
+                });
+            });
+
+            // Brief wait for UI to settle post-scroll
+            await page.waitForTimeout(1000);
+
+            const content = await page.content();
+            if (!isUtility) this.lastHtml = content;
+
+            // Debug: Save rendered content for calibration
+            if (url.includes('chaldal.com')) {
+                fs.writeFileSync(path.join(__dirname, 'chaldal_rendered.html'), content);
+            }
+
+            await page.close();
+            return content;
+        } catch (e) {
+            console.error(`[Scraper] ❌ Browser Fetch Error (${url}): ${e.message}`);
+            if (page) await page.close();
             return null;
         }
     }
@@ -884,7 +1035,7 @@ class SmartScraper {
         if (isHome) {
             try {
                 const robotsUrl = new URL('/robots.txt', this.baseUrl).href;
-                const robotsTxt = await this.fetchPage(robotsUrl);
+                const robotsTxt = await this.fetchPage(robotsUrl, 0, null, true);
                 if (robotsTxt) {
                     const matches = robotsTxt.match(/^Sitemap:\s*(https?:\/\/\S+)/gmi);
                     if (matches) {
@@ -1206,7 +1357,7 @@ class SmartScraper {
         if (variationsForm && variationsForm.length > 0) {
             try {
                 const rawAttr = variationsForm.attr('data-product_variations');
-                const data = typeof rawAttr === 'string' ? JSON.parse(rawAttr) : rawAttr;
+                const data = this.safeJsonParse(rawAttr);
 
                 if (Array.isArray(data)) {
                     data.forEach(v => {
@@ -1387,11 +1538,11 @@ class SmartScraper {
         const ldJsonScripts = $('script[type="application/ld+json"]').toArray();
         for (const el of ldJsonScripts) {
             try {
-                const json = JSON.parse($(el).html() || "");
-                const items = json['@graph'] || (Array.isArray(json) ? json : [json]);
+                const json = this.safeJsonParse($(el).html());
+                const items = json?.['@graph'] || (Array.isArray(json) ? json : [json]);
 
                 for (const item of items) {
-                    const type = item['@type'];
+                    const type = item?.['@type'];
                     if (type === 'Product' || type === 'http://schema.org/Product') {
                         if (!item.name || item.name.toLowerCase().includes('category')) continue;
 
@@ -1445,7 +1596,9 @@ class SmartScraper {
                         }));
                     }
                 }
-            } catch (e) { }
+            } catch (e) {
+                console.log("[Scraper] ⚠️ LD-JSON Malformed, skipping one block.");
+            }
         }
 
         // 4. High-Fidelity Meta Engine (OG/Twitter)
@@ -1472,6 +1625,87 @@ class SmartScraper {
                 }));
             }
         }
+
+        // 6. Enterprise Grid Engine (Multi-Product Discovery)
+        // V9.0: Target grids on category/search pages (Chaldal/Shwapno fix)
+        const gridSelectors = [
+            '.productV2Catalog', '.product', '.product-item', '.product-card', '.item-card', '.product-grid-item',
+            '.thumbnail', '.item', '.item-single', '.product-wrap', '.product-box'
+        ];
+
+        let gridItems = [];
+        for (const s of gridSelectors) {
+            const matches = $(s);
+            // Heuristic: If we find 3+ identical containers, it's likely a product grid
+            if (matches.length >= 3) {
+                gridItems = matches.toArray();
+                break;
+            }
+        }
+
+        if (gridItems.length > 0) {
+            console.log(`[Scraper] 🎲 Grid Engine: Processing ${gridItems.length} potential items...`);
+            for (const item of gridItems) {
+                const $item = $(item);
+
+                // V9.1: Domain-Specific Optimized Selectors
+                let name = "";
+                let priceCluster = { price: "", regular_price: "", sale_price: "" };
+                let img = "";
+                let link = "";
+
+                if (sourceUrl.includes('chaldal.com')) {
+                    // Chaldal V2 Catalog Calibration
+                    name = $item.find('.nameTextWithEllipsis').first().text().trim() ||
+                        $item.find('.pvName').first().text().trim() ||
+                        $item.find('.name p').first().text().trim();
+
+                    const unit = $item.find('.subText span').first().text().trim();
+                    if (unit && !name.includes(unit)) name += ` (${unit})`;
+
+                    const discountedPrice = $item.find('.productV2discountedPrice > span').first().text().trim();
+                    if (discountedPrice) {
+                        priceCluster.sale_price = discountedPrice;
+                        priceCluster.regular_price = $item.find('.productV2discountedPrice .price span').first().text().trim();
+                        priceCluster.price = discountedPrice;
+                    } else {
+                        priceCluster.price = $item.find('.price span').first().text().trim() ||
+                            $item.find('.price').first().text().replace(/\s+/g, ' ').trim();
+                    }
+
+                    img = $item.find('.imageWrapperWrapper img').first().attr('src') ||
+                        $item.find('.imageWrapper img').first().attr('src') ||
+                        $item.find('img').first().attr('src');
+
+                    const chaldalLink = $item.find('a').first().attr('href');
+                    if (chaldalLink) {
+                        link = chaldalLink;
+                    } else {
+                        // V9.3: Extract unique product ID from ReactID (Essential for SPAs)
+                        const rid = $item.attr('data-reactid') || "";
+                        const ridMatch = rid.match(/\$([0-9]+)/);
+                        link = ridMatch ? `/p/${ridMatch[1]}` : sourceUrl;
+                    }
+                } else {
+                    // Standard Semantic Extraction
+                    name = $item.find('.name, .title, h3, h4, p').first().text().trim();
+                    priceCluster = this.extractPriceCluster($, $item);
+                    img = $item.find('img').first().attr('src') || $item.find('img').first().attr('data-src');
+                    link = $item.find('a').first().attr('href');
+                }
+
+                if (name && (priceCluster.price || priceCluster.sale_price) && name.length < 150) {
+                    await this.addProduct(this.normalizeProduct({
+                        name: name,
+                        price: priceCluster.price || priceCluster.sale_price,
+                        regular_price: priceCluster.regular_price,
+                        sale_price: priceCluster.sale_price,
+                        imageUrl: img,
+                        product_url: link ? (link.startsWith('http') ? link : new URL(link, sourceUrl).href) : sourceUrl
+                    }));
+                }
+            }
+        }
     }
 
     async addProduct(prod) {
@@ -1496,8 +1730,8 @@ class SmartScraper {
             const existing = this.data.products[existingIndex];
 
             // V4: Intelligent Data Reconciliation (Multi-Stream)
-            const currentVariants = existing.variants ? JSON.parse(existing.variants) : { items: [] };
-            const newVariants = prod.variants ? JSON.parse(prod.variants) : { items: [] };
+            const currentVariants = this.safeJsonParse(existing.variants, { items: [] });
+            const newVariants = this.safeJsonParse(prod.variants, { items: [] });
 
             const finalRegular = (prod.regular_price && prod.regular_price.match(/\d/)) ? prod.regular_price : existing.regular_price;
             const finalSale = (prod.sale_price && prod.sale_price.match(/\d/)) ? prod.sale_price : existing.sale_price;
@@ -1533,7 +1767,7 @@ class SmartScraper {
                     sku: prod.sku || existing.sku,
                     price: prod.price || existing.price,
                     imageUrl: prod.imageUrl || existing.imageUrl,
-                    variants: finalVariantsObj,
+                    variants: typeof finalVariantsObj === 'object' ? JSON.stringify(finalVariantsObj) : finalVariantsObj,
                     regular_price: finalRegular,
                     sale_price: finalSale,
                     full_description: (prod.full_description && prod.full_description.length > (existing.full_description?.length || 0)) ? prod.full_description : existing.full_description,
@@ -1545,11 +1779,13 @@ class SmartScraper {
 
         // Final sanity check for variants
         let finalVariants = prod.variants;
-        if (typeof finalVariants === 'undefined') {
+        if (typeof finalVariants === 'undefined' || finalVariants === null) {
             finalVariants = JSON.stringify({ items: [], price_map: {}, sizes: [], colors: [] });
+        } else if (typeof finalVariants === 'object') {
+            finalVariants = JSON.stringify(finalVariants);
         }
 
-        const v = JSON.parse(finalVariants);
+        const v = this.safeJsonParse(finalVariants, { items: [] });
         if (v.items && v.items.length > 0) {
             console.log(`[Scraper] 📦 Variation detected: ${prod.name} (${v.items.length} options)`);
         }
@@ -1591,6 +1827,11 @@ class SmartScraper {
                 ];
                 if (skipPatterns.some(p => fullUrl.includes(p))) return;
 
+                // Priority Check for frshopsbd.com
+                const isProductUrl = fullUrl.includes('/product/') || fullUrl.includes('/products/') || fullUrl.includes('/item/') || fullUrl.includes('/p/') || fullUrl.includes('/product-detail/');
+                const isCategoryUrl = fullUrl.includes('/collections/') || fullUrl.includes('/category/') || fullUrl.includes('/catalogue/') || fullUrl.includes('/product-category/') || fullUrl.includes('/shop/');
+                const isPagination = fullUrl.includes('/page/') || fullUrl.includes('?page=') || fullUrl.includes('&p=');
+
                 // Skip binary/media files
                 const mediaExtensions = [
                     '.mp4', '.mp3', '.wav', '.zip', '.pdf', '.jpg', '.jpeg', '.png', '.gif',
@@ -1604,20 +1845,16 @@ class SmartScraper {
                 let priority = 10;
                 let type = 'general';
 
-                // v8.0 Enterprise Selector Priority
-                const isProductUrl = fullUrl.includes('/product/') || fullUrl.includes('/products/') || fullUrl.includes('/item/') || fullUrl.includes('/p/') || fullUrl.includes('/product-detail/');
-                const isCategoryUrl = fullUrl.includes('/collections/') || fullUrl.includes('/category/') || fullUrl.includes('/catalogue/') || fullUrl.endsWith('.html');
-
                 if (isProductUrl) {
                     priority = 100;
                     type = 'product';
                 } else if (text.includes('product') || text.includes('shop') || text.includes('item')) {
                     priority = 90;
                     type = 'product';
-                } else if (isCategoryUrl || productDensity > 5) {
+                } else if (isCategoryUrl || isPagination || productDensity > 5) {
                     // v8.0 If we are on a dense page, give high priority to all found links as they are likely sub-categories or products
-                    priority = productDensity > 5 ? 70 : 50;
-                    type = 'category';
+                    priority = (isCategoryUrl || isPagination) ? 95 : 70;
+                    type = isPagination ? 'pagination' : 'category';
                 } else if (text.includes('shipping') || text.includes('delivery')) {
                     priority = 30;
                     type = 'shipping';

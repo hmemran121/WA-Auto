@@ -11,6 +11,17 @@ class CrawlerService {
         });
     }
 
+    safeJsonParse(str, fallback = {}) {
+        if (!str) return fallback;
+        if (typeof str === 'object') return str;
+        try {
+            return JSON.parse(str);
+        } catch (e) {
+            if (String(str) === "[object Object]") return fallback;
+            return fallback;
+        }
+    }
+
     async runBackgroundCrawl(processId = null) {
         if (this.isRunning && !processId) return; // Allow manual sync to trigger even if auto is running? No, let's keep it safe.
         if (this.isRunning) {
@@ -85,9 +96,9 @@ class CrawlerService {
                                 const newPrice = String(prod.price || "").replace(/[^0-9.]/g, '');
                                 const priceChanged = oldPrice && newPrice && oldPrice !== newPrice;
 
-                                const oldVariants = existing.variants ? JSON.parse(existing.variants) : { items: [] };
-                                const newVariants = typeof prod.variants === 'string' ? JSON.parse(prod.variants) : (prod.variants || { items: [] });
-                                const variantsExpanded = newVariants.items && oldVariants.items && newVariants.items.length > oldVariants.items.length;
+                                const oldVariants = this.safeJsonParse(existing.variants, { items: [] });
+                                const newVariants = this.safeJsonParse(prod.variants, { items: [] });
+                                const variantsExpanded = (newVariants.items?.length || 0) > (oldVariants.items?.length || 0);
 
                                 result = await dbUtils.updateAIProduct(existing.id, {
                                     sku: prod.sku,
@@ -126,7 +137,7 @@ class CrawlerService {
                                 // Detailed Variation Logs for Terminal 
                                 if (prod.variants) {
                                     try {
-                                        const v = typeof prod.variants === 'string' ? JSON.parse(prod.variants) : prod.variants;
+                                        const v = this.safeJsonParse(prod.variants, { items: [] });
                                         const items = v.items || (Array.isArray(v) ? v : []);
                                         if (items.length > 0) {
                                             log(`   📦 Variations Found: ${items.length} options`, 'info');

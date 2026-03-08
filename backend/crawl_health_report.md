@@ -1,14 +1,10 @@
-# Crawl Health Report: https://www.shwapno.com
+# Crawl Health Report: https://frshopsbd.com
 
-- **Duration:** 36.1s
-- **Total Visited:** 86
-- **Successful:** 81
-- **Skipped (304):** 3
-- **Failed:** 2
+- **Duration:** 1221.9s
+- **Total Visited:** 157
+- **Successful:** 208
+- **Skipped (304):** 0
+- **Failed:** 51
 
 ## Error Distribution
-- `ERR_BAD_REQUEST`: 2
-
-## Persistent Failures (Backlog)
-- [ ] [https://www.shwapno.com/wp-sitemap.xml](https://www.shwapno.com/wp-sitemap.xml) - Error: Network Failure/Timeout
-- [ ] [https://www.shwapno.com/beauty-and-health](https://www.shwapno.com/beauty-and-health) - Error: Network Failure/Timeout
+- `PROC_ERR`: 51

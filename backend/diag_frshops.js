@@ -1,26 +1,43 @@
 const SmartScraper = require('./scraper-service');
+const fs = require('fs');
 
-async function testDiscovery() {
-    const scraper = new SmartScraper();
-    const url = 'https://frshopsbd.com/';
+async function diagFrshops() {
+    console.log("🔍 Diagnosing frshopsbd.com extraction...");
+    const scraper = new SmartScraper("DIAG_FRSHOPS");
+    const url = "https://frshopsbd.com/";
 
-    console.log(`Starting diagnostic scan for ${url}...`);
+    try {
+        const results = await scraper.scan(url, {
+            maxPages: 1,
+            strictSinglePage: true
+        }, (update) => {
+            console.log(`[Update] Status: ${update.status} | Products: ${update.productCount}`);
+        });
 
-    await scraper.scan(url, { maxPages: 200, isApiSync: true }, (update) => {
-        if (update.message) console.log(`[Update] ${update.message}`);
-        if (update.current) console.log(`[Progress] ${update.current}/${update.total} (Products: ${update.productCount})`);
-    });
+        console.log(`\n✅ Scan complete. Total products in results: ${results.products.length}`);
 
-    console.log('\n--- Discovery Results ---');
-    console.log(`Total Visited: ${scraper.visited.size}`);
-    console.log(`Total Products Found: ${scraper.data.products.length}`);
-    console.log(`Discovered Product URLs (Sample 5):`);
-    scraper.data.products.slice(0, 5).forEach(p => console.log(` - ${p.product_url}`));
+        if (scraper.lastHtml) {
+            fs.writeFileSync('frshops_diag.html', scraper.lastHtml);
+            console.log("💾 Saved last HTML to frshops_diag.html");
+        }
 
-    // Check if sitemaps were discovered
-    const sitemaps = scraper.data.visitedUrls.filter(u => u.endsWith('.xml'));
-    console.log(`Sitemaps Visited: ${sitemaps.length}`);
-    sitemaps.forEach(s => console.log(` - ${s}`));
+        // Check for common WooCommerce selectors
+        const cheerio = require('cheerio');
+        const $ = cheerio.load(scraper.lastHtml || "");
+        const productsMatch = $('.product').length;
+        const woodmartMatch = $('.woodmart-product').length;
+        const entryMatch = $('.entry-product').length;
+
+        console.log(`\nDOM Analysis (Raw HTML):`);
+        console.log(`- .product matches: ${productsMatch}`);
+        console.log(`- .woodmart-product matches: ${woodmartMatch}`);
+        console.log(`- .entry-product matches: ${entryMatch}`);
+
+        process.exit(0);
+    } catch (e) {
+        console.error("❌ Diagnostic failed:", e.message);
+        process.exit(1);
+    }
 }
 
-testDiscovery().catch(console.error);
+diagFrshops();
