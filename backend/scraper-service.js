@@ -680,7 +680,9 @@ class SmartScraper {
         }
 
         // Heuristic 2: General fallback keywords
-        const sourceHtml = html || prod.full_description || prod.description || "";
+        // V22.0: Strict - ONLY use residual HTML if provided, do NOT fallback to description text
+        // This ensures Technical Attributes only contains data NOT already in the main description.
+        const sourceHtml = html || "";
 
         const materials = this.extractMaterialsFromHtml(sourceHtml);
         if (materials && !techAttrs.some(a => a.includes(materials))) techAttrs.push(`Materials: ${materials}`);
@@ -1969,7 +1971,12 @@ class SmartScraper {
             if (!finalProd.regular_price && source.regular_price) finalProd.regular_price = source.regular_price;
             if (!finalProd.sale_price && source.sale_price) finalProd.sale_price = source.sale_price;
             if (!finalProd.description && source.description) finalProd.description = source.description;
-            if (!finalProd.full_description && source.full_description) finalProd.full_description = source.full_description;
+            if (!finalProd.full_description && (source.full_description || source.description)) {
+                const newDesc = source.full_description || source.description;
+                if (newDesc.length > (finalProd.full_description?.length || 0)) {
+                    finalProd.full_description = newDesc;
+                }
+            }
             if (!finalProd.imageUrl && source.imageUrl) finalProd.imageUrl = source.imageUrl;
             
             // Variants Patching: If source has more variants, use them (likely higher fidelity)
@@ -1999,16 +2006,29 @@ class SmartScraper {
         const $cleanBody = $.load($.html());
         $cleanBody('script, style, iframe, noscript, form, button, .variations, .woocommerce-variation-add-to-cart, .zoomContainer').remove();
 
-        const shortDescSelectors = ['.product-short-description', '.summary', '.woocommerce-product-details__short-description', '.short-description', '.product-excerpt', '.post-excerpt'];
-        const longDescSelectors = ['.product-description', '#description', '.description', '[itemprop="description"]', '.rte', '.woocommerce-tabs', '.product-tabs-content', '.entry-content', '.fusion-text', '#tab-description', '.product-info-main', '.product-details', '.additional-information', '#tab-additional_information', '.pro-detail', '.product-specs', '.specification-tabs', '.tab-content'];
+        const shortDescSelectors = ['.product-short-description', '.summary', '.woocommerce-product-details__short-description', '.short-description', '.product-excerpt', '.post-excerpt', '.product__text'];
+        const longDescSelectors = [
+            '.product__accordion details:nth-of-type(1) .accordion__content', // Shopify Dawn
+            '.product-description', '#description', '.description', '[itemprop="description"]', 
+            '.rte', '.woocommerce-tabs', '.product-tabs-content', '.entry-content', 
+            '.fusion-text', '#tab-description', '.product-info-main', '.product-details'
+        ];
 
         const shortDescRaw = $cleanBody(shortDescSelectors.join(', ')).first().html();
         const longDescRaw = $cleanBody(longDescSelectors.join(', ')).not(shortDescSelectors.join(', ')).first().html() || $cleanBody(longDescSelectors.join(', ')).first().html();
         const shortDesc = this.cleanHtmlDescription(shortDescRaw);
         const longDesc = this.cleanHtmlDescription(longDescRaw);
 
-        // V13.1: Universal Metadata Extraction
-        const universalMetadata = this.extractUniversalMetadata($, container, (shortDescRaw || "") + (longDescRaw || ""));
+        // V22.1: Residual DOM Segregation (The "Clean Sweep" Approach)
+        // We create a clone of the page and BURY the description elements
+        // so they can't be seen by subsequent extraction engines.
+        const $residual = $.load($.html());
+        const primarySelectors = [...shortDescSelectors, ...longDescSelectors].join(', ');
+        $residual(primarySelectors).remove();
+
+        // Pass the residual's container and the original description text for double-layer pruning
+        const residualHtml = $residual.html();
+        const universalMetadata = this.extractUniversalMetadata($residual, $residual('body'), (shortDescRaw || "") + (longDescRaw || ""));
         finalProd.technical_attributes = universalMetadata.technical_attributes;
 
         // --- ENGINE 1: NEXT.JS DATA (Highest Fidelity) ---
@@ -2026,8 +2046,8 @@ class SmartScraper {
                 price: nextData.main_price || nextData.calculable_price,
                 regular_price: nextData.stroked_price || nextData.main_price,
                 sale_price: nextData.has_discount ? (nextData.main_price || nextData.calculable_price) : "",
-                description: shortDesc || (nextData.description ? this.cleanHtmlDescription(nextData.description).substring(0, 300) : ""),
-                full_description: this.cleanHtmlDescription(nextData.description) || longDesc || "",
+                description: shortDesc, // V22.0: Strict - ONLY take explicit short description for Quick Overview
+                full_description: nextData.description ? this.cleanHtmlDescription(nextData.description) : (longDesc || ""),
                 imageUrl: sailorImage,
                 technical_attributes: nextData.fit ? `Fit: ${nextData.fit}` : ""
             };
@@ -2077,7 +2097,7 @@ class SmartScraper {
                             if (Array.isArray(img)) img = img[0];
                             if (typeof img === 'object') img = img.url || img.contentUrl || img.image;
 
-                            const semanticData = this.intelligentSemanticMapping(item, longDescRaw, item);
+                            const semanticData = this.intelligentSemanticMapping(item, residualHtml, item);
                             patch({
                                 name: item.name,
                                 sku: item.sku || item.mpn || this.extractSKU($, container),
@@ -2104,6 +2124,8 @@ class SmartScraper {
         if (isProductPage && (!finalProd.name || !finalProd.price || finalProd.variants.length === 0)) {
             const priceData = this.extractPriceCluster($, container);
             const variantData = this.extractVariants($, container, sourceUrl);
+            const semanticData = this.intelligentSemanticMapping(finalProd, residualHtml, null);
+            
             patch({
                 name: this.extractName($, container) || pageTitle.split('-')[0].trim(),
                 sku: this.extractSKU($, container),
@@ -2113,6 +2135,7 @@ class SmartScraper {
                 description: shortDesc,
                 full_description: longDesc,
                 imageUrl: this.extractImage($, container),
+                technical_attributes: semanticData.technical_attributes,
                 variants: variantData?.variants || [],
                 price_map: variantData?.price_map || {}
             });
@@ -2348,16 +2371,16 @@ class SmartScraper {
             const metaBody = $meta('body');
 
             // 1. Remove UI Noise (Buttons, Socials, Forms, etc.)
-            metaBody.find('button, form, .social-sharing, .product-share, .add-to-cart, .qty, .quantity, .product-form, script, style, .zoomContainer').remove();
+            metaBody.find('button, form, .social-sharing, .product-share, .add-to-cart, .qty, .quantity, .product-form, script, style, .zoomContainer, .product__tax, .product__title, .price').remove();
 
-            // 2. Exact Description Pruning (Pillar A)
+            // 2. Fallback String Pruning (Pillar B)
             if (descriptionHtml) {
-                const descText = this.cleanHtmlDescription(descriptionHtml);
+                const descText = this.cleanHtmlDescription(descriptionHtml).substring(0, 500); // Check first 500 chars for overlap
                 if (descText.length > 50) {
                     metaBody.find('*').each((i, el) => {
-                        const $el = $(el);
+                        const $el = $meta(el);
                         const text = $el.text().trim();
-                        if (text && text.length > 50 && descText.includes(text) && text.length > descText.length * 0.8) {
+                        if (text && text.length > 50 && descText.includes(text.substring(0, 100))) {
                             $el.remove();
                         }
                     });

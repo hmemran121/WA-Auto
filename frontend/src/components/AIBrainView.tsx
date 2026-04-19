@@ -375,7 +375,7 @@ export default function AIBrainView() {
 
             {/* Content Area */}
             <div className={`flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col overflow-hidden ${activeTab !== 'products' ? 'p-6 overflow-y-auto custom-scrollbar' : 'p-0'}`}>
-                {activeTab === 'profile' && <ProfileTab profile={profile} fetchProfile={fetchProfile} syncVectors={syncVectors} />}
+                {activeTab === 'profile' && <ProfileTab profile={profile} fetchProfile={fetchProfile} syncVectors={syncVectors} activeTab={activeTab} />}
                 {activeTab === 'products' && (
                     <ProductsTab 
                         products={products} 
@@ -384,14 +384,15 @@ export default function AIBrainView() {
                         isFetchingMore={isFetchingMore}
                     />
                 )}
-                {activeTab === 'knowledge' && <KnowledgeTab knowledge={knowledge} fetchKnowledge={fetchKnowledge} syncVectors={syncVectors} />}
-                {activeTab === 'analytics' && <AnalyticsTab stats={aiAnalytics} />}
+                {activeTab === 'knowledge' && <KnowledgeTab knowledge={knowledge} fetchKnowledge={fetchKnowledge} syncVectors={syncVectors} activeTab={activeTab} />}
+                {activeTab === 'analytics' && <AnalyticsTab stats={aiAnalytics} activeTab={activeTab} />}
                 {activeTab === 'logs' && (
                     <LogsTab 
                         logs={aiLogs} 
                         pagination={logsPagination} 
                         fetchLogs={fetchAILogs} 
                         onSelect={setSelectedLog} 
+                        activeTab={activeTab}
                     />
                 )}
             </div>
@@ -421,7 +422,7 @@ export default function AIBrainView() {
     );
 }
 
-function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetchProfile: () => void, syncVectors: (type: 'products' | 'profile' | 'knowledge') => void }) {
+function ProfileTab({ profile, fetchProfile, syncVectors, activeTab }: { profile: any, fetchProfile: () => void, syncVectors: (type: 'products' | 'profile' | 'knowledge') => void, activeTab: string }) {
     const [formData, setFormData] = useState<any>(profile || {});
     const [saving, setSaving] = useState(false);
 
@@ -1266,7 +1267,7 @@ function ProductsTab({ products, fetchProducts, pagination, isFetchingMore }: { 
     );
 }
 
-function KnowledgeTab({ knowledge, fetchKnowledge, syncVectors }: { knowledge: any[], fetchKnowledge: () => void, syncVectors: (type: 'products' | 'profile' | 'knowledge') => void }) {
+function KnowledgeTab({ knowledge, fetchKnowledge, syncVectors, activeTab }: { knowledge: any[], fetchKnowledge: () => void, syncVectors: (type: 'products' | 'profile' | 'knowledge') => void, activeTab: string }) {
     const [adding, setAdding] = useState(false);
     const [formData, setFormData] = useState<any>({ title: '', content: '', type: 'faq' });
 
@@ -1503,7 +1504,7 @@ function VectorSyncConfirmModal({
     );
 }
 
-function AnalyticsTab({ stats }: { stats: any }) {
+function AnalyticsTab({ stats, activeTab }: { stats: any, activeTab: string }) {
     if (!stats) return <div className="p-10 text-center text-gray-400">📊 Loading metrics...</div>;
     const handoverRate = stats.total_replies > 0 ? (stats.handovers / stats.total_replies) * 100 : 0;
     return (
@@ -1547,7 +1548,7 @@ function AnalyticsTab({ stats }: { stats: any }) {
     );
 }
 
-function LogsTab({ logs, pagination, fetchLogs, onSelect }: { logs: any[], pagination: any, fetchLogs: (p: number) => void, onSelect: (log: any) => void }) {
+function LogsTab({ logs, pagination, fetchLogs, onSelect, activeTab }: { logs: any[], pagination: any, fetchLogs: (p: number) => void, onSelect: (log: any) => void, activeTab: string }) {
     return (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col h-full">
             <div className="flex-1 overflow-x-auto p-2">
