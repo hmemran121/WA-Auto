@@ -53,6 +53,19 @@ app.use(cors());
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+// --- Enterprise Modular Routes (EAIOS Production Standard) ---
+try {
+    const authRoutes = require('./core/auth/auth-routes');
+    const adminRoutes = require('./core/admin/admin-routes');
+    const fishRoutes = require('./modules/fish-business/fish-routes');
+    app.use('/api/v1/auth', authRoutes);
+    app.use('/api/v1/admin', adminRoutes);
+    app.use('/api/v1/fish', fishRoutes);
+    console.log('[EAIOS-BOOT] Core Auth, SuperAdmin & Fish Business modules registered.');
+} catch (err) {
+    console.warn('[EAIOS-BOOT] Warning loading modular routes:', err.message);
+}
+
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 

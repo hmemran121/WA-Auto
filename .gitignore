@@ -23,19 +23,21 @@ brain/
 scratch/
 **/scratch/
 
-# Databases
+# Databases & Backups
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
+*.bak
+backend/backups/
 
-# Reports and Diagnostics
+# Coverage and Reports
+coverage/
+backend/coverage/
 backend/crawl_health_report.md
 backend/*.html
 backend/live_out.txt
 backend/price_verification_result.txt
 backend/debug.log
 backend/price_log.txt
-
-

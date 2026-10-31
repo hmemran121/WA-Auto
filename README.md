@@ -47,3 +47,11 @@ You need to run both the backend and frontend servers.
 2.  Scan the QR code with your WhatsApp (Linked Devices).
 3.  Once connected, add customer numbers and send messages.
 4.  Run Full Project : 'npm.cmd run dev'
+
+
+##  PostgreSQL
+
+Email	admin@fishbusiness.com
+Password	Admin@123456
+Role	superadmin (ফুল সিস্টেম কন্ট্রোল, টেন্যান্ট সাসপেন্ড/এক্টিভ, গ্লোবাল নোটিশ পুশ)
+Workspace ID	00000000-0000-0000-0000-000000000001 (আপনার মাছের ব্যবসার প্রাইমারি টেন্যান্ট)

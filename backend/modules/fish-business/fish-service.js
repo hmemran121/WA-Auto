@@ -1,0 +1,352 @@
+/**
+ * ==============================================================================
+ * Fish Business Domain Engine (Modular Extension - Enterprise Standard)
+ * Adaptive Hybrid Architecture: Weight Pricing, Cutting Loss, Dynamic Catalog,
+ * Direct OMS Order Bridge, Spintax Rate Sheet, and Unified Customer Due Ledger
+ * ==============================================================================
+ */
+
+const { query } = require('../../core/database/db-pg');
+const phoneFormatter = require('../../utils/phoneFormatter');
+
+// Dressing loss factors by cutting style
+const DRESSING_LOSS_PERCENT = {
+    whole: 0,             // আস্ত মাছ (No loss)
+    gutted_scaled: 10,    // পেট পরিষ্কার ও আঁশ তোলা (10% loss)
+    steaks: 15,           // পিস/চাকা কাটা (15% loss)
+    fillet: 35            // ফিলে করা (35% loss)
+};
+
+const CUT_STYLE_LABELS = {
+    whole: 'আস্ত মাছ (No Cutting)',
+    gutted_scaled: 'পেট পরিষ্কার ও আঁশ তোলা',
+    steaks: 'চাকা/পিস কাটা',
+    fillet: 'ফিলে/বনলেস',
+    custom: 'কাস্টম কাটিং'
+};
+
+/**
+ * Single item fish order calculation (Backward Compatible)
+ */
+const calculateFishOrder = ({
+    grossWeightKg,
+    pricePerKg,
+    cutStyle = 'whole',
+    iceBoxFee = 0,
+    deliveryCharge = 0,
+    discount = 0
+}) => {
+    const grossWeight = parseFloat(grossWeightKg) || 0;
+    const rate = parseFloat(pricePerKg) || 0;
+    const lossPercent = DRESSING_LOSS_PERCENT[cutStyle] !== undefined ? DRESSING_LOSS_PERCENT[cutStyle] : 0;
+    const estimatedNetWeight = grossWeight * (1 - (lossPercent / 100));
+
+    const fishSubtotal = Math.round(grossWeight * rate);
+    const totalAmount = Math.max(0, fishSubtotal + (parseFloat(iceBoxFee) || 0) + (parseFloat(deliveryCharge) || 0) - (parseFloat(discount) || 0));
+
+    return {
+        grossWeightKg: grossWeight,
+        estimatedNetWeightKg: Number(estimatedNetWeight.toFixed(2)),
+        cutStyle,
+        lossPercent,
+        pricePerKg: rate,
+        fishSubtotal,
+        iceBoxFee: parseFloat(iceBoxFee) || 0,
+        deliveryCharge: parseFloat(deliveryCharge) || 0,
+        discount: parseFloat(discount) || 0,
+        totalAmount
+    };
+};
+
+/**
+ * Adaptive Hybrid Multi-Item Order Calculator
+ * Handles Whole Fish, Gross-Weight Cuts, Net-Weight Cuts, and Mixed Products
+ */
+const calculateHybridOrder = ({
+    items = [],
+    packagingCharge = 0,
+    deliveryCharge = 0,
+    discount = 0,
+    previousDue = 0,
+    amountPaid = 0
+}) => {
+    let subtotal = 0;
+    const processedItems = items.map((item, idx) => {
+        const grossWeight = parseFloat(item.grossWeightKg ?? item.qty) || 1;
+        const rate = parseFloat(item.pricePerKg ?? item.price) || 0;
+        const cutStyle = item.cutStyle || 'whole';
+        const customLoss = item.customLossPct !== undefined ? parseFloat(item.customLossPct) : null;
+        
+        const lossPercent = customLoss !== null && !isNaN(customLoss) 
+            ? customLoss 
+            : (DRESSING_LOSS_PERCENT[cutStyle] !== undefined ? DRESSING_LOSS_PERCENT[cutStyle] : 0);
+        
+        const estimatedNetWeight = Number((grossWeight * (1 - (lossPercent / 100))).toFixed(2));
+        const pricingBasis = item.pricingBasis || 'gross'; // 'gross' | 'net'
+        
+        // If pricing is net weight and cutting was performed, bill by net weight; else bill by gross weight
+        const billableWeight = (pricingBasis === 'net' && cutStyle !== 'whole') ? estimatedNetWeight : grossWeight;
+        const itemTotal = Math.round(billableWeight * rate);
+        
+        subtotal += itemTotal;
+
+        return {
+            id: item.id || `item-${idx + 1}`,
+            productId: item.productId || null,
+            name: item.name || 'মাছ / পণ্য',
+            grossWeightKg: grossWeight,
+            estimatedNetWeightKg: estimatedNetWeight,
+            cutStyle,
+            cutStyleLabel: CUT_STYLE_LABELS[cutStyle] || cutStyle,
+            lossPercent,
+            pricingBasis,
+            pricePerKg: rate,
+            billableWeight,
+            itemTotal,
+            showCuttingOnMemo: item.showCuttingOnMemo !== false
+        };
+    });
+
+    const packFee = parseFloat(packagingCharge) || 0;
+    const delCharge = parseFloat(deliveryCharge) || 0;
+    const disc = parseFloat(discount) || 0;
+    const prevDue = parseFloat(previousDue) || 0;
+    const paid = parseFloat(amountPaid) || 0;
+
+    const currentOrderTotal = subtotal + packFee + delCharge - disc;
+    const grandTotal = Math.max(0, currentOrderTotal + prevDue);
+    const netBalance = Math.max(0, grandTotal - paid);
+
+    return {
+        items: processedItems,
+        subtotal,
+        packagingCharge: packFee,
+        deliveryCharge: delCharge,
+        discount: disc,
+        previousDue: prevDue,
+        currentOrderTotal,
+        grandTotal,
+        amountPaid: paid,
+        netBalance
+    };
+};
+
+/**
+ * Generate Spintax-enabled Morning Fish Market Price List
+ */
+const generateDailyRateSpintax = (items, dateStr = '', customNote = '') => {
+    const today = dateStr || new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    let itemLines = items.map((item) => {
+        const wholesale = item.wholesaleRate || item.purchase_price || '';
+        const retail = item.retailRate || item.price || '';
+        const sizeInfo = item.size || 'স্ট্যান্ডার্ড সাইজ';
+
+        return `🐟 *${item.name}* (${sizeInfo})\n` +
+               (wholesale ? `   • পাইকারি দর: ৳${wholesale} /কেজি\n` : '') +
+               (retail ? `   • খুচরা দর: ৳${retail} /কেজি` : '');
+    }).join('\n\n');
+
+    const template = `{আসসালামু আলাইকুম|নমস্কার|সুপ্রিয় গ্রাহক},\n\n` +
+        `📅 *আজকের তাজা মাছের বাজার দর (${today})*\n` +
+        `{নদী ও সাগরের সম্পূর্ণ ফরমালিনমুক্ত তাজা মাছের সংগ্রহ|আজকের ভোরে সংগৃহীত ফ্রেশ মাছের দরদাম}:\n\n` +
+        `${itemLines}\n\n` +
+        (customNote ? `📌 *বিশেষ দ্রষ্টব্য:* ${customNote}\n\n` : '') +
+        `📦 {প্যাকেজিং: থার্মোকল আইস বক্সে সুরক্ষিত ডেলিভারি|হোম ডেলিভারি সুবিধা আছে}\n` +
+        `📲 {অর্ডার করতে সরাসরি মেসেজে জানান অথবা কল করুন|বুকিংয়ের জন্য আপনার পছন্দ জানান}.\n` +
+        `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ},\n*{CompanyName}*`;
+
+    return template;
+};
+
+/**
+ * Format Professional WhatsApp Memo Text (Adaptive Simple vs Transparent)
+ */
+const formatFishMemo = ({
+    customerName,
+    items = [],
+    packagingCharge = 0,
+    deliveryCharge = 0,
+    discount = 0,
+    previousDue = 0,
+    amountPaid = 0,
+    orderId = ''
+}) => {
+    const calc = calculateHybridOrder({
+        items,
+        packagingCharge,
+        deliveryCharge,
+        discount,
+        previousDue,
+        amountPaid
+    });
+
+    let itemsText = '';
+    calc.items.forEach(it => {
+        const hasCutting = it.cutStyle !== 'whole';
+        if (it.showCuttingOnMemo && hasCutting) {
+            itemsText += `▫️ *${it.name}*\n` +
+                         `   • গ্রস ওজন: ${it.grossWeightKg} কেজি @ ৳${it.pricePerKg.toLocaleString()} = *৳${it.itemTotal.toLocaleString()}*\n` +
+                         `   • কাটিং: ${it.cutStyleLabel} (ডেলিভারি ওজন: ~${it.estimatedNetWeightKg} কেজি)\n`;
+        } else {
+            itemsText += `▫️ *${it.name}* (${it.grossWeightKg} কেজি @ ৳${it.pricePerKg.toLocaleString()}) = *৳${it.itemTotal.toLocaleString()}*\n`;
+        }
+    });
+
+    let memo = `{আসসালামু আলাইকুম|সুপ্রিয় গ্রাহক} *${customerName || 'সম্মানিত ক্রেতা'}*,\n` +
+        `আপনার মাছের অর্ডারের বিস্তারিত বিবরণ নিচে দেওয়া হলো:\n\n` +
+        `${orderId ? `🧾 *অর্ডার আইডি:* #${orderId}\n` : ''}` +
+        `🛒 *মাছের বিবরণ:*\n${itemsText}\n` +
+        `💵 *সাবটোটাল:* ৳${calc.subtotal.toLocaleString()}\n` +
+        (calc.packagingCharge > 0 ? `📦 *আইস ও থার্মোকল বক্স চার্জ:* ৳${calc.packagingCharge.toLocaleString()}\n` : '') +
+        (calc.deliveryCharge > 0 ? `🚚 *ডেলিভারি চার্জ:* ৳${calc.deliveryCharge.toLocaleString()}\n` : '') +
+        (calc.discount > 0 ? `🏷️ *বিশেষ ছাড়:* -৳${calc.discount.toLocaleString()}\n` : '') +
+        (calc.previousDue > 0 ? `📒 *পূর্বের বকেয়া:* ৳${calc.previousDue.toLocaleString()}\n` : '') +
+        `─────────────────────\n` +
+        `💰 *সর্বমোট বিল:* *৳${calc.grandTotal.toLocaleString()}*\n` +
+        (calc.amountPaid > 0 ? `✅ *পরিশোধিত:* ৳${calc.amountPaid.toLocaleString()}\n` : '') +
+        `📌 *অবশিষ্ট বকেয়া:* *৳${calc.netBalance.toLocaleString()}*\n\n` +
+        `📦 {প্যাকেজিং: থার্মোকল আইস বক্সে সুরক্ষিত অবস্থায় পৌঁছে দেওয়া হবে|তাজা মাছ বরফ বক্সে পাঠানো হচ্ছে}.\n` +
+        `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ},\n*{CompanyName}*`;
+
+    return {
+        memoText: memo,
+        calculation: calc
+    };
+};
+
+/**
+ * Fetch live products from intelligent_product_catalog
+ */
+const getFishCatalog = async (tenantId) => {
+    const effectiveTenantId = tenantId || '00000000-0000-0000-0000-000000000001';
+    const res = await query(`
+        SELECT id, name, price, regular_price, sale_price, stock_quantity, stock_status, 
+               category_id, image_url, description
+        FROM intelligent_product_catalog
+        WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001' OR tenant_id IS NULL)
+        ORDER BY updated_at DESC, id DESC;
+    `, [effectiveTenantId]);
+
+    return res.rows;
+};
+
+/**
+ * Add a new fish product to intelligent_product_catalog
+ */
+const addFishProduct = async ({ name, price, stockQuantity = 10, imageUrl = null, tenantId }) => {
+    const targetTenant = tenantId || '00000000-0000-0000-0000-000000000001';
+    const res = await query(`
+        INSERT INTO intelligent_product_catalog (tenant_id, name, price, stock_quantity, stock_status, image_url, source, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, 1, $5, 'manual', NOW(), NOW())
+        RETURNING *;
+    `, [targetTenant, name, String(price || '500'), parseInt(stockQuantity, 10) || 10, imageUrl]);
+    return res.rows[0];
+};
+
+/**
+ * Delete a fish product from intelligent_product_catalog
+ */
+const deleteFishProduct = async (id, tenantId) => {
+    await query(`
+        DELETE FROM intelligent_product_catalog
+        WHERE id = $1 AND (tenant_id = $2 OR tenant_id = '00000000-0000-0000-0000-000000000001' OR tenant_id IS NULL);
+    `, [id, tenantId]);
+    return true;
+};
+
+/**
+ * Bulk update daily prices in intelligent_product_catalog
+ */
+const updateCatalogRates = async (rateUpdates = [], tenantId) => {
+    for (const item of rateUpdates) {
+        if (!item.id || item.price === undefined) continue;
+        await query(`
+            UPDATE intelligent_product_catalog
+            SET price = $1, updated_at = NOW()
+            WHERE id = $2 AND (tenant_id = $3 OR tenant_id = '00000000-0000-0000-0000-000000000001');
+        `, [String(item.price), item.id, tenantId]);
+    }
+    return true;
+};
+
+/**
+ * Save rate sheet into templates table for 1-click campaign scheduling
+ */
+const saveRateSheetTemplate = async ({ tenantId, title, content }) => {
+    const res = await query(`
+        INSERT INTO templates (tenant_id, title, content, category, is_pinned)
+        VALUES ($1, $2, $3, 'মাছের বাজার দর', 1)
+        RETURNING id, title, content, category, created_at;
+    `, [tenantId, title || `মাছের দৈনিক দরপত্র - ${new Date().toLocaleDateString('bn-BD')}`, content]);
+
+    return res.rows[0];
+};
+
+/**
+ * Search customers in customers table for quick auto-complete
+ */
+const searchCustomers = async (searchQuery, tenantId) => {
+    const term = `%${searchQuery.trim()}%`;
+    const res = await query(`
+        SELECT id, name, number, address, previous_due, last_purchase, funnel_notes as notes
+        FROM customers
+        WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001')
+          AND (name ILIKE $2 OR number ILIKE $2)
+        ORDER BY previous_due DESC, name ASC
+        LIMIT 20;
+    `, [tenantId, term]);
+
+    return res.rows;
+};
+
+/**
+ * Fetch customers with outstanding fish credit (বাকির খাতা)
+ */
+const getDueCustomers = async (tenantId, minDue = 50) => {
+    const res = await query(`
+        SELECT id, name, number, company_name, previous_due, last_purchase
+        FROM customers
+        WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001')
+          AND previous_due >= $2
+        ORDER BY previous_due DESC;
+    `, [tenantId, minDue]);
+
+    return res.rows;
+};
+
+/**
+ * Dispatch message via WhatsApp service using global.io
+ */
+const sendWhatsAppMessage = (phone, text) => {
+    if (!phone || !text) throw new Error('Phone number and message text are required');
+    const cleanNumber = phoneFormatter.formatNumber(phone);
+    const chatId = `${cleanNumber}@c.us`;
+
+    if (global.io) {
+        global.io.emit('service_send_message', {
+            chatId,
+            message: text
+        });
+        return { success: true, chatId, dispatched: true };
+    } else {
+        return { success: false, error: 'Socket.io connection to WhatsApp service is offline' };
+    }
+};
+
+module.exports = {
+    DRESSING_LOSS_PERCENT,
+    CUT_STYLE_LABELS,
+    calculateFishOrder,
+    calculateHybridOrder,
+    generateDailyRateSpintax,
+    formatFishMemo,
+    getFishCatalog,
+    addFishProduct,
+    deleteFishProduct,
+    updateCatalogRates,
+    saveRateSheetTemplate,
+    searchCustomers,
+    getDueCustomers,
+    sendWhatsAppMessage
+};
