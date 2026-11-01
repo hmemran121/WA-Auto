@@ -53,6 +53,7 @@ export const useAppData = () => {
                     timestamp: m.timestamp,
                     status: m.status as any,
                     type: m.type as any,
+                    ack: m.ack !== undefined ? m.ack : (m.status === 'read' ? 3 : (m.status === 'delivered' ? 2 : 1)),
                     mediaPath: m.media_path || m.mediaPath,
                     mediaType: m.media_type || m.mediaType,
                     reaction: m.reaction,

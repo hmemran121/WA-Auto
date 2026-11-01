@@ -254,7 +254,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         .map(([phone, messagesRaw]) => {
             const messages = messagesRaw as MessageLog[];
             const lastMsg = messages[messages.length - 1];
-            const savedContact = contacts.find(c => c.phone === phone || c.phone?.replace(/\D/g, '') === phone);
+            const savedContact = contacts.find(c => normalizePhone(c.phone) === normalizePhone(phone) || c.phone === phone);
             const displayName = savedContact?.name || lastMsg.contactName || phone || 'Unknown';
 
             return {
@@ -271,11 +271,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     // Contacts who do NOT have an active chat yet (Address Book)
     const contactsWithoutChats = contacts
         .filter(c => {
-            const clean = c.phone?.replace(/\D/g, '');
+            const clean = normalizePhone(c.phone);
             return clean && clean.length >= 7 && !chats[clean] && !chats[c.phone];
         })
         .map(c => ({
-            phone: c.phone?.replace(/\D/g, '') || c.phone,
+            phone: normalizePhone(c.phone) || c.phone,
             name: c.name || c.phone,
             lastMessage: c.groupNames ? `Group: ${c.groupNames}` : 'Tap to start a new chat',
             time: '',
@@ -425,7 +425,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     }, [showContactInfo, selectedChat]);
     useEffect(() => {
         if (!selectedChat || !socket) return;
-        const currentMessages = chats[selectedChat] || [];
+        const selectedKey = normalizePhone(selectedChat);
+        const currentMessages = chats[selectedKey] || chats[selectedChat] || [];
         
         // If we have very few messages for this chat (e.g. < 20),
         // proactively fetch the latest history from the database to fill the gap.
@@ -434,7 +435,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             console.log(`[ChatBox] Proactively fetching history for ${selectedChat} (Current: ${currentMessages.length})`);
             setLoadingHistory(true);
             scrollAnchoringRef.current = null;
-            socket.emit('fetch-more-history', { chatId: selectedChat, lastMsgId: undefined, limit: 40 });
+            socket.emit('fetch-more-history', { chatId: selectedKey || selectedChat, rawChatId: selectedChat, lastMsgId: undefined, limit: 40 });
         }
     }, [selectedChat, socket]);
 
@@ -495,25 +496,29 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const fetchMoreHistory = () => {
         if (!selectedChat || loadingHistory || !hasMoreHistory || activeMessages.length === 0) return;
 
-        const firstMsgId = activeMessages[0].whatsappId;
-        if (recentFetchIdRef.current !== firstMsgId) {
+        const firstMsg = activeMessages[0];
+        const firstMsgId = firstMsg.whatsappId || firstMsg.id;
+        if (recentFetchIdRef.current !== String(firstMsgId)) {
             console.log('[ChatBox] Triggering fetch-more-history for:', firstMsgId);
-            recentFetchIdRef.current = firstMsgId;
+            recentFetchIdRef.current = String(firstMsgId);
             setLoadingHistory(true);
 
             // Scroll Anchoring: Record the top message's position
-            const firstMsgElement = scrollRef.current?.querySelector(`[data-message-id="${firstMsgId}"]`);
+            const firstMsgElement = scrollRef.current?.querySelector(`[data-message-id="${firstMsg.whatsappId}"]`) ||
+                                   scrollRef.current?.querySelector(`[data-message-id="${firstMsg.id}"]`);
             if (firstMsgElement) {
                 const rect = firstMsgElement.getBoundingClientRect();
                 scrollAnchoringRef.current = {
-                    id: firstMsgId,
+                    id: String(firstMsg.whatsappId || firstMsg.id),
                     top: rect.top
                 };
             }
 
             socket.emit('fetch-more-history', {
-                chatId: selectedChat,
-                lastMsgId: firstMsgId
+                chatId: normalizePhone(selectedChat) || selectedChat,
+                rawChatId: selectedChat,
+                lastMsgId: firstMsgId,
+                limit: 30
             });
         }
     };
@@ -1180,7 +1185,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             )}
 
                                             <motion.div
-                                                data-message-id={msg.whatsappId}
+                                                data-message-id={msg.whatsappId || msg.id}
                                                 // If bulk messages (initial load), skip animation entirely to save CPU and stop jitter
                                                 initial={activeMessages.length > 10 ? false : { opacity: 0, y: 10, scale: 0.95 }}
                                                 animate={{ opacity: 1, y: 0, scale: 1 }}

@@ -148,7 +148,7 @@ class PostgresAdapter {
         const hasReturning = /RETURNING\s+/i.test(pgSql);
         let appendedReturningId = false;
 
-        if (isInsert && !hasReturning && !pgSql.includes('ON CONFLICT DO NOTHING')) {
+        if (isInsert && !hasReturning) {
             // Strip trailing semicolon
             pgSql = pgSql.replace(/;\s*$/, '') + ' RETURNING id';
             appendedReturningId = true;

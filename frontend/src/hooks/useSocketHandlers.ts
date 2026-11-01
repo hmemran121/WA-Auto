@@ -73,6 +73,7 @@ export const useSocketHandlers = ({
                         timestamp: data.timestamp || new Date().toISOString(),
                         status: 'sent',
                         type: 'sent',
+                        ack: 1,
                         mediaPath: data.media_path,
                         mediaType: data.media_type,
                         quotedMsg: data.quotedMsg,
@@ -93,13 +94,18 @@ export const useSocketHandlers = ({
 
             socket.on('message_status_update', (data: any) => {
                 const wId = data.whatsappId || data.whatsapp_id;
+                const tempWId = data.tempWhatsappId;
+                const msgDbId = data.id ? String(data.id) : null;
                 const shortId = wId && String(wId).includes('_') ? String(wId).split('_').pop() : wId;
                 setMessageLogs(prev => prev.map(log => {
-                    const matches = log.whatsappId === wId ||
+                    const matches = 
+                        (msgDbId && String(log.id) === msgDbId) ||
+                        (tempWId && log.whatsappId === tempWId) ||
+                        (wId && log.whatsappId === wId) ||
                         (shortId && log.whatsappId && log.whatsappId.includes(shortId)) ||
                         (wId && log.whatsappId && String(wId).includes(log.whatsappId));
                     return matches
-                        ? { ...log, status: data.status, ack: data.ack }
+                        ? { ...log, whatsappId: wId || log.whatsappId, status: data.status, ack: data.ack }
                         : log;
                 }));
             });
@@ -156,7 +162,7 @@ export const useSocketHandlers = ({
                 console.error('WhatsApp Send Error:', data.error);
             });
 
-            socket.on('history_loaded', (data: { chatId: string, messages: any[] }) => {
+            socket.on('history_loaded', (data: { chatId: string, rawChatId?: string, messages: any[] }) => {
                 const cleanChatId = data.chatId?.replace(/\D/g, '') || data.chatId;
                 setMessageLogs(prev => {
                     const newMessages = data.messages.map((m: any) => {
@@ -170,7 +176,7 @@ export const useSocketHandlers = ({
                             content: m.text || m.content,
                             timestamp: m.timestamp,
                             status: m.status || 'read',
-                            ack: m.ack,
+                            ack: m.ack !== undefined ? m.ack : (m.status === 'read' ? 3 : (m.status === 'delivered' ? 2 : 1)),
                             type: m.type as any,
                             mediaPath: m.media_path || m.mediaPath,
                             mediaType: m.media_type || m.mediaType,
@@ -179,8 +185,31 @@ export const useSocketHandlers = ({
                         };
                     });
 
-                    const filteredNew = newMessages.filter(nm => !prev.some(p => p.id === nm.id || (p.whatsappId && p.whatsappId === nm.whatsappId) || (p.phone?.replace(/\D/g, '') === nm.phone?.replace(/\D/g, '') && p.content === nm.content && Math.abs(new Date(p.timestamp).getTime() - new Date(nm.timestamp).getTime()) < 3000)));
-                    return [...prev, ...filteredNew].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+                    // Update existing messages if status or ack improved
+                    const updatedPrev = prev.map(p => {
+                        const match = newMessages.find(nm => 
+                            (nm.whatsappId && p.whatsappId && nm.whatsappId === p.whatsappId) ||
+                            (nm.id && String(p.id) === String(nm.id))
+                        );
+                        if (match) {
+                            return {
+                                ...p,
+                                status: match.status || p.status,
+                                ack: match.ack !== undefined ? match.ack : p.ack
+                            };
+                        }
+                        return p;
+                    });
+
+                    const filteredNew = newMessages.filter(nm => 
+                        !updatedPrev.some(p => 
+                            (nm.whatsappId && p.whatsappId && nm.whatsappId === p.whatsappId) ||
+                            (nm.id && String(p.id) === String(nm.id)) ||
+                            (p.phone?.replace(/\D/g, '') === nm.phone?.replace(/\D/g, '') && p.content === nm.content && Math.abs(new Date(p.timestamp).getTime() - new Date(nm.timestamp).getTime()) < 3000)
+                        )
+                    );
+
+                    return [...updatedPrev, ...filteredNew].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
                 });
             });
 

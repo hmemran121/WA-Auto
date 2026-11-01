@@ -1070,8 +1070,29 @@ io.on('connection', async (socket) => {
         }
     });
 
+    socket.on('service_outgoing_message_created', async (data) => {
+        const { whatsappId, to, body, ack } = data;
+        const cleanNumber = phoneFormatter.formatNumber(to);
+        try {
+            const bound = await db.bindRealWhatsAppId(cleanNumber, body, whatsappId);
+            if (bound && bound.id) {
+                console.log(`[Hub] 🔗 Successfully bound real WA ID ${whatsappId} to message ${bound.id} (Replaced: ${bound.temp_whatsapp_id})`);
+                io.emit('message_status_update', {
+                    id: bound.id,
+                    whatsapp_id: whatsappId,
+                    whatsappId: whatsappId,
+                    tempWhatsappId: bound.temp_whatsapp_id,
+                    status: ack >= 3 ? 'read' : (ack === 2 ? 'delivered' : 'sent'),
+                    ack
+                });
+            }
+        } catch (e) {
+            console.error('[Hub] Error in service_outgoing_message_created handler:', e.message);
+        }
+    });
+
     socket.on('service_message_ack', async (data) => {
-        const { whatsappId, ack } = data;
+        const { whatsappId, ack, to } = data;
         let status = 'sent';
         if (ack === -1) status = 'failed';
         else if (ack === 1) status = 'sent';
@@ -1079,10 +1100,31 @@ io.on('connection', async (socket) => {
         else if (ack >= 3) status = 'read';
 
         try {
-            await db.updateMessageStatus(whatsappId, status);
-            // Also update analytics if this message is linked to a template
+            let updateRes = await db.updateMessageStatus(whatsappId, status);
+            let updatedMsgId = null;
+            let tempWaId = null;
+
+            // Fallback: If 0 rows updated by whatsappId, match by recipient
+            if ((!updateRes || updateRes.changes === 0) && to) {
+                const cleanTo = phoneFormatter.formatNumber(to);
+                if (cleanTo) {
+                    const fallbackRes = await db.updateRecentSentStatusByRecipient(cleanTo, whatsappId, status);
+                    if (fallbackRes && fallbackRes.changes > 0) {
+                        updatedMsgId = fallbackRes.id;
+                        tempWaId = fallbackRes.temp_whatsapp_id;
+                    }
+                }
+            }
+
             await db.updateTemplateAnalyticStatus(whatsappId, status);
-            io.emit('message_status_update', { whatsapp_id: whatsappId, whatsappId, status, ack });
+            io.emit('message_status_update', {
+                id: updatedMsgId,
+                whatsapp_id: whatsappId,
+                whatsappId,
+                tempWhatsappId: tempWaId,
+                status,
+                ack
+            });
             io.emit('analytics_update', { type: 'status', whatsapp_id: whatsappId, status });
         } catch (err) {
             console.error('Error updating ack status:', err);
@@ -1190,7 +1232,7 @@ io.on('connection', async (socket) => {
         io.emit('service_send_message', {
             chatId, text: finalText, options,
             mediaPath: mediaUrl ? `uploads/${path.basename(mediaUrl)}` : null,
-            to, contactId: data.contactId, contactName: data.contactName, mediaUrl, mediaType,
+            to: cleanNumber, contactId: data.contactId, contactName: data.contactName, mediaUrl, mediaType,
             quotedMessageId,
             quotedText: data.quotedText,
             attachments: finalAttachments,
@@ -1260,11 +1302,11 @@ io.on('connection', async (socket) => {
 
             // Priority 2: Request from WhatsApp Service if local is empty or insufficient
             console.log(`[Hub] Local history insufficient, requesting from WA service for ${cleanNumber}`);
-            io.emit('service_fetch_more_history', data);
+            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: chatId });
         } catch (err) {
             console.error('[Hub] Local history fetch error:', err);
             // Fallback to service on error
-            io.emit('service_fetch_more_history', data);
+            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: chatId });
         }
     });
 
@@ -1374,6 +1416,7 @@ io.on('connection', async (socket) => {
                 );
 
                 const savedId = result?.id || null;
+                const msgAck = msg.ack !== undefined ? msg.ack : (msg.fromMe ? (status === 'read' ? 3 : (status === 'delivered' ? 2 : 1)) : 3);
                 savedMessages.push({
                     ...msg,
                     id: savedId,
@@ -1381,12 +1424,13 @@ io.on('connection', async (socket) => {
                     phone: cleanNumber,
                     timestamp,
                     status,
+                    ack: msgAck,
                     media_path: mediaPath,
                     media_type: msg.media ? msg.media.mimetype : null
                 });
             }
 
-            io.emit('history_loaded', { chatId: cleanNumber, rawChatId: chatId, messages: savedMessages });
+            io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: savedMessages });
         } catch (err) {
             console.error('[Hub] History DB sync error:', err);
         }

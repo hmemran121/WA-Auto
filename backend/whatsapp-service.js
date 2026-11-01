@@ -719,10 +719,29 @@ client.on('message_reaction', async (reaction) => {
     });
 });
 
+client.on('message_create', async (msg) => {
+    if (msg.fromMe) {
+        try {
+            let recipient = msg.to ? await resolveRealPhoneNumber(msg.to, msg) : '';
+            socket.emit('service_outgoing_message_created', {
+                whatsappId: msg.id?._serialized || msg.id?.id,
+                stanzaId: msg.id?.id,
+                to: recipient || msg.to,
+                body: msg.body,
+                ack: msg.ack || 1,
+                timestamp: msg.timestamp
+            });
+        } catch (e) {
+            console.error('[WA-Service] message_create error:', e.message);
+        }
+    }
+});
+
 client.on('message_ack', (msg, ack) => {
     socket.emit('service_message_ack', {
-        whatsappId: msg.id._serialized,
-        ack
+        whatsappId: msg.id?._serialized || msg.id?.id,
+        ack,
+        to: msg.to?._serialized || msg.to
     });
 });
 
@@ -844,21 +863,24 @@ const resolveChatId = async (id) => {
         return null;
     }
 
-    const pureNumber = cleanId.split('@')[0].replace(/[^\d]/g, '');
-    if (!pureNumber) return null;
+    const rawDigits = cleanId.split('@')[0].replace(/[^\d]/g, '');
+    if (!rawDigits) return null;
 
     // 🔒 LID GUARD: 15-17 digit WhatsApp LIDs MUST use @lid suffix to prevent "No LID for user" errors!
-    if (phoneFormatter.isLid(pureNumber)) {
-        console.log(`[WA-PRO] LID Pattern detected: ${cleanId} -> ${pureNumber}@lid`);
-        return `${pureNumber}@lid`;
+    if (phoneFormatter.isLid(rawDigits) || cleanId.endsWith('@lid')) {
+        console.log(`[WA-PRO] LID Pattern detected: ${cleanId} -> ${rawDigits}@lid`);
+        return `${rawDigits}@lid`;
     }
 
-    // 1. Check if it's a group or already explicitly formatted with @g.us / @lid
-    if (cleanId.endsWith('@g.us') || cleanId.endsWith('@lid')) {
+    // 1. Check if it's a group
+    if (cleanId.endsWith('@g.us')) {
         return cleanId;
     }
 
-    // 2. Proactive Resolution via whatsapp-web.js getNumberId
+    // 2. Format phone number to international standard (e.g. 017... -> 88017...)
+    const pureNumber = phoneFormatter.formatNumber(rawDigits) || rawDigits;
+
+    // 3. Proactive Resolution via whatsapp-web.js getNumberId
     try {
         const numberId = await client.getNumberId(pureNumber);
         if (numberId && numberId._serialized) {
@@ -1294,7 +1316,28 @@ const handleSendMessage = async (data) => {
                         notifyName = contact.pushname || contact.name;
                     }
                 } catch (cErr) { }
-                const safeWaId = textMsg?.id?._serialized || textMsg?.id?.id || (`WA_SENT_${Date.now()}`);
+                let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : (textMsg?.id?._serialized || textMsg?.id?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
+                if (!safeWaId && client?.pupPage) {
+                    try {
+                        safeWaId = await client.pupPage.evaluate((targetJid, snippet) => {
+                            try {
+                                const chatWid = window.Store?.WidFactory?.createWid(targetJid);
+                                const c = window.Store?.Chat?.get(chatWid);
+                                if (c?.msgs?.length) {
+                                    const msgs = c.msgs.getModelsArray();
+                                    for (let k = msgs.length - 1; k >= Math.max(0, msgs.length - 5); k--) {
+                                        const m = msgs[k];
+                                        if (m && m.id?.fromMe && (!snippet || (m.body && m.body.includes(snippet)))) {
+                                            return m.id._serialized || m.id.id || null;
+                                        }
+                                    }
+                                }
+                            } catch (e) {}
+                            return null;
+                        }, targetChatId, (msgText || '').substring(0, 20));
+                    } catch (e) { }
+                }
+                if (!safeWaId) safeWaId = `WA_SENT_${Date.now()}`;
                 socket.emit('service_message_result', {
                     success: true,
                     whatsappId: safeWaId,
@@ -1650,7 +1693,7 @@ socket.on('service_fetch_more_history', async (data) => {
         console.warn('[WA-Service] History fetch rejected: Client not ready (State: ' + lastState.state + ')');
         return;
     }
-    const { chatId, lastMsgId, limit = 30 } = data;
+    const { chatId, rawChatId, lastMsgId, limit = 30 } = data;
     console.log(`[WA-Service] Fetching ${limit} messages for ${chatId}${lastMsgId ? ' before ' + lastMsgId : ' (latest)'}`);
 
     try {
@@ -1663,15 +1706,39 @@ socket.on('service_fetch_more_history', async (data) => {
                 try {
                     if (!window.Store?.Chat) return { success: false, reason: 'Store not ready' };
                     const clean = targetId.split('@')[0].replace(/[^\d]/g, '');
-                    const cUsWid = window.Store.WidFactory.createWid(`${clean}@c.us`);
+                    let canonical = clean;
+                    if (clean.length === 11 && clean.startsWith('01')) {
+                        canonical = '88' + clean;
+                    }
+
+                    const cUsWid = window.Store.WidFactory.createWid(`${canonical}@c.us`);
+                    const rawWid = window.Store.WidFactory.createWid(`${clean}@c.us`);
                     let lidWid = null;
                     if (targetId.endsWith('@lid')) {
                         lidWid = window.Store.WidFactory.createWid(targetId);
                     } else if (window.Store.LidUtils) {
-                        try { lidWid = window.Store.LidUtils.getCurrentLid(cUsWid); } catch (e) {}
+                        try { lidWid = window.Store.LidUtils.getCurrentLid(cUsWid) || window.Store.LidUtils.getCurrentLid(rawWid); } catch (e) {}
                     }
 
-                    let chat = window.Store.Chat.get(cUsWid) || (lidWid ? window.Store.Chat.get(lidWid) : null);
+                    let chat = window.Store.Chat.get(cUsWid) || window.Store.Chat.get(rawWid) || (lidWid ? window.Store.Chat.get(lidWid) : null);
+
+                    // Scan models array if not directly matched by wid
+                    if (!chat && window.Store?.Chat?.getModelsArray) {
+                        const models = window.Store.Chat.getModelsArray();
+                        chat = models.find(c => {
+                            if (!c || c.isGroup) return false;
+                            const u = c.id?.user;
+                            if (u === clean || u === canonical) return true;
+                            if (c.id?._serialized?.endsWith('@lid') && window.Store?.LidUtils) {
+                                try {
+                                    const pn = window.Store.LidUtils.getPhoneNumber(c.id);
+                                    if (pn?.user === clean || pn?.user === canonical) return true;
+                                } catch (e) {}
+                            }
+                            return false;
+                        });
+                    }
+
                     if (!chat && window.Store.FindOrCreateChat) {
                         try { chat = (await window.Store.FindOrCreateChat.findOrCreateLatestChat(cUsWid))?.chat; } catch (e) {}
                         if (!chat && lidWid) {
@@ -1684,7 +1751,7 @@ socket.on('service_fetch_more_history', async (data) => {
                     // Load earlier messages if needed
                     if (chat.msgs && window.Store.ConversationMsgs) {
                         let attempts = 0;
-                        while (chat.msgs.length < limit && attempts < 3) {
+                        while (chat.msgs.length < limit && attempts < 4) {
                             attempts++;
                             const earlier = await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs);
                             if (!earlier || !earlier.length) break;
@@ -1694,7 +1761,13 @@ socket.on('service_fetch_more_history', async (data) => {
                     const msgFilter = (m) => !m.isNotification;
                     let msgs = chat.msgs ? chat.msgs.getModelsArray().filter(msgFilter) : [];
                     if (lastMsgId) {
-                        const idx = msgs.findIndex(m => m.id?._serialized === lastMsgId);
+                        const targetStanza = String(lastMsgId).includes('_') ? String(lastMsgId).split('_').pop() : String(lastMsgId);
+                        const idx = msgs.findIndex(m => 
+                            m.id?._serialized === lastMsgId || 
+                            m.id?.id === lastMsgId || 
+                            m.id?.id === targetStanza ||
+                            (m.id?._serialized && m.id._serialized.includes(targetStanza))
+                        );
                         if (idx > 0) msgs = msgs.slice(0, idx);
                     }
                     if (msgs.length > limit) {
@@ -1710,14 +1783,14 @@ socket.on('service_fetch_more_history', async (data) => {
 
                         return {
                             whatsappId: m.id?._serialized || null,
-                            from: m.from?._serialized?.split('@')[0] || (m.id?.fromMe ? 'me' : clean),
-                            to: m.to?._serialized?.split('@')[0] || (m.id?.fromMe ? clean : 'me'),
+                            from: m.from?._serialized?.split('@')[0] || (m.id?.fromMe ? 'me' : canonical),
+                            to: m.to?._serialized?.split('@')[0] || (m.id?.fromMe ? canonical : 'me'),
                             text: m.body || '',
                             timestamp: m.t || Math.floor(Date.now() / 1000),
                             fromMe: !!m.id?.fromMe,
                             type: m.id?.fromMe ? 'sent' : 'received',
                             status,
-                            ack: m.ack,
+                            ack: m.ack !== undefined ? m.ack : (m.id?.fromMe ? (status === 'read' ? 3 : (status === 'delivered' ? 2 : 1)) : 3),
                             hasMedia: !!m.hasMedia
                         };
                     });
@@ -1736,6 +1809,7 @@ socket.on('service_fetch_more_history', async (data) => {
         socket.emit('service_history_result', {
             success: true,
             chatId,
+            rawChatId: rawChatId || chatId,
             messages: mappedMessages
         });
         // Start Enterprise Watchdog

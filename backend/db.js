@@ -857,12 +857,19 @@ const dbUtils = {
         const cleanNumber = formatNumber(number);
         try { await dbUtils.syncCustomer(null, cleanNumber); } catch (e) { }
 
-        // Prevent duplicates
+        // Prevent duplicates but update status if it has advanced (e.g. from sent to read/delivered)
         if (whatsappId) {
             const existing = await new Promise((resolve) => {
-                db.get('SELECT id FROM messages WHERE whatsapp_id = ?', [whatsappId], (err, row) => resolve(row));
+                db.get('SELECT id, status FROM messages WHERE whatsapp_id = ?', [whatsappId], (err, row) => resolve(row));
             });
-            if (existing) return existing;
+            if (existing) {
+                if (status && status !== existing.status && (status === 'read' || status === 'delivered')) {
+                    await new Promise((res) => {
+                        db.run('UPDATE messages SET status = ? WHERE id = ?', [status, existing.id], () => res());
+                    });
+                }
+                return existing;
+            }
         }
 
         try {
@@ -872,11 +879,55 @@ const dbUtils = {
 
         return new Promise((resolve, reject) => {
             const stmt = db.prepare('INSERT OR IGNORE INTO messages (number, text, timestamp, status, type, whatsapp_id, media_path, media_type, reaction, quoted_msg_body, metadata, campaign_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-            stmt.run(cleanNumber, text, timestamp, status, type, whatsappId, mediaPath, mediaType, reaction, quotedMsg, metadata, campaignId, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
+            stmt.run(cleanNumber, text, timestamp, status, type, whatsappId, mediaPath, mediaType, reaction, quotedMsg, metadata, campaignId, async function (err) {
+                if (err) return reject(err);
+                if (this && this.lastID) {
+                    return resolve({ id: this.lastID });
+                }
+                try {
+                    const row = await new Promise(r => db.get('SELECT id FROM messages WHERE whatsapp_id = ? OR (number = ? AND timestamp = ?) ORDER BY id DESC LIMIT 1', [whatsappId, cleanNumber, timestamp], (e, res) => r(res)));
+                    resolve({ id: row?.id || null });
+                } catch (findErr) {
+                    resolve({ id: null });
+                }
             });
             stmt.finalize();
+        });
+    },
+    bindRealWhatsAppId: (number, bodyText, realWhatsappId) => {
+        return new Promise((resolve) => {
+            if (!number || !realWhatsappId) return resolve(null);
+            const cleanNumber = formatNumber(number);
+            db.get(`
+                SELECT id, whatsapp_id FROM messages 
+                WHERE number = ? AND type = 'sent' AND (whatsapp_id LIKE 'WA_SENT_%' OR whatsapp_id IS NULL)
+                ORDER BY id DESC LIMIT 1
+            `, [cleanNumber], (err, row) => {
+                if (err || !row) return resolve(null);
+                const tempId = row.whatsapp_id;
+                db.run('UPDATE messages SET whatsapp_id = ? WHERE id = ?', [realWhatsappId, row.id], function (upErr) {
+                    if (upErr) return resolve(null);
+                    resolve({ id: row.id, temp_whatsapp_id: tempId });
+                });
+            });
+        });
+    },
+    updateRecentSentStatusByRecipient: (number, whatsappId, status) => {
+        return new Promise((resolve) => {
+            if (!number || !whatsappId) return resolve({ changes: 0 });
+            const cleanNumber = formatNumber(number);
+            db.get(`
+                SELECT id, whatsapp_id FROM messages 
+                WHERE number = ? AND type = 'sent' AND (whatsapp_id LIKE 'WA_SENT_%' OR whatsapp_id IS NULL)
+                ORDER BY id DESC LIMIT 1
+            `, [cleanNumber], (err, row) => {
+                if (err || !row) return resolve({ changes: 0 });
+                const tempId = row.whatsapp_id;
+                db.run('UPDATE messages SET whatsapp_id = ?, status = ? WHERE id = ?', [whatsappId, status, row.id], function (upErr) {
+                    if (upErr) return resolve({ changes: 0 });
+                    resolve({ changes: this.changes, id: row.id, temp_whatsapp_id: tempId });
+                });
+            });
         });
     },
     updateMessageStatus: (whatsappId, status) => {
@@ -901,7 +952,20 @@ const dbUtils = {
                 ORDER BY m.id DESC LIMIT 500
         `, (err, rows) => {
                 if (err) reject(err);
-                else resolve(rows);
+                else {
+                    const mapped = rows.map(row => {
+                        let ack = 1;
+                        if (row.status === 'read') ack = 3;
+                        else if (row.status === 'delivered') ack = 2;
+                        else if (row.status === 'failed') ack = -1;
+                        return {
+                            ...row,
+                            ack,
+                            whatsappId: row.whatsapp_id
+                        };
+                    });
+                    resolve(mapped);
+                }
             });
         });
     },
@@ -995,12 +1059,19 @@ const dbUtils = {
                 else {
                     // Map database results and ensure they are Old-to-New (ASC)
                     // Rows are fetched DESC, so we reverse them
-                    const mapped = rows.map(row => ({
-                        ...row,
-                        whatsappId: row.whatsapp_id,
-                        media_path: row.media_path,
-                        media_type: row.media_type
-                    })).reverse();
+                    const mapped = rows.map(row => {
+                        let ack = 1;
+                        if (row.status === 'read') ack = 3;
+                        else if (row.status === 'delivered') ack = 2;
+                        else if (row.status === 'failed') ack = -1;
+                        return {
+                            ...row,
+                            ack,
+                            whatsappId: row.whatsapp_id,
+                            media_path: row.media_path,
+                            media_type: row.media_type
+                        };
+                    }).reverse();
                     resolve(mapped);
                 }
             });
