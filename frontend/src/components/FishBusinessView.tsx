@@ -86,32 +86,32 @@ interface DueCustomer {
 }
 
 const CUT_STYLES = [
-  { id: 'whole', label: 'আস্ত মাছ (No Cut)', loss: 0, desc: '০% লস' },
-  { id: 'gutted_scaled', label: 'পেট পরিষ্কার ও আঁশ তোলা', loss: 10, desc: '১০% লস' },
-  { id: 'steaks', label: 'চাকা/পিস কাটা (Steaks)', loss: 15, desc: '১৫% লস' },
-  { id: 'fillet', label: 'ফিলে/বনলেস (Fillet)', loss: 35, desc: '৩৫% লস' },
-  { id: 'custom', label: 'কাস্টম কাটিং %', loss: 0, desc: 'কাস্টম' }
+  { id: 'whole', label: 'Whole Fish (No Cut)', loss: 0, desc: '0% Loss' },
+  { id: 'gutted_scaled', label: 'Gutted & Scaled', loss: 10, desc: '10% Loss' },
+  { id: 'steaks', label: 'Steaks / Slices', loss: 15, desc: '15% Loss' },
+  { id: 'fillet', label: 'Fillet / Boneless', loss: 35, desc: '35% Loss' },
+  { id: 'custom', label: 'Custom Cut %', loss: 0, desc: 'Custom' }
 ] as const;
 
-// Smart rate extractor for catalog price strings (e.g., "800 - 1200 Tk" or "2400")
+// Smart rate extractor for price strings
 const parseRate = (priceStr: string | null | undefined): { wholesale: string; retail: string; size: string } => {
-  if (!priceStr) return { wholesale: '450', retail: '550', size: '১-২ কেজি' };
+  if (!priceStr) return { wholesale: '450', retail: '550', size: '1-2 kg' };
   const numbers = priceStr.match(/\d+/g);
-  if (!numbers || numbers.length === 0) return { wholesale: '450', retail: '550', size: 'স্ট্যান্ডার্ড সাইজ' };
+  if (!numbers || numbers.length === 0) return { wholesale: '450', retail: '550', size: 'Standard Size' };
   if (numbers.length >= 2) {
     const min = parseInt(numbers[0], 10);
     const max = parseInt(numbers[1], 10);
     return {
       wholesale: String(min),
       retail: String(max),
-      size: `${min >= 1000 ? (min / 1000).toFixed(1) : min} - ${max >= 1000 ? (max / 1000).toFixed(1) : max} কেজি`
+      size: `${min >= 1000 ? (min / 1000).toFixed(1) : min} - ${max >= 1000 ? (max / 1000).toFixed(1) : max} kg`
     };
   }
   const single = parseInt(numbers[0], 10);
   return {
     wholesale: String(Math.round(single * 0.85)),
     retail: String(single),
-    size: 'স্ট্যান্ডার্ড সাইজ'
+    size: 'Standard Size'
   };
 };
 
@@ -143,7 +143,7 @@ export const FishBusinessView: React.FC = () => {
   // Tab 2: Rate Sheet State
   // =========================================================================
   const [rateRows, setRateRows] = useState<RateRow[]>([]);
-  const [customNote, setCustomNote] = useState('আজকের সকালের ফ্রেশ নদীর মাছের সংগ্রহ। বরফ বক্সে সুরক্ষিত হোম ডেলিভারি দেওয়া হবে।');
+  const [customNote, setCustomNote] = useState('Fresh river catch of the morning. Packaged in thermocol ice box for safe home delivery.');
   const [generatedSpintax, setGeneratedSpintax] = useState('');
   const [isCopiedTemplate, setIsCopiedTemplate] = useState(false);
   const [isSavingRates, setIsSavingRates] = useState(false);
@@ -151,24 +151,24 @@ export const FishBusinessView: React.FC = () => {
 
   // Local Instant Anti-Ban Spintax Generator
   const buildLocalSpintax = (items: RateRow[], note = '') => {
-    const today = new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
+    const today = new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
     const itemLines = items.map(it => {
-      const wholesale = it.wholesaleRate ? `   • পাইকারি দর: ৳${it.wholesaleRate} /কেজি\n` : '';
-      const retail = it.retailRate ? `   • খুচরা দর: ৳${it.retailRate} /কেজি` : '';
-      return `🐟 *${it.name}* (${it.size || 'স্ট্যান্ডার্ড সাইজ'})\n${wholesale}${retail}`;
+      const wholesale = it.wholesaleRate ? `   • Wholesale: ৳${it.wholesaleRate}/kg\n` : '';
+      const retail = it.retailRate ? `   • Retail: ৳${it.retailRate}/kg` : '';
+      return `🐟 *${it.name}* (${it.size || 'Standard'})\n${wholesale}${retail}`;
     }).join('\n\n');
 
-    return `{আসসালামু আলাইকুম|নমস্কার|সুপ্রিয় গ্রাহক},\n\n` +
-      `📅 *আজকের তাজা মাছের বাজার দর (${today})*\n` +
-      `{নদী ও সাগরের সম্পূর্ণ ফরমালিনমুক্ত তাজা মাছের সংগ্রহ|আজকের ভোরে সংগৃহীত ফ্রেশ মাছের দরদাম}:\n\n` +
+    return `{Hello|Dear Customer|Greetings},\n\n` +
+      `📅 *Today's Fresh Fish Market Rates (${today})*\n` +
+      `{100% formalin-free river & sea collection|Fresh morning catch price list}:\n\n` +
       `${itemLines}\n\n` +
-      (note ? `📌 *বিশেষ দ্রষ্টব্য:* ${note}\n\n` : '') +
-      `📦 {প্যাকেজিং: থার্মোকল আইস বক্সে সুরক্ষিত ডেলিভারি|হোম ডেলিভারি সুবিধা আছে}\n` +
-      `📲 {অর্ডার করতে সরাসরি মেসেজে জানান অথবা কল করুন|বুকিংয়ের জন্য আপনার পছন্দ জানান}.\n` +
-      `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ},\n*{CompanyName}*`;
+      (note ? `📌 *Note:* ${note}\n\n` : '') +
+      `📦 {Packaging: Secure thermocol ice box delivery|Home delivery available}\n` +
+      `📲 {Reply to this message to order or call directly|Book your fresh catch now}.\n\n` +
+      `{Best Regards|Warm Wishes},\n*{CompanyName}*`;
   };
 
-  // Fetch live products with multi-tier resilience
+  // Fetch live products
   const loadCatalog = async () => {
     setIsLoadingCatalog(true);
     try {
@@ -181,7 +181,7 @@ export const FishBusinessView: React.FC = () => {
           products = data.data.catalog;
         }
       } catch (err) {
-        console.warn('[FISH-CATALOG] Tier 1 fetch error, triggering Tier 2 failover:', err);
+        console.warn('[FISH-CATALOG] Tier 1 fetch error, triggering fallback:', err);
       }
 
       if (products.length === 0) {
@@ -238,7 +238,7 @@ export const FishBusinessView: React.FC = () => {
   const handleAddFishToCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFishName.trim()) {
-      showToast('মাছের নাম প্রদান করুন', 'error');
+      showToast('Please enter fish name', 'error');
       return;
     }
     setIsAddingFish(true);
@@ -253,40 +253,40 @@ export const FishBusinessView: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        showToast(`'${newFishName}' সফলভাবে ক্যাটালগে যুক্ত হয়েছে!`);
+        showToast(`'${newFishName}' added to catalog successfully!`);
         setNewFishName('');
         setNewFishPrice('');
         setNewFishStock('20');
         setShowAddProductModal(false);
         loadCatalog();
       } else {
-        showToast(data.error || 'মাছ যোগ করা যায়নি', 'error');
+        showToast(data.error || 'Failed to add fish', 'error');
       }
     } catch (e: any) {
-      showToast(e.message || 'এরর হয়েছে', 'error');
+      showToast(e.message || 'Error occurred', 'error');
     } finally {
       setIsAddingFish(false);
     }
   };
 
   const handleDeleteFishFromCatalog = async (id: number, name: string) => {
-    if (!confirm(`আপনি কি '${name}' ক্যাটালগ থেকে মুছে ফেলতে চান?`)) return;
+    if (!confirm(`Are you sure you want to remove '${name}' from catalog?`)) return;
     try {
       const res = await apiFetch(`/api/v1/fish/catalog/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
-        showToast(`'${name}' ক্যাটালগ থেকে সরানো হয়েছে`);
+        showToast(`'${name}' removed from catalog`);
         loadCatalog();
       }
     } catch (e: any) {
-      showToast(e.message || 'এরর', 'error');
+      showToast(e.message || 'Error', 'error');
     }
   };
 
   const handleAddProductToRateSheet = (p: CatalogProduct) => {
     const exists = rateRows.some(r => r.id === p.id);
     if (exists) {
-      showToast('এই মাছটি ইতোমধ্যে রেট শিটে রয়েছে', 'info');
+      showToast('This fish is already in the rate sheet', 'info');
       setActiveSubTab('broadcast');
       return;
     }
@@ -301,13 +301,13 @@ export const FishBusinessView: React.FC = () => {
     const updated = [...rateRows, newRow];
     setRateRows(updated);
     setGeneratedSpintax(buildLocalSpintax(updated, customNote));
-    showToast(`'${p.name}' আজকের রেট শিটে যোগ করা হয়েছে!`);
+    showToast(`'${p.name}' added to rate sheet!`);
     setActiveSubTab('broadcast');
   };
 
   const handleAddAllCatalogToRates = () => {
     if (catalogProducts.length === 0) {
-      showToast('ক্যাটালগে কোনো পণ্য নেই', 'error');
+      showToast('Catalog has no products', 'error');
       return;
     }
     const allRows: RateRow[] = catalogProducts.map(p => {
@@ -322,10 +322,9 @@ export const FishBusinessView: React.FC = () => {
     });
     setRateRows(allRows);
     setGeneratedSpintax(buildLocalSpintax(allRows, customNote));
-    showToast(`${allRows.length}টি মাছ দরপত্রে যোগ করা হয়েছে!`);
+    showToast(`${allRows.length} items added to rate sheet!`);
   };
 
-  // Update Spintax template preview
   useEffect(() => {
     if (rateRows.length === 0) {
       setGeneratedSpintax('');
@@ -344,7 +343,7 @@ export const FishBusinessView: React.FC = () => {
           setGeneratedSpintax(data.data.template);
         }
       } catch (e) {
-        // Fallback already local
+        // Fallback local
       }
     };
     generatePreview();
@@ -371,13 +370,13 @@ export const FishBusinessView: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        showToast('মাছের নতুন দর ক্যাটালগে সেভ হয়েছে!');
+        showToast('Rates synced to catalog successfully!');
         loadCatalog();
       } else {
-        showToast(data.error || 'রেট সেভ করা যায়নি', 'error');
+        showToast(data.error || 'Failed to sync rates', 'error');
       }
     } catch (e: any) {
-      showToast(e.message || 'নেটওয়ার্ক এরর', 'error');
+      showToast(e.message || 'Network error', 'error');
     } finally {
       setIsSavingRates(false);
     }
@@ -390,18 +389,18 @@ export const FishBusinessView: React.FC = () => {
       const res = await apiFetch('/api/v1/fish/rate-sheet/save-template', {
         method: 'POST',
         body: JSON.stringify({
-          title: `আজকের মাছের দরপত্র (${new Date().toLocaleDateString('bn-BD')})`,
+          title: `Daily Fish Rates (${new Date().toLocaleDateString('en-US')})`,
           content: generatedSpintax
         })
       });
       const data = await res.json();
       if (data.success) {
-        showToast('টেমপ্লেট সফলভাবে ক্যাম্পেইন শিডিউলে যুক্ত হয়েছে!');
+        showToast('Saved to Campaign Templates successfully!');
       } else {
-        showToast(data.error || 'টেমপ্লেট সেভ হয়নি', 'error');
+        showToast(data.error || 'Failed to save template', 'error');
       }
     } catch (e: any) {
-      showToast(e.message || 'এরর', 'error');
+      showToast(e.message || 'Error', 'error');
     } finally {
       setIsSavingTemplate(false);
     }
@@ -424,7 +423,7 @@ export const FishBusinessView: React.FC = () => {
     {
       id: 'item-1',
       productId: null,
-      name: 'পদ্মার চিতল মাছ (Chital Fish)',
+      name: 'Padma Chital Fish',
       grossWeightKg: 4.0,
       pricePerKg: 950,
       cutStyle: 'steaks',
@@ -439,7 +438,7 @@ export const FishBusinessView: React.FC = () => {
   const [deliveryCharge, setDeliveryCharge] = useState('100');
   const [discount, setDiscount] = useState('0');
   const [amountPaid, setAmountPaid] = useState('0');
-  const [orderNotes, setOrderNotes] = useState('চাকা পাতলা করে কাটবেন। বরফ দিয়ে প্যাক করবেন।');
+  const [orderNotes, setOrderNotes] = useState('Cut thin steaks. Pack with extra ice for delivery.');
 
   const [calculatedSummary, setCalculatedSummary] = useState<any>(null);
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
@@ -499,7 +498,6 @@ export const FishBusinessView: React.FC = () => {
           setCalculatedSummary(data.data.calculation);
         }
       } catch (e) {
-        // Fallback local calc
         let fishSubtotal = 0;
         const processedItems = orderItems.map(it => {
           let lossPct = 0;
@@ -568,7 +566,7 @@ export const FishBusinessView: React.FC = () => {
         pricePerKg: retailRate
       });
       setTargetReplaceIndex(null);
-      showToast(`'${product.name}' নির্বাচন করা হয়েছে!`);
+      showToast(`Selected '${product.name}'`);
     } else {
       const newRow: OrderItemRow = {
         id: `item-${Date.now()}`,
@@ -582,7 +580,7 @@ export const FishBusinessView: React.FC = () => {
         showCuttingOnMemo: true
       };
       setOrderItems(prev => [...prev, newRow]);
-      showToast(`'${product.name}' অর্ডারে যুক্ত হয়েছে!`);
+      showToast(`Added '${product.name}' to order`);
     }
     setIsSelectFishModalOpen(false);
     setSelectFishSearch('');
@@ -592,7 +590,7 @@ export const FishBusinessView: React.FC = () => {
     const newRow: OrderItemRow = {
       id: `item-${Date.now()}`,
       productId: null,
-      name: 'কাস্টম মাছ (নাম পরিবর্তন করুন)',
+      name: 'Custom Fish Item',
       grossWeightKg: 1.0,
       pricePerKg: 500,
       cutStyle: 'whole',
@@ -603,7 +601,7 @@ export const FishBusinessView: React.FC = () => {
     setOrderItems(prev => [...prev, newRow]);
     setIsSelectFishModalOpen(false);
     setSelectFishSearch('');
-    showToast('নতুন কাস্টম মাছের সারি যুক্ত হয়েছে');
+    showToast('Custom fish row added');
   };
 
   const handleAddProductDirectToOrder = (p: CatalogProduct) => {
@@ -620,7 +618,7 @@ export const FishBusinessView: React.FC = () => {
       showCuttingOnMemo: true
     };
     setOrderItems(prev => [...prev, newRow]);
-    showToast(`'${p.name}' সরাসরি অর্ডারে যোগ করা হয়েছে!`);
+    showToast(`Added '${p.name}' to order`);
     setActiveSubTab('orders');
   };
 
@@ -647,7 +645,7 @@ export const FishBusinessView: React.FC = () => {
 
   const handleCreateOMSOrder = async (sendWhatsAppNow: boolean = false) => {
     if (!orderCustomerPhone.trim()) {
-      showToast('কাস্টমারের ফোন নম্বর প্রদান করুন', 'error');
+      showToast('Customer phone number is required', 'error');
       return;
     }
     setIsCreatingOrder(true);
@@ -656,7 +654,7 @@ export const FishBusinessView: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           customerNumber: orderCustomerPhone.trim(),
-          customerName: orderCustomerName.trim() || 'সম্মানিত ক্রেতা',
+          customerName: orderCustomerName.trim() || 'Valued Customer',
           shippingAddress: orderShippingAddress.trim(),
           items: orderItems,
           packagingCharge,
@@ -671,12 +669,12 @@ export const FishBusinessView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setCreatedOrderResult(data.data);
-        showToast(`অর্ডার #${data.data.order.id} সফলভাবে OMS-এ সংরক্ষিত হয়েছে!`);
+        showToast(`Order #${data.data.order.id} saved in OMS!`);
       } else {
-        showToast(data.error || 'অর্ডার তৈরি ব্যর্থ হয়েছে', 'error');
+        showToast(data.error || 'Failed to create order', 'error');
       }
     } catch (e: any) {
-      showToast(e.message || 'এরর হয়েছে', 'error');
+      showToast(e.message || 'Error occurred', 'error');
     } finally {
       setIsCreatingOrder(false);
     }
@@ -695,12 +693,12 @@ export const FishBusinessView: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        showToast('হোয়াটসঅ্যাপ মেমো সফলভাবে গ্রাহককে পাঠানো হয়েছে!');
+        showToast('WhatsApp memo sent to customer successfully!');
       } else {
-        showToast(data.error || 'মেমো পাঠানো যায়নি', 'error');
+        showToast(data.error || 'Failed to send memo', 'error');
       }
     } catch (e: any) {
-      showToast(e.message || 'এরর', 'error');
+      showToast(e.message || 'Error', 'error');
     } finally {
       setIsSendingMemo(false);
     }
@@ -744,18 +742,18 @@ export const FishBusinessView: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           customerNumber: c.number,
-          customerName: c.name || 'সম্মানিত গ্রাহক',
+          customerName: c.name || 'Valued Customer',
           dueAmount: c.previous_due
         })
       });
       const data = await res.json();
       if (data.success) {
-        showToast(`বকেয়া তাগাদা সফলভাবে ${c.number} নম্বরে পাঠানো হয়েছে!`);
+        showToast(`Payment reminder sent to ${c.number}!`);
       } else {
-        showToast(data.error || 'তাগাদা পাঠানো যায়নি', 'error');
+        showToast(data.error || 'Failed to send reminder', 'error');
       }
     } catch (e: any) {
-      showToast(e.message || 'এরর', 'error');
+      showToast(e.message || 'Error', 'error');
     } finally {
       setSendingReminderId(null);
     }
@@ -777,7 +775,7 @@ export const FishBusinessView: React.FC = () => {
   });
 
   return (
-    <div className="flex flex-col h-full gap-5 sm:gap-6 max-w-7xl mx-auto pb-12 px-2 sm:px-4 font-sans">
+    <div className="flex flex-col h-full gap-5 w-full font-sans">
       
       {/* Toast Notification */}
       <AnimatePresence>
@@ -800,30 +798,30 @@ export const FishBusinessView: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Header Area */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+      {/* 1. Header Area */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-3">
             <div className="p-2.5 sm:p-3 bg-emerald-50 text-wa-teal rounded-2xl border border-emerald-100 shadow-sm flex items-center justify-center">
-              <Fish size={28} className="text-wa-teal" />
+              <Fish size={26} className="text-wa-teal" />
             </div>
-            মাছের ব্যবসা <span className="text-wa-teal">কমান্ড সেন্টার</span>
+            Fish Market <span className="text-wa-teal">Command Center</span>
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
-            লাইভ ইনভেন্টরি, পাইকারি ও খুচরা রেটশিট ব্রডকাস্ট, হাইব্রিড ড্রেসিং অর্ডার এবং স্মার্ট বাকির খাতা
+            Live inventory, daily rate broadcast, hybrid OMS orders & customer due ledger
           </p>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button 
             onClick={() => setShowAddProductModal(true)}
-            className="bg-wa-teal text-white px-4 sm:px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-emerald-600 active:scale-95 transition-all shadow-md shadow-wa-teal/15 flex items-center gap-2 cursor-pointer"
+            className="bg-wa-teal text-white px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-emerald-600 active:scale-95 transition-all shadow-md shadow-wa-teal/15 flex items-center gap-2 cursor-pointer"
           >
-            <Plus size={16} /> নতুন মাছ যোগ করুন
+            <Plus size={16} /> Add Fish
           </button>
           <button 
             onClick={() => { loadCatalog(); if (activeSubTab === 'dues') loadDues(); }}
-            title="রিফ্রেশ করুন"
+            title="Refresh"
             className="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all active:scale-95 cursor-pointer shadow-sm"
           >
             <RefreshCw size={18} className={isLoadingCatalog ? 'animate-spin text-wa-teal' : ''} />
@@ -831,15 +829,15 @@ export const FishBusinessView: React.FC = () => {
         </div>
       </div>
 
-      {/* Top 4 Responsive Stat Cards */}
+      {/* 2. Top 4 Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1 */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">ক্যাটালগে মাছ</p>
-            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{catalogProducts.length} <span className="text-xs font-semibold text-gray-400">প্রকার</span></h3>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Catalog Inventory</p>
+            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{catalogProducts.length} <span className="text-xs font-semibold text-gray-400">Items</span></h3>
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 mt-1">
-              ● লাইভ ইনভেন্টরি
+              ● Live Stock
             </span>
           </div>
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
@@ -850,10 +848,10 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 2 */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">আজকের রেটশিট</p>
-            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{rateRows.length} <span className="text-xs font-semibold text-gray-400">আইটেম</span></h3>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Daily Rate Sheet</p>
+            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{rateRows.length} <span className="text-xs font-semibold text-gray-400">Items</span></h3>
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 mt-1">
-              ⚡ স্পিনট্যাক্স রেডি
+              ⚡ Spintax Ready
             </span>
           </div>
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
@@ -864,10 +862,10 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 3 */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">চলতি অর্ডার</p>
-            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{orderItems.length} <span className="text-xs font-semibold text-gray-400">মাছ সিলেক্টেড</span></h3>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Active Orders</p>
+            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{orderItems.length} <span className="text-xs font-semibold text-gray-400">Selected</span></h3>
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 mt-1">
-              🏷️ হাইব্রিড কাটিং OMS
+              🏷️ Hybrid OMS
             </span>
           </div>
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
@@ -878,10 +876,10 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 4 */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">মোট বকেয়া লেজার</p>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Total Receivables</p>
             <h3 className="text-xl sm:text-2xl font-black text-rose-600 mt-1">৳{totalOutstanding.toLocaleString()}</h3>
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-500 mt-1">
-              👥 {dueCustomers.length} জন কাস্টমার
+              👥 {dueCustomers.length} Customers
             </span>
           </div>
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
@@ -890,17 +888,17 @@ export const FishBusinessView: React.FC = () => {
         </div>
       </div>
 
-      {/* Pill Style Tab Bar (Mobile Horizontal Scrollable) */}
-      <div className="bg-white p-1.5 sm:p-2 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide">
+      {/* 3. Distinct Navigation Toolbar (High Visibility Pill Tabs) */}
+      <div className="bg-white p-2 rounded-2xl border border-gray-200/80 shadow-xs flex items-center gap-2 overflow-x-auto scrollbar-hide z-10">
         <button
           onClick={() => setActiveSubTab('catalog')}
-          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'catalog'
               ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
           }`}
         >
-          <Fish size={16} /> ১. মাছের লাইভ ক্যাটালগ
+          <Fish size={16} /> 1. Catalog & Inventory
           <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
             {catalogProducts.length}
           </span>
@@ -908,13 +906,13 @@ export const FishBusinessView: React.FC = () => {
 
         <button
           onClick={() => setActiveSubTab('broadcast')}
-          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'broadcast'
               ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
           }`}
         >
-          <Sparkles size={16} /> ২. দৈনিক বাজার দর ও ব্রডকাস্ট
+          <Sparkles size={16} /> 2. Market Rates & Broadcast
           <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
             {rateRows.length}
           </span>
@@ -922,13 +920,13 @@ export const FishBusinessView: React.FC = () => {
 
         <button
           onClick={() => setActiveSubTab('orders')}
-          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'orders'
               ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
           }`}
         >
-          <ShoppingCart size={16} /> ৩. হাইব্রিড স্মার্ট অর্ডার বিল্ডার
+          <ShoppingCart size={16} /> 3. Smart Order Builder
           {orderItems.length > 0 && (
             <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'}`}>
               {orderItems.length}
@@ -938,13 +936,13 @@ export const FishBusinessView: React.FC = () => {
 
         <button
           onClick={() => setActiveSubTab('dues')}
-          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'dues'
               ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
           }`}
         >
-          <Receipt size={16} /> ৪. গ্রাহক বাকির খাতা ও তাগাদা
+          <Receipt size={16} /> 4. Customer Due Ledger
           {dueCustomers.length > 0 && (
             <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'}`}>
               {dueCustomers.length}
@@ -957,14 +955,14 @@ export const FishBusinessView: React.FC = () => {
       {/* TAB 1: Live Catalog & Inventory                                           */}
       {/* ========================================================================= */}
       {activeSubTab === 'catalog' && (
-        <div className="space-y-5">
-          {/* Controls & Filter Bar */}
+        <div className="space-y-4">
+          {/* Controls Bar */}
           <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
               <input 
                 type="text" 
-                placeholder="মাছের নাম দিয়ে খুঁজুন (যেমন: ইলিশ, রুই)..."
+                placeholder="Search fish (e.g. Hilsa, Salmon, Rohu)..."
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-wa-teal/20 text-xs sm:text-sm outline-none font-medium"
@@ -976,47 +974,47 @@ export const FishBusinessView: React.FC = () => {
                 onClick={() => setStockFilter('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'all' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
               >
-                সব মাছ ({catalogProducts.length})
+                All ({catalogProducts.length})
               </button>
               <button 
                 onClick={() => setStockFilter('in_stock')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'in_stock' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
               >
-                ইন-স্টক
+                In Stock
               </button>
               <button 
                 onClick={() => setStockFilter('low_stock')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'low_stock' ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
               >
-                স্বল্প স্টক
+                Low Stock
               </button>
             </div>
           </div>
 
-          {/* Catalog Cards Grid */}
+          {/* Cards Grid */}
           {isLoadingCatalog ? (
             <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm">
               <div className="w-10 h-10 border-4 border-wa-teal border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-gray-500 font-bold text-sm">মাছের ডাটাবেজ লোড হচ্ছে...</p>
+              <p className="text-gray-500 font-bold text-sm">Loading live fish database...</p>
             </div>
           ) : filteredCatalog.length === 0 ? (
             <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm space-y-3">
               <div className="w-16 h-16 bg-emerald-50 text-wa-teal rounded-3xl flex items-center justify-center mx-auto">
                 <Fish size={32} />
               </div>
-              <h3 className="text-lg font-black text-gray-800">কোনো মাছ পাওয়া যায়নি</h3>
+              <h3 className="text-lg font-black text-gray-800">No Fish Products Found</h3>
               <p className="text-xs text-gray-400 max-w-md mx-auto">
-                আপনার অনুসন্ধানের সাথে মিলে এমন কোনো মাছ পাওয়া যায়নি। উপরে 'নতুন মাছ যোগ করুন' বাটনে ক্লিক করে নতুন পণ্য যুক্ত করতে পারেন।
+                No items match your filter criteria. Click '+ Add Fish' to register a new product.
               </p>
               <button
                 onClick={() => setShowAddProductModal(true)}
                 className="bg-wa-teal text-white px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-emerald-600 transition-all inline-flex items-center gap-2 cursor-pointer shadow-sm"
               >
-                <Plus size={16} /> নতুন মাছ যুক্ত করুন
+                <Plus size={16} /> Add Fish
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredCatalog.map(product => {
                 const parsed = parseRate(product.price);
                 const isLowStock = product.stock_quantity <= 5;
@@ -1032,18 +1030,18 @@ export const FishBusinessView: React.FC = () => {
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                           isLowStock ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         }`}>
-                          {isLowStock ? `স্বল্প স্টক (${product.stock_quantity} কেজি)` : `স্টক: ${product.stock_quantity} কেজি`}
+                          {isLowStock ? `Low Stock (${product.stock_quantity} kg)` : `Stock: ${product.stock_quantity} kg`}
                         </span>
                         <button
                           onClick={() => handleDeleteFishFromCatalog(product.id, product.name)}
-                          title="মুছে ফেলুন"
-                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-600 transition-all p-1"
+                          title="Delete"
+                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-600 transition-all p-1 cursor-pointer"
                         >
                           <Trash2 size={14} />
                         </button>
                       </div>
 
-                      {/* Fish Visual & Title */}
+                      {/* Visual & Title */}
                       <div className="flex items-center gap-3 mb-3">
                         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-100 text-wa-teal flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform border border-emerald-100">
                           <Fish size={24} />
@@ -1057,12 +1055,12 @@ export const FishBusinessView: React.FC = () => {
                       {/* Pricing Tag */}
                       <div className="bg-gray-50/80 rounded-xl p-2.5 border border-gray-100/60 mb-4 flex items-center justify-between">
                         <div>
-                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">খুচরা বিক্রয় দর</span>
-                          <span className="text-base sm:text-lg font-black text-wa-teal">৳{parsed.retail} <span className="text-[10px] font-bold text-gray-500">/কেজি</span></span>
+                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">Retail Price</span>
+                          <span className="text-base sm:text-lg font-black text-wa-teal">৳{parsed.retail} <span className="text-[10px] font-bold text-gray-500">/kg</span></span>
                         </div>
                         <div className="text-right">
-                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">পাইকারি দর</span>
-                          <span className="text-xs font-bold text-gray-700">৳{parsed.wholesale} /কেজি</span>
+                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">Wholesale</span>
+                          <span className="text-xs font-bold text-gray-700">৳{parsed.wholesale} /kg</span>
                         </div>
                       </div>
                     </div>
@@ -1073,13 +1071,13 @@ export const FishBusinessView: React.FC = () => {
                         onClick={() => handleAddProductDirectToOrder(product)}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
                       >
-                        <ShoppingCart size={13} /> + অর্ডারে
+                        <ShoppingCart size={13} /> + Order
                       </button>
                       <button
                         onClick={() => handleAddProductToRateSheet(product)}
                         className="bg-gray-100 hover:bg-gray-200 text-gray-800 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                       >
-                        <Plus size={13} /> দরপত্রে
+                        <Plus size={13} /> + Rates
                       </button>
                     </div>
                   </div>
@@ -1094,44 +1092,43 @@ export const FishBusinessView: React.FC = () => {
       {/* TAB 2: Daily Rate Sheet & Spintax Broadcaster                             */}
       {/* ========================================================================= */}
       {activeSubTab === 'broadcast' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Editable Rates (lg:col-span-7) */}
           <div className="lg:col-span-7 space-y-4">
             <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
-                    <Sparkles size={18} className="text-amber-500" /> আজকের লাইভ দরপত্র ব্যবস্থাপনা
+                    <Sparkles size={18} className="text-amber-500" /> Daily Market Rates Manager
                   </h3>
-                  <p className="text-xs text-gray-500 font-medium">প্রতিটি মাছের পাইকারি ও খুচরা রেট আপডেট করুন</p>
+                  <p className="text-xs text-gray-500 font-medium">Configure wholesale & retail rates for today's market broadcast</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleAddAllCatalogToRates}
                     className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold hover:bg-emerald-100 transition-all cursor-pointer"
                   >
-                    + ক্যাটালগ থেকে সব মাছ যোগ
+                    + Import All Catalog
                   </button>
                   <button
                     onClick={() => { setRateRows([]); setGeneratedSpintax(''); }}
                     className="p-2 text-gray-400 hover:text-rose-600 rounded-xl hover:bg-gray-50 transition-all cursor-pointer"
-                    title="ক্লিন করুন"
+                    title="Clear All"
                   >
                     <Trash2 size={16} />
                   </button>
                 </div>
               </div>
 
-              {/* Rate Table (Desktop) / Cards (Mobile) */}
               {rateRows.length === 0 ? (
                 <div className="text-center py-10 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
                   <Fish size={32} className="mx-auto text-gray-300 mb-2" />
-                  <p className="text-sm font-bold text-gray-500">দরপত্রে কোনো মাছ যোগ করা হয়নি</p>
+                  <p className="text-sm font-bold text-gray-500">No items in the rate sheet</p>
                   <button
                     onClick={handleAddAllCatalogToRates}
                     className="mt-3 text-xs font-black text-wa-teal hover:underline cursor-pointer"
                   >
-                    + ক্যাটালগ থেকে সব মাছ লোড করুন
+                    + Load all items from catalog
                   </button>
                 </div>
               ) : (
@@ -1140,11 +1137,11 @@ export const FishBusinessView: React.FC = () => {
                     <table className="w-full text-left border-collapse min-w-[550px]">
                       <thead>
                         <tr className="border-b border-gray-100 text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          <th className="py-2.5 px-3">মাছের নাম</th>
-                          <th className="py-2.5 px-2">সাইজ/গ্রেড</th>
-                          <th className="py-2.5 px-2">পাইকারি (৳/কেজি)</th>
-                          <th className="py-2.5 px-2">খুচরা (৳/কেজি)</th>
-                          <th className="py-2.5 px-2 text-center">মুছুন</th>
+                          <th className="py-2.5 px-3">Fish Item</th>
+                          <th className="py-2.5 px-2">Size / Grade</th>
+                          <th className="py-2.5 px-2">Wholesale (৳/kg)</th>
+                          <th className="py-2.5 px-2">Retail (৳/kg)</th>
+                          <th className="py-2.5 px-2 text-center">Remove</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50 text-xs font-medium">
@@ -1178,7 +1175,7 @@ export const FishBusinessView: React.FC = () => {
                             <td className="py-2 px-2 text-center">
                               <button
                                 onClick={() => setRateRows(prev => prev.filter((_, i) => i !== idx))}
-                                className="text-gray-400 hover:text-rose-600 transition-colors p-1"
+                                className="text-gray-400 hover:text-rose-600 transition-colors p-1 cursor-pointer"
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -1189,21 +1186,21 @@ export const FishBusinessView: React.FC = () => {
                     </table>
                   </div>
 
-                  {/* Broadcast Note Field */}
+                  {/* Customer Broadcast Note */}
                   <div className="pt-2">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">
-                      ব্রডকাস্ট বিশেষ নোট (কাস্টমারের জন্য)
+                      Broadcast Note (Visible to Customers)
                     </label>
                     <textarea
                       rows={2}
                       value={customNote}
                       onChange={(e) => setCustomNote(e.target.value)}
-                      placeholder="যেমন: পদ্মার তাজা ইলিশ সীমিত স্টক, দ্রুত অর্ডার করুন..."
+                      placeholder="e.g. Fresh Padma Hilsa limited catch, order today..."
                       className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-wa-teal/20"
                     />
                   </div>
 
-                  {/* Sync back button */}
+                  {/* Save to Catalog Button */}
                   <div className="flex justify-end pt-2">
                     <button
                       onClick={handleSaveRatesToCatalog}
@@ -1211,7 +1208,7 @@ export const FishBusinessView: React.FC = () => {
                       className="bg-gray-900 hover:bg-black text-white px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                     >
                       {isSavingRates ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
-                      ক্যাটালগে রেট আপডেট করুন
+                      Sync Rates to Catalog
                     </button>
                   </div>
                 </div>
@@ -1219,7 +1216,7 @@ export const FishBusinessView: React.FC = () => {
             </div>
           </div>
 
-          {/* Right: WhatsApp Broadcast Preview (lg:col-span-5) */}
+          {/* Right: WhatsApp Broadcast Simulator (lg:col-span-5) */}
           <div className="lg:col-span-5 space-y-4">
             <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-gray-100">
@@ -1228,8 +1225,8 @@ export const FishBusinessView: React.FC = () => {
                     <Send size={16} />
                   </div>
                   <div>
-                    <h4 className="font-black text-gray-900 text-sm">হোয়াটসঅ্যাপ ব্রডকাস্ট প্রিভিউ</h4>
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">অ্যান্টি-ব্যান স্পিনট্যাক্স</span>
+                    <h4 className="font-black text-gray-900 text-sm">WhatsApp Broadcast Preview</h4>
+                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Anti-Ban Spintax</span>
                   </div>
                 </div>
 
@@ -1242,7 +1239,7 @@ export const FishBusinessView: React.FC = () => {
                   className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
                 >
                   {isCopiedTemplate ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                  {isCopiedTemplate ? 'কপি হয়েছে!' : 'কপি'}
+                  {isCopiedTemplate ? 'Copied!' : 'Copy'}
                 </button>
               </div>
 
@@ -1250,12 +1247,11 @@ export const FishBusinessView: React.FC = () => {
               <div className="bg-[#EFEAE2] p-4 rounded-2xl border border-gray-200/80 min-h-[350px] max-h-[500px] overflow-y-auto font-sans text-xs">
                 <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/60 max-w-sm ml-auto space-y-2 leading-relaxed whitespace-pre-wrap text-gray-800">
                   {generatedSpintax || (
-                    <span className="text-gray-400 italic">বাম পাশের দরপত্র থেকে মাছ যুক্ত করলে এখানে লাইভ হোয়াটসঅ্যাপ প্রিভিউ তৈরি হবে...</span>
+                    <span className="text-gray-400 italic">Adding fish items on the left will generate live Spintax template here...</span>
                   )}
                 </div>
               </div>
 
-              {/* Action: Save Template */}
               <div className="pt-2">
                 <button
                   onClick={handleSaveAsCampaignTemplate}
@@ -1263,7 +1259,7 @@ export const FishBusinessView: React.FC = () => {
                   className="w-full bg-wa-teal hover:bg-emerald-600 disabled:opacity-50 text-white py-3 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-md shadow-wa-teal/15 transition-all cursor-pointer active:scale-95"
                 >
                   {isSavingTemplate ? <RefreshCw size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                  ক্যাম্পেইন শিডিউলে টেমপ্লেট হিসেবে সেভ করুন
+                  Save to Campaign Templates
                 </button>
               </div>
             </div>
@@ -1275,7 +1271,7 @@ export const FishBusinessView: React.FC = () => {
       {/* TAB 3: Hybrid Smart Order Builder                                         */}
       {/* ========================================================================= */}
       {activeSubTab === 'orders' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Main Items & Form Area (xl:col-span-8) */}
           <div className="xl:col-span-8 space-y-5">
             {/* Customer Information Card */}
@@ -1283,13 +1279,13 @@ export const FishBusinessView: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
-                    <Users size={18} className="text-indigo-600" /> গ্রাহকের তথ্য ও ঠিকানা
+                    <Users size={18} className="text-indigo-600" /> Customer & Delivery Details
                   </h3>
-                  <p className="text-xs text-gray-500 font-medium">নাম বা ফোন নম্বর দিয়ে বিদ্যমান গ্রাহক সার্চ করতে পারেন</p>
+                  <p className="text-xs text-gray-500 font-medium">Search existing client or enter new recipient information</p>
                 </div>
                 {selectedCustomer && (
                   <span className="px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full text-xs font-black">
-                    পূর্বের বকেয়া: ৳{selectedCustomer.previous_due || 0}
+                    Previous Due: ৳{selectedCustomer.previous_due || 0}
                   </span>
                 )}
               </div>
@@ -1299,7 +1295,7 @@ export const FishBusinessView: React.FC = () => {
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
                 <input
                   type="text"
-                  placeholder="গ্রাহকের নাম বা মোবাইল নম্বর দিয়ে খুঁজুন..."
+                  placeholder="Search existing customer by name or phone..."
                   value={customerSearch}
                   onChange={(e) => setCustomerSearch(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-2 focus:ring-wa-teal/20"
@@ -1318,12 +1314,12 @@ export const FishBusinessView: React.FC = () => {
                         className="p-3 hover:bg-emerald-50/60 cursor-pointer transition-colors flex items-center justify-between text-xs"
                       >
                         <div>
-                          <p className="font-bold text-gray-900">{c.name || 'গ্রাহক'}</p>
+                          <p className="font-bold text-gray-900">{c.name || 'Customer'}</p>
                           <p className="text-gray-500 text-[11px]">{c.number} {c.address ? `• ${c.address}` : ''}</p>
                         </div>
                         <div className="text-right">
-                          <span className="text-[10px] font-black text-rose-500 block">বকেয়া: ৳{c.previous_due || 0}</span>
-                          <span className="text-[10px] font-bold text-wa-teal">নির্বাচন করুন ➔</span>
+                          <span className="text-[10px] font-black text-rose-500 block">Due: ৳{c.previous_due || 0}</span>
+                          <span className="text-[10px] font-bold text-wa-teal">Select ➔</span>
                         </div>
                       </div>
                     ))}
@@ -1334,45 +1330,45 @@ export const FishBusinessView: React.FC = () => {
               {/* Customer Inputs Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">গ্রাহকের নাম</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Customer Name</label>
                   <input
                     type="text"
                     value={orderCustomerName}
                     onChange={(e) => setOrderCustomerName(e.target.value)}
-                    placeholder="নাম লিখুন"
+                    placeholder="Enter name"
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">হোয়াটসঅ্যাপ / ফোন *</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Phone / WhatsApp *</label>
                   <input
                     type="text"
                     value={orderCustomerPhone}
                     onChange={(e) => setOrderCustomerPhone(e.target.value)}
-                    placeholder="০১XXXXXXXXX"
+                    placeholder="01XXXXXXXXX"
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-900 outline-none focus:ring-1 focus:ring-wa-teal"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">ডেলিভারি ঠিকানা</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Delivery Address</label>
                   <input
                     type="text"
                     value={orderShippingAddress}
                     onChange={(e) => setOrderShippingAddress(e.target.value)}
-                    placeholder="বাসা নং, রোড, এরিয়া..."
+                    placeholder="House, Road, Area..."
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">পূর্বের বকেয়া (৳)</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Previous Due (৳)</label>
                   <input
                     type="number"
                     value={orderPreviousDue}
                     onChange={(e) => setOrderPreviousDue(e.target.value)}
-                    placeholder="০"
+                    placeholder="0"
                     className="w-full px-3 py-2 bg-rose-50/60 border border-rose-200 rounded-xl text-xs sm:text-sm font-bold text-rose-700 outline-none focus:ring-1 focus:ring-rose-400"
                   />
                 </div>
@@ -1384,15 +1380,15 @@ export const FishBusinessView: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
-                    <Scale size={18} className="text-wa-teal" /> মাছের তালিকা ও হাইব্রিড কাটিং নির্বাচন
+                    <Scale size={18} className="text-wa-teal" /> Fish Items & Cutting Selection
                   </h3>
-                  <p className="text-xs text-gray-500 font-medium">প্রতিটি মাছের জন্য আলাদাভাবে ওজন, দর এবং কাটিং স্টাইল নির্ধারণ করুন</p>
+                  <p className="text-xs text-gray-500 font-medium">Configure gross weight, rates, and cut styles independently per fish</p>
                 </div>
                 <button
                   onClick={() => handleOpenFishPicker(null)}
                   className="bg-wa-teal hover:bg-emerald-600 text-white px-3 sm:px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
                 >
-                  <Plus size={15} /> মাছ যোগ করুন
+                  <Plus size={15} /> Add Fish
                 </button>
               </div>
 
@@ -1421,7 +1417,7 @@ export const FishBusinessView: React.FC = () => {
                             onClick={() => handleOpenFishPicker(idx)}
                             className="px-2 py-0.5 bg-white hover:bg-gray-100 text-wa-teal border border-emerald-200 rounded-lg text-[10px] font-bold transition-all cursor-pointer ml-1"
                           >
-                            🔄 পরিবর্তন
+                            🔄 Switch Fish
                           </button>
                         </div>
 
@@ -1429,7 +1425,7 @@ export const FishBusinessView: React.FC = () => {
                           <button
                             onClick={() => handleRemoveOrderItem(idx)}
                             className="text-gray-400 hover:text-rose-600 self-end sm:self-auto p-1 cursor-pointer"
-                            title="মুছে ফেলুন"
+                            title="Remove"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -1440,7 +1436,7 @@ export const FishBusinessView: React.FC = () => {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
-                            গ্রস ওজন (কেজি)
+                            Gross Weight (kg)
                           </label>
                           <input
                             type="number"
@@ -1454,7 +1450,7 @@ export const FishBusinessView: React.FC = () => {
 
                         <div>
                           <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
-                            দর (টাকা/কেজি)
+                            Price Rate (৳/kg)
                           </label>
                           <input
                             type="number"
@@ -1466,11 +1462,11 @@ export const FishBusinessView: React.FC = () => {
 
                         <div>
                           <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
-                            মোট দাম (টাকা)
+                            Item Total (৳)
                           </label>
                           <div className="w-full px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs sm:text-sm font-black text-emerald-800 flex items-center justify-between">
                             <span>৳{itemTotal.toLocaleString()}</span>
-                            <span className="text-[10px] font-semibold text-emerald-600">মূল্য</span>
+                            <span className="text-[10px] font-semibold text-emerald-600">Total</span>
                           </div>
                         </div>
                       </div>
@@ -1490,12 +1486,12 @@ export const FishBusinessView: React.FC = () => {
                               }}
                               className="w-4 h-4 text-wa-teal rounded focus:ring-wa-teal"
                             />
-                            <span>মাছ কাটিং ও ড্রেসিং প্রয়োজন</span>
+                            <span>Requires Cutting & Dressing</span>
                           </label>
 
                           {isCutting && (
                             <span className="text-[11px] font-black text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                              📉 {lossPct}% ড্রেসিং লস ➔ নেট ওজন: {netWeight.toFixed(2)} কেজি
+                              📉 {lossPct}% Dressing Loss ➔ Net: {netWeight.toFixed(2)} kg
                             </span>
                           )}
                         </div>
@@ -1531,7 +1527,7 @@ export const FishBusinessView: React.FC = () => {
               {/* Extra Charges Section */}
               <div className="pt-4 border-t border-gray-100 space-y-3">
                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
-                  প্যাকেজিং ও ডেলিভারি অপশন
+                  Packaging & Delivery Options
                 </label>
 
                 {/* Packaging Selector Pills */}
@@ -1543,7 +1539,7 @@ export const FishBusinessView: React.FC = () => {
                       packagingType === 'thermal' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                   >
-                    🧊 থার্মোকল আইস বক্স (৳১২০)
+                    🧊 Thermocol Cooler (৳120)
                   </button>
                   <button
                     type="button"
@@ -1552,7 +1548,7 @@ export const FishBusinessView: React.FC = () => {
                       packagingType === 'icebox' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                   >
-                    📦 নরমাল আইস বক্স (৳৮০)
+                    📦 Standard Ice Box (৳80)
                   </button>
                   <button
                     type="button"
@@ -1561,7 +1557,7 @@ export const FishBusinessView: React.FC = () => {
                       packagingType === 'poly' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                   >
-                    🛍️ পলি প্যাক (৳৩০)
+                    🛍️ Poly Bag (৳30)
                   </button>
                   <button
                     type="button"
@@ -1570,14 +1566,14 @@ export const FishBusinessView: React.FC = () => {
                       packagingType === 'none' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                   >
-                    কোনোটি নয় (৳০)
+                    None (৳0)
                   </button>
                 </div>
 
                 {/* Additional Charges Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                   <div>
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">প্যাকেজিং চার্জ (৳)</label>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Packaging Fee (৳)</label>
                     <input
                       type="number"
                       value={packagingCharge}
@@ -1587,7 +1583,7 @@ export const FishBusinessView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">হোম ডেলিভারি (৳)</label>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Home Delivery (৳)</label>
                     <input
                       type="number"
                       value={deliveryCharge}
@@ -1597,7 +1593,7 @@ export const FishBusinessView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">বিশেষ ছাড় (৳)</label>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Discount (৳)</label>
                     <input
                       type="number"
                       value={discount}
@@ -1609,12 +1605,12 @@ export const FishBusinessView: React.FC = () => {
 
                 {/* Notes */}
                 <div className="pt-2">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">অর্ডার নোট / কাটিং নির্দেশিকা</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Order Notes / Instructions</label>
                   <input
                     type="text"
                     value={orderNotes}
                     onChange={(e) => setOrderNotes(e.target.value)}
-                    placeholder="যেমন: চাকা পাতলা করে কাটবেন, বরফ দিয়ে প্যাক করবেন..."
+                    placeholder="e.g. Cut steaks thin, pack with ice..."
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
                   />
                 </div>
@@ -1627,54 +1623,54 @@ export const FishBusinessView: React.FC = () => {
             <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-100 shadow-xl space-y-4 sticky top-6">
               <div className="pb-3 border-b border-gray-100 flex items-center justify-between">
                 <h3 className="font-black text-gray-900 text-base sm:text-lg flex items-center gap-2">
-                  <Receipt size={18} className="text-wa-teal" /> অর্ডার মেমো সামারি
+                  <Receipt size={18} className="text-wa-teal" /> Order Summary
                 </h3>
                 <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  {orderItems.length} টি মাছ
+                  {orderItems.length} Items
                 </span>
               </div>
 
-              {/* Ledger Rows */}
+              {/* Ledger Breakdown */}
               <div className="space-y-2.5 text-xs">
                 <div className="flex justify-between items-center text-gray-600">
-                  <span>মাছের মোট দাম</span>
+                  <span>Fish Subtotal</span>
                   <span className="font-bold text-gray-900">৳{(calculatedSummary?.fishSubtotal || 0).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between items-center text-gray-600">
-                  <span>প্যাকেজিং চার্জ</span>
+                  <span>Packaging Fee</span>
                   <span className="font-bold text-gray-900">+ ৳{packagingCharge || 0}</span>
                 </div>
                 <div className="flex justify-between items-center text-gray-600">
-                  <span>হোম ডেলিভারি</span>
+                  <span>Delivery Charge</span>
                   <span className="font-bold text-gray-900">+ ৳{deliveryCharge || 0}</span>
                 </div>
                 {parseFloat(discount) > 0 && (
                   <div className="flex justify-between items-center text-emerald-600 font-bold">
-                    <span>বিশেষ ছাড়</span>
+                    <span>Discount</span>
                     <span>- ৳{discount}</span>
                   </div>
                 )}
                 
                 <div className="pt-2 border-t border-gray-100 flex justify-between items-center text-sm font-black text-gray-900">
-                  <span>চলতি অর্ডারের মোট বিল</span>
+                  <span>Current Bill Total</span>
                   <span>৳{(calculatedSummary?.currentBillAmount || 0).toLocaleString()}</span>
                 </div>
 
                 {parseFloat(orderPreviousDue) > 0 && (
                   <div className="flex justify-between items-center text-rose-600 font-bold">
-                    <span>পূর্বের বকেয়া যোগ</span>
+                    <span>Previous Balance Due</span>
                     <span>+ ৳{orderPreviousDue}</span>
                   </div>
                 )}
 
                 <div className="p-3 bg-gray-50 rounded-2xl border border-gray-200/70 space-y-2">
                   <div className="flex justify-between items-center text-sm font-black text-gray-900">
-                    <span>সর্বমোট পরিশোধ্য</span>
+                    <span>Total Payable</span>
                     <span className="text-base text-wa-teal">৳{(calculatedSummary?.grandTotalAmount || 0).toLocaleString()}</span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-200/60">
-                    <span className="text-xs font-bold text-gray-600">কাস্টমার দিয়েছে (৳):</span>
+                    <span className="text-xs font-bold text-gray-600">Amount Received (৳):</span>
                     <input
                       type="number"
                       value={amountPaid}
@@ -1684,7 +1680,7 @@ export const FishBusinessView: React.FC = () => {
                   </div>
 
                   <div className="flex justify-between items-center text-xs font-black pt-1 border-t border-gray-200/60">
-                    <span className="text-gray-500 uppercase tracking-widest text-[10px]">বর্তমান বকেয়া (Due):</span>
+                    <span className="text-gray-500 uppercase tracking-widest text-[10px]">Net Balance Due:</span>
                     <span className={`text-sm ${
                       (calculatedSummary?.currentDueAmount || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'
                     }`}>
@@ -1694,8 +1690,8 @@ export const FishBusinessView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Action Buttons with clear subtitles */}
-              <div className="space-y-3 pt-2">
+              {/* Action Buttons with clear concise subtitles */}
+              <div className="space-y-2.5 pt-2">
                 {/* Button 1: Create Order in OMS Only */}
                 <button
                   type="button"
@@ -1706,12 +1702,12 @@ export const FishBusinessView: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-xs sm:text-sm font-black flex items-center gap-2">
                       <ShoppingBag size={16} className="text-emerald-400" />
-                      সরাসরি OMS-এ অর্ডার তৈরি করুন
+                      Create OMS Order
                     </span>
                     {isCreatingOrder && <RefreshCw size={14} className="animate-spin text-white" />}
                   </div>
                   <p className="text-[10px] text-gray-400 font-medium mt-0.5">
-                    (ডাটাবেজ ও বাকির খাতায় অর্ডার রেকর্ড হবে, কাস্টমারকে মেমো যাবে না)
+                    Records in OMS and due ledger; no memo sent
                   </p>
                 </button>
 
@@ -1725,12 +1721,12 @@ export const FishBusinessView: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-xs sm:text-sm font-black flex items-center gap-2">
                       <Send size={16} className="text-white" />
-                      অর্ডার তৈরি ও ১-ক্লিকে হোয়াটসঅ্যাপে মেমো পাঠান
+                      Create & Send Memo
                     </span>
                     {isCreatingOrder && <RefreshCw size={14} className="animate-spin text-white" />}
                   </div>
                   <p className="text-[10px] text-emerald-100 font-medium mt-0.5">
-                    (OMS-এ সেভ হবে + গ্রাহকের হোয়াটসঅ্যাপে সরাসরি মেমো সেন্ড হবে)
+                    Saves order in OMS and sends WhatsApp memo instantly
                   </p>
                 </button>
               </div>
@@ -1739,13 +1735,13 @@ export const FishBusinessView: React.FC = () => {
               {createdOrderResult && (
                 <div className="bg-[#EFEAE2] p-4 rounded-2xl border border-gray-200 space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-black text-emerald-800">✅ অর্ডার #{createdOrderResult.order.id} প্রস্তুত!</span>
+                    <span className="font-black text-emerald-800">✅ Order #{createdOrderResult.order.id} Ready!</span>
                     <button
                       onClick={handleSendWhatsAppMemoDirect}
                       disabled={isSendingMemo}
                       className="px-2.5 py-1 bg-wa-teal text-white rounded-lg text-[10px] font-black hover:bg-emerald-600 transition-all cursor-pointer flex items-center gap-1"
                     >
-                      {isSendingMemo ? <RefreshCw size={12} className="animate-spin" /> : <Send size={12} />} মেমো পাঠান
+                      {isSendingMemo ? <RefreshCw size={12} className="animate-spin" /> : <Send size={12} />} Send Memo
                     </button>
                   </div>
                   <div className="bg-white p-3 rounded-xl shadow-xs text-[11px] whitespace-pre-wrap text-gray-800 leading-relaxed max-h-48 overflow-y-auto">
@@ -1759,17 +1755,17 @@ export const FishBusinessView: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: Customer Due Ledger & 1-Click Recovery                             */}
+      {/* TAB 4: Customer Due Ledger & Recovery                                     */}
       {/* ========================================================================= */}
       {activeSubTab === 'dues' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Controls Bar */}
           <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
               <input
                 type="text"
-                placeholder="খরিদ্দারের নাম বা ফোন নম্বর দিয়ে খুঁজুন..."
+                placeholder="Search by customer name or phone..."
                 value={dueSearch}
                 onChange={(e) => setDueSearch(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-wa-teal/20 text-xs sm:text-sm outline-none font-medium"
@@ -1777,7 +1773,7 @@ export const FishBusinessView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 self-end sm:self-auto">
-              <span className="text-xs font-bold text-gray-500">মোট বকেয়া:</span>
+              <span className="text-xs font-bold text-gray-500">Total Outstanding:</span>
               <span className="text-sm sm:text-base font-black text-rose-600 bg-rose-50 px-3 py-1 rounded-xl border border-rose-200">
                 ৳{totalOutstanding.toLocaleString()}
               </span>
@@ -1789,25 +1785,25 @@ export const FishBusinessView: React.FC = () => {
             {isLoadingDues ? (
               <div className="p-12 text-center">
                 <div className="w-10 h-10 border-4 border-wa-teal border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                <p className="text-gray-500 font-bold text-sm">বাকির খাতা লোড হচ্ছে...</p>
+                <p className="text-gray-500 font-bold text-sm">Loading due ledger...</p>
               </div>
             ) : filteredDues.length === 0 ? (
               <div className="p-12 text-center space-y-2">
                 <Receipt size={32} className="mx-auto text-gray-300" />
-                <h4 className="text-base font-black text-gray-800">কোনো বকেয়া রেকর্ড নেই</h4>
-                <p className="text-xs text-gray-400">এই মুহূর্তে কোনো গ্রাহকের বকেয়া পাওনা নেই অথবা সার্চের সাথে কোনো ফলাফল মেলেনি।</p>
+                <h4 className="text-base font-black text-gray-800">No Outstanding Dues</h4>
+                <p className="text-xs text-gray-400">All customer accounts are clear, or no customers matched your search query.</p>
               </div>
             ) : (
               <div className="overflow-x-auto scrollbar-thin">
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-gray-50/70 border-b border-gray-100 text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                      <th className="py-3 px-4">গ্রাহক</th>
-                      <th className="py-3 px-4">মোবাইল নম্বর</th>
-                      <th className="py-3 px-4">ঠিকানা</th>
-                      <th className="py-3 px-4">সর্বশেষ কেনাকাটা</th>
-                      <th className="py-3 px-4 text-right">বকেয়া টাকা</th>
-                      <th className="py-3 px-4 text-center">অ্যাকশন</th>
+                      <th className="py-3 px-4">Customer</th>
+                      <th className="py-3 px-4">Phone Number</th>
+                      <th className="py-3 px-4">Address</th>
+                      <th className="py-3 px-4">Last Purchase</th>
+                      <th className="py-3 px-4 text-right">Balance Due</th>
+                      <th className="py-3 px-4 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50 text-xs font-medium">
@@ -1816,17 +1812,17 @@ export const FishBusinessView: React.FC = () => {
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 font-black flex items-center justify-center text-xs border border-indigo-100">
-                              {(c.name || 'গ')[0]}
+                              {(c.name || 'C')[0]}
                             </div>
                             <div>
-                              <p className="font-bold text-gray-900">{c.name || 'সম্মানিত গ্রাহক'}</p>
+                              <p className="font-bold text-gray-900">{c.name || 'Customer'}</p>
                               {c.company_name && <p className="text-[10px] text-gray-400">{c.company_name}</p>}
                             </div>
                           </div>
                         </td>
                         <td className="py-3 px-4 font-bold text-gray-700">{c.number}</td>
-                        <td className="py-3 px-4 text-gray-500 max-w-xs truncate">{c.company_name || 'ঠিকানা নেই'}</td>
-                        <td className="py-3 px-4 text-gray-400 text-[11px]">{c.last_purchase ? new Date(c.last_purchase).toLocaleDateString('bn-BD') : 'তথ্য নেই'}</td>
+                        <td className="py-3 px-4 text-gray-500 max-w-xs truncate">{c.company_name || 'No address provided'}</td>
+                        <td className="py-3 px-4 text-gray-400 text-[11px]">{c.last_purchase ? new Date(c.last_purchase).toLocaleDateString('en-US') : 'N/A'}</td>
                         <td className="py-3 px-4 text-right">
                           <span className="text-sm font-black text-rose-600">
                             ৳{parseFloat(String(c.previous_due || 0)).toLocaleString()}
@@ -1843,7 +1839,7 @@ export const FishBusinessView: React.FC = () => {
                             ) : (
                               <MessageSquare size={13} />
                             )}
-                            তাগাদা পাঠান
+                            Send Reminder
                           </button>
                         </td>
                       </tr>
@@ -1875,8 +1871,8 @@ export const FishBusinessView: React.FC = () => {
                     <Fish size={20} />
                   </div>
                   <div>
-                    <h3 className="font-black text-gray-900 text-base sm:text-lg">মাছ নির্বাচন করুন</h3>
-                    <p className="text-xs text-gray-400">ক্যাটালগ থেকে মাছ সিলেক্ট করুন অথবা কাস্টম মাছ যোগ করুন</p>
+                    <h3 className="font-black text-gray-900 text-base sm:text-lg">Select Fish for Order</h3>
+                    <p className="text-xs text-gray-400">Choose from catalog or add a custom unlisted variety</p>
                   </div>
                 </div>
                 <button
@@ -1887,13 +1883,13 @@ export const FishBusinessView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Modal Search & Chips */}
+              {/* Modal Search & Filter Chips */}
               <div className="p-4 border-b border-gray-100 space-y-3 bg-gray-50/60">
                 <div className="relative">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
                   <input
                     type="text"
-                    placeholder="মাছের নাম লিখে সার্চ করুন (যেমন: ইলিশ, রুই, বোয়াল, চিতল)..."
+                    placeholder="Search by fish name (e.g. Hilsa, Salmon, Rohu, Chital)..."
                     value={selectFishSearch}
                     onChange={(e) => setSelectFishSearch(e.target.value)}
                     autoFocus
@@ -1909,9 +1905,9 @@ export const FishBusinessView: React.FC = () => {
                   )}
                 </div>
 
-                {/* Quick Category Chips */}
+                {/* Category Chips */}
                 <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide text-xs">
-                  {['all', 'ইলিশ', 'রুই', 'কাতলা', 'চিতল', 'বোয়াল', 'চিংড়ি'].map(cat => (
+                  {['all', 'Hilsa', 'Rohu', 'Catla', 'Chital', 'Boal', 'Prawn'].map(cat => (
                     <button
                       key={cat}
                       onClick={() => setFishCategoryFilter(cat)}
@@ -1919,7 +1915,7 @@ export const FishBusinessView: React.FC = () => {
                         fishCategoryFilter === cat ? 'bg-wa-teal text-white shadow-xs' : 'bg-white text-gray-600 hover:bg-gray-200 border border-gray-200/80'
                       }`}
                     >
-                      {cat === 'all' ? 'সব মাছ' : cat}
+                      {cat === 'all' ? 'All Varieties' : cat}
                     </button>
                   ))}
                 </div>
@@ -1932,7 +1928,7 @@ export const FishBusinessView: React.FC = () => {
                     const matchText = p.name.toLowerCase().includes(selectFishSearch.toLowerCase());
                     if (!matchText) return false;
                     if (fishCategoryFilter !== 'all') {
-                      return p.name.includes(fishCategoryFilter);
+                      return p.name.toLowerCase().includes(fishCategoryFilter.toLowerCase());
                     }
                     return true;
                   })
@@ -1950,14 +1946,14 @@ export const FishBusinessView: React.FC = () => {
                           </div>
                           <div>
                             <h4 className="font-black text-gray-900 text-sm">{product.name}</h4>
-                            <p className="text-[11px] font-semibold text-gray-400">সাইজ: {parsed.size} • স্টক: {product.stock_quantity} কেজি</p>
+                            <p className="text-[11px] font-semibold text-gray-400">Size: {parsed.size} • Stock: {product.stock_quantity} kg</p>
                           </div>
                         </div>
 
                         <div className="text-right">
-                          <span className="text-sm font-black text-wa-teal block">৳{parsed.retail} <span className="text-[10px] font-normal text-gray-400">/কেজি</span></span>
+                          <span className="text-sm font-black text-wa-teal block">৳{parsed.retail} <span className="text-[10px] font-normal text-gray-400">/kg</span></span>
                           <span className="text-[10px] font-bold text-emerald-700 opacity-0 group-hover:opacity-100 transition-opacity">
-                            সিলেক্ট করুন ➔
+                            Select ➔
                           </span>
                         </div>
                       </div>
@@ -1965,23 +1961,23 @@ export const FishBusinessView: React.FC = () => {
                   })}
 
                 {catalogProducts.length === 0 && (
-                  <p className="text-center py-6 text-xs text-gray-400 font-bold">ক্যাটালগে কোনো মাছ পাওয়া যায়নি</p>
+                  <p className="text-center py-6 text-xs text-gray-400 font-bold">No fish products found in catalog</p>
                 )}
               </div>
 
-              {/* Modal Footer: Custom fish option */}
+              {/* Modal Footer */}
               <div className="p-4 border-t border-gray-100 bg-gray-50/80 flex items-center justify-between">
                 <button
                   onClick={handleAddCustomFishRow}
                   className="text-xs font-black text-wa-teal hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  <Plus size={14} /> ✏️ ক্যাটালগে নেই এমন কাস্টম মাছ যোগ করুন
+                  <Plus size={14} /> + Add Custom Fish (Not in Catalog)
                 </button>
                 <button
                   onClick={() => setIsSelectFishModalOpen(false)}
                   className="px-4 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs font-bold transition-all cursor-pointer"
                 >
-                  বন্ধ করুন
+                  Close
                 </button>
               </div>
             </motion.div>
@@ -2006,7 +2002,7 @@ export const FishBusinessView: React.FC = () => {
                   <div className="w-8 h-8 rounded-xl bg-emerald-50 text-wa-teal flex items-center justify-center">
                     <Plus size={18} />
                   </div>
-                  <h3 className="font-black text-gray-900 text-base">ক্যাটালগে নতুন মাছ যোগ করুন</h3>
+                  <h3 className="font-black text-gray-900 text-base">Add Fish to Catalog</h3>
                 </div>
                 <button
                   onClick={() => setShowAddProductModal(false)}
@@ -2019,12 +2015,12 @@ export const FishBusinessView: React.FC = () => {
               <form onSubmit={handleAddFishToCatalog} className="space-y-3.5">
                 <div>
                   <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
-                    মাছের নাম ও জাত *
+                    Fish Item Name *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="যেমন: মেঘনার বড় ইলিশ, দেশি রুই মাছ..."
+                    placeholder="e.g. Fresh Padma Hilsa, Sweetwater Rohu..."
                     value={newFishName}
                     onChange={(e) => setNewFishName(e.target.value)}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-900 outline-none focus:ring-1 focus:ring-wa-teal"
@@ -2034,12 +2030,12 @@ export const FishBusinessView: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
-                      বিক্রয় দর (৳/কেজি) *
+                      Retail Price (৳/kg) *
                     </label>
                     <input
                       type="number"
                       required
-                      placeholder="যেমন: ৮৫০"
+                      placeholder="850"
                       value={newFishPrice}
                       onChange={(e) => setNewFishPrice(e.target.value)}
                       className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-black text-emerald-700 outline-none focus:ring-1 focus:ring-wa-teal"
@@ -2048,11 +2044,11 @@ export const FishBusinessView: React.FC = () => {
 
                   <div>
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
-                      প্রাথমিক স্টক (কেজি)
+                      Initial Stock (kg)
                     </label>
                     <input
                       type="number"
-                      placeholder="২০"
+                      placeholder="20"
                       value={newFishStock}
                       onChange={(e) => setNewFishStock(e.target.value)}
                       className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
@@ -2066,7 +2062,7 @@ export const FishBusinessView: React.FC = () => {
                     onClick={() => setShowAddProductModal(false)}
                     className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
                   >
-                    বাতিল
+                    Cancel
                   </button>
                   <button
                     type="submit"
@@ -2074,7 +2070,7 @@ export const FishBusinessView: React.FC = () => {
                     className="px-5 py-2 bg-wa-teal hover:bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md shadow-wa-teal/15 active:scale-95 cursor-pointer disabled:opacity-50"
                   >
                     {isAddingFish ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
-                    ক্যাটালগে সংরক্ষণ করুন
+                    Save to Catalog
                   </button>
                 </div>
               </form>
@@ -2086,4 +2082,5 @@ export const FishBusinessView: React.FC = () => {
     </div>
   );
 };
+
 export default FishBusinessView;

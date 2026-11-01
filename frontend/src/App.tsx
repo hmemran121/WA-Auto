@@ -462,7 +462,7 @@ const App: React.FC = () => {
             {/* Dedicated Fish Business Suite */}
             <SidebarItem
               icon={<Fish size={20} className="text-emerald-400" />}
-              label="মাছের ব্যবসা"
+              label="Fish Market"
               active={activeTab === AppTab.FISH_BUSINESS}
               isOpen={isSidebarOpen}
               onClick={() => setActiveTab(AppTab.FISH_BUSINESS)}
