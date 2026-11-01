@@ -1541,13 +1541,15 @@ socket.on('service_fetch_more_history', async (data) => {
         let chat;
         try {
             chat = await client.getChatById(finalChatId);
-        } catch (e) {
-            if (e.message.includes('No LID') || e.message.includes('invalid')) {
-                console.warn(`[WA-Service] History resolution error for ${finalChatId}: ${e.message}. Returning empty cloud result.`);
+            if (!chat) {
                 socket.emit('service_history_result', { success: true, chatId, messages: [] });
                 return;
             }
-            throw e;
+        } catch (e) {
+            const errMsg = (e && e.message) ? e.message : String(e);
+            console.warn(`[WA-Service] History resolution error for ${finalChatId}: ${errMsg}. Returning empty cloud result.`);
+            socket.emit('service_history_result', { success: true, chatId, messages: [] });
+            return;
         }
         // If no lastMsgId, fetch the latest messages without a 'before' filter
         const fetchOptions = lastMsgId ? { limit, before: lastMsgId } : { limit };
