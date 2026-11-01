@@ -1046,9 +1046,16 @@ const dbUtils = {
             const params = [cleanNumber];
 
             if (lastMsgId) {
-                // Fetch messages with ID less than the anchor message to go back in history
-                query += ` AND m.id < (SELECT id FROM messages WHERE whatsapp_id = ? OR id = ? LIMIT 1)`;
-                params.push(lastMsgId, lastMsgId);
+                // Fetch messages with ID less than the anchor message to go back in history.
+                // Prevent PostgreSQL integer cast error if lastMsgId is a WhatsApp stanza string.
+                const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
+                if (isNumeric) {
+                    query += ` AND m.id < (SELECT id FROM messages WHERE id = ? OR whatsapp_id = ? LIMIT 1)`;
+                    params.push(Number(lastMsgId), String(lastMsgId));
+                } else {
+                    query += ` AND m.id < (SELECT id FROM messages WHERE whatsapp_id = ? LIMIT 1)`;
+                    params.push(String(lastMsgId));
+                }
             }
 
             query += ` ORDER BY m.id DESC LIMIT ? `;

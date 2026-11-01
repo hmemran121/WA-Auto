@@ -1280,7 +1280,7 @@ io.on('connection', async (socket) => {
         // Safety check to prevent "No LID" error from invalid identifiers
         if (!chatId || typeof chatId !== 'string' || chatId.length < 5 || chatId === 'status@broadcast' || /^[a-zA-Z]+$/.test(chatId)) {
             console.warn(`[Hub] Invalid chatId provided for history fetch: ${chatId || 'undefined'}`);
-            socket.emit('history_loaded', { chatId, messages: [] });
+            socket.emit('history_loaded', { chatId, rawChatId: data?.rawChatId || chatId, messages: [] });
             return;
         }
 
@@ -1293,7 +1293,7 @@ io.on('connection', async (socket) => {
 
             if (localHistory && localHistory.length > 0) {
                 console.log(`[Hub] Found ${localHistory.length} messages in local DB for ${cleanNumber}`);
-                socket.emit('history_loaded', { chatId, messages: localHistory });
+                socket.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: localHistory });
 
                 // If we found enough messages, we don't necessarily need to hit WA service immediately
                 // unless it's a small amount and we want to ensure we have everything.
@@ -1302,11 +1302,22 @@ io.on('connection', async (socket) => {
 
             // Priority 2: Request from WhatsApp Service if local is empty or insufficient
             console.log(`[Hub] Local history insufficient, requesting from WA service for ${cleanNumber}`);
-            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: chatId });
+            let waLastMsgId = lastMsgId;
+            if (lastMsgId && (!isNaN(Number(lastMsgId)) || typeof lastMsgId === 'number')) {
+                try {
+                    const msgRow = await db.getMessageById(Number(lastMsgId));
+                    if (msgRow?.whatsapp_id) {
+                        waLastMsgId = msgRow.whatsapp_id;
+                    }
+                } catch (e) {
+                    // Fallback to original
+                }
+            }
+            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId, lastMsgId: waLastMsgId });
         } catch (err) {
             console.error('[Hub] Local history fetch error:', err);
             // Fallback to service on error
-            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: chatId });
+            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId });
         }
     });
 
