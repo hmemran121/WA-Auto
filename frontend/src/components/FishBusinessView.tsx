@@ -775,7 +775,7 @@ export const FishBusinessView: React.FC = () => {
   });
 
   return (
-    <div className="flex flex-col h-full gap-5 w-full font-sans">
+    <div className="flex flex-col min-h-full gap-6 w-full font-sans pb-16">
       
       {/* Toast Notification */}
       <AnimatePresence>
@@ -829,10 +829,15 @@ export const FishBusinessView: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Top 4 Stat Cards */}
+      {/* 2. Top 4 Interactive KPI Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1 */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+        <div 
+          onClick={() => setActiveSubTab('catalog')}
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
+            activeSubTab === 'catalog' ? 'border-wa-teal ring-2 ring-wa-teal/20 bg-emerald-50/10' : 'border-gray-100 hover:border-gray-200'
+          }`}
+        >
           <div>
             <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Catalog Inventory</p>
             <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{catalogProducts.length} <span className="text-xs font-semibold text-gray-400">Items</span></h3>
@@ -846,7 +851,12 @@ export const FishBusinessView: React.FC = () => {
         </div>
 
         {/* Card 2 */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+        <div 
+          onClick={() => setActiveSubTab('broadcast')}
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
+            activeSubTab === 'broadcast' ? 'border-amber-400 ring-2 ring-amber-400/20 bg-amber-50/10' : 'border-gray-100 hover:border-gray-200'
+          }`}
+        >
           <div>
             <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Daily Rate Sheet</p>
             <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{rateRows.length} <span className="text-xs font-semibold text-gray-400">Items</span></h3>
@@ -860,7 +870,12 @@ export const FishBusinessView: React.FC = () => {
         </div>
 
         {/* Card 3 */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+        <div 
+          onClick={() => setActiveSubTab('orders')}
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
+            activeSubTab === 'orders' ? 'border-indigo-400 ring-2 ring-indigo-400/20 bg-indigo-50/10' : 'border-gray-100 hover:border-gray-200'
+          }`}
+        >
           <div>
             <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Active Orders</p>
             <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{orderItems.length} <span className="text-xs font-semibold text-gray-400">Selected</span></h3>
@@ -874,7 +889,12 @@ export const FishBusinessView: React.FC = () => {
         </div>
 
         {/* Card 4 */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+        <div 
+          onClick={() => setActiveSubTab('dues')}
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
+            activeSubTab === 'dues' ? 'border-rose-400 ring-2 ring-rose-400/20 bg-rose-50/10' : 'border-gray-100 hover:border-gray-200'
+          }`}
+        >
           <div>
             <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">Total Receivables</p>
             <h3 className="text-xl sm:text-2xl font-black text-rose-600 mt-1">৳{totalOutstanding.toLocaleString()}</h3>
@@ -888,67 +908,85 @@ export const FishBusinessView: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Distinct Navigation Toolbar (High Visibility Pill Tabs) */}
-      <div className="bg-white p-2 rounded-2xl border border-gray-200/80 shadow-xs flex items-center gap-2 overflow-x-auto scrollbar-hide z-10">
-        <button
-          onClick={() => setActiveSubTab('catalog')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-            activeSubTab === 'catalog'
-              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          <Fish size={16} /> 1. Catalog & Inventory
-          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
-            {catalogProducts.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('broadcast')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-            activeSubTab === 'broadcast'
-              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          <Sparkles size={16} /> 2. Market Rates & Broadcast
-          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
-            {rateRows.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('orders')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-            activeSubTab === 'orders'
-              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          <ShoppingCart size={16} /> 3. Smart Order Builder
-          {orderItems.length > 0 && (
-            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'}`}>
-              {orderItems.length}
+      {/* 3. Dedicated Primary Navigation Section (Separated & Prominent) */}
+      <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-gray-200/90 shadow-sm flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto scrollbar-hide py-0.5">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('catalog')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+              activeSubTab === 'catalog'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
+            }`}
+          >
+            <Fish size={16} className={activeSubTab === 'catalog' ? 'text-white' : 'text-wa-teal'} />
+            <span>1. Catalog & Inventory</span>
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+              activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+            }`}>
+              {catalogProducts.length}
             </span>
-          )}
-        </button>
+          </button>
 
-        <button
-          onClick={() => setActiveSubTab('dues')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-            activeSubTab === 'dues'
-              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
-              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          <Receipt size={16} /> 4. Customer Due Ledger
-          {dueCustomers.length > 0 && (
-            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'}`}>
-              {dueCustomers.length}
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('broadcast')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+              activeSubTab === 'broadcast'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
+            }`}
+          >
+            <Sparkles size={16} className={activeSubTab === 'broadcast' ? 'text-white' : 'text-amber-500'} />
+            <span>2. Market Rates & Broadcast</span>
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+              activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+            }`}>
+              {rateRows.length}
             </span>
-          )}
-        </button>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('orders')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+              activeSubTab === 'orders'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
+            }`}
+          >
+            <ShoppingCart size={16} className={activeSubTab === 'orders' ? 'text-white' : 'text-indigo-600'} />
+            <span>3. Smart Order Builder</span>
+            {orderItems.length > 0 && (
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+                activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+              }`}>
+                {orderItems.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('dues')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+              activeSubTab === 'dues'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
+            }`}
+          >
+            <Receipt size={16} className={activeSubTab === 'dues' ? 'text-white' : 'text-rose-600'} />
+            <span>4. Customer Due Ledger</span>
+            {dueCustomers.length > 0 && (
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+                activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'
+              }`}>
+                {dueCustomers.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* ========================================================================= */}
