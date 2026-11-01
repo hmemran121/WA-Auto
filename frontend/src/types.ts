@@ -75,7 +75,8 @@ export enum AppTab {
   SUPPLIERS = 'suppliers',
   FINANCE = 'finance',
   SUPERADMIN = 'superadmin',
-  FISH_BUSINESS = 'fish_business'
+  FISH_BUSINESS = 'fish_business',
+  PLUGINS = 'plugins'
 }
 
 export interface AuthUser {

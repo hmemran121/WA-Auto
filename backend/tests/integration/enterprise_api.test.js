@@ -241,4 +241,74 @@ describe('EAIOS Enterprise API & Domain End-to-End Tests', () => {
             expect(res.body.data.calculation.netBalance).toBe(1920); // 2920 - 1000
         });
     });
+
+    describe('4. Modular Plugin & Extension Architecture (/api/v1/plugins)', () => {
+        it('should list all available plugins with tenant activation status', async () => {
+            const res = await request(app)
+                .get('/api/v1/plugins')
+                .set('Authorization', `Bearer ${superAdminToken}`);
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.plugins.length).toBeGreaterThanOrEqual(5);
+
+            const fishPlugin = res.body.plugins.find(p => p.id === 'fish-business');
+            expect(fishPlugin).toBeDefined();
+            expect(fishPlugin.name).toBe('Fish Market Pro');
+            expect(fishPlugin.isEnabled).toBe(true);
+        });
+
+        it('should return only active plugins with menu items for client navigation', async () => {
+            const res = await request(app)
+                .get('/api/v1/plugins/active')
+                .set('Authorization', `Bearer ${superAdminToken}`);
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(Array.isArray(res.body.activePlugins)).toBe(true);
+
+            const fish = res.body.activePlugins.find(p => p.id === 'fish-business');
+            expect(fish).toBeDefined();
+            expect(fish.menuItem).toBeDefined();
+            expect(fish.menuItem.label).toBe('Fish Market');
+        });
+
+        it('should toggle plugin status (disable and re-enable) smoothly', async () => {
+            // 1. Disable fish-business
+            const disableRes = await request(app)
+                .post('/api/v1/plugins/fish-business/toggle')
+                .set('Authorization', `Bearer ${superAdminToken}`)
+                .send({ isEnabled: false });
+
+            expect(disableRes.status).toBe(200);
+            expect(disableRes.body.success).toBe(true);
+            expect(disableRes.body.isEnabled).toBe(false);
+
+            // 2. Verify active plugins list no longer has fish-business
+            const activeRes = await request(app)
+                .get('/api/v1/plugins/active')
+                .set('Authorization', `Bearer ${superAdminToken}`);
+            expect(activeRes.body.activePlugins.some(p => p.id === 'fish-business')).toBe(false);
+
+            // 3. Re-enable fish-business for test suite continuity
+            const enableRes = await request(app)
+                .post('/api/v1/plugins/fish-business/toggle')
+                .set('Authorization', `Bearer ${superAdminToken}`)
+                .send({ isEnabled: true });
+
+            expect(enableRes.status).toBe(200);
+            expect(enableRes.body.success).toBe(true);
+            expect(enableRes.body.isEnabled).toBe(true);
+        });
+
+        it('should reject invalid toggle payload', async () => {
+            const res = await request(app)
+                .post('/api/v1/plugins/fish-business/toggle')
+                .set('Authorization', `Bearer ${superAdminToken}`)
+                .send({ isEnabled: 'invalid_boolean' });
+
+            expect(res.status).toBe(400);
+            expect(res.body.success).toBe(false);
+        });
+    });
 });

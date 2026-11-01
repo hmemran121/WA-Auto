@@ -57,11 +57,15 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 try {
     const authRoutes = require('./core/auth/auth-routes');
     const adminRoutes = require('./core/admin/admin-routes');
+    const pluginRoutes = require('./core/plugins/plugin-routes');
+    const { requirePlugin } = require('./core/plugins/plugin-middleware');
     const fishRoutes = require('./modules/fish-business/fish-routes');
+
     app.use('/api/v1/auth', authRoutes);
     app.use('/api/v1/admin', adminRoutes);
-    app.use('/api/v1/fish', fishRoutes);
-    console.log('[EAIOS-BOOT] Core Auth, SuperAdmin & Fish Business modules registered.');
+    app.use('/api/v1/plugins', pluginRoutes);
+    app.use('/api/v1/fish', requirePlugin('fish-business'), fishRoutes);
+    console.log('[EAIOS-BOOT] Core Auth, SuperAdmin, Plugin Engine & Fish Business modules registered.');
 } catch (err) {
     console.warn('[EAIOS-BOOT] Warning loading modular routes:', err.message);
 }
