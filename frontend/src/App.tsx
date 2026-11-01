@@ -37,11 +37,12 @@ import OMSView from './components/OMSView';
 import SuppliersView from './components/SuppliersView';
 import FinanceView from './components/FinanceView';
 import FloatingActiveExecutions from './components/FloatingActiveExecutions';
-import { ShieldCheck, Truck, Wallet, Crown, LogOut } from 'lucide-react';
+import { ShieldCheck, Truck, Wallet, Crown, LogOut, Fish } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
 import LoginView from './components/LoginView';
 import SuperAdminView from './components/SuperAdminView';
+import FishBusinessView from './components/FishBusinessView';
 
 import { io, Socket } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -383,6 +384,8 @@ const App: React.FC = () => {
                   return <FinanceView />;
                 case AppTab.SUPERADMIN:
                   return <SuperAdminView />;
+                case AppTab.FISH_BUSINESS:
+                  return <FishBusinessView />;
                 default:
                   return <DashboardView contacts={contacts} logs={messageLogs} isConnected={isConnected} />;
               }
@@ -455,6 +458,14 @@ const App: React.FC = () => {
               active={activeTab === AppTab.DASHBOARD}
               isOpen={isSidebarOpen}
               onClick={() => setActiveTab(AppTab.DASHBOARD)}
+            />
+            {/* Dedicated Fish Business Suite */}
+            <SidebarItem
+              icon={<Fish size={20} className="text-emerald-400" />}
+              label="মাছের ব্যবসা"
+              active={activeTab === AppTab.FISH_BUSINESS}
+              isOpen={isSidebarOpen}
+              onClick={() => setActiveTab(AppTab.FISH_BUSINESS)}
             />
             <SidebarItem
               icon={<PackageCheck size={20} />}
