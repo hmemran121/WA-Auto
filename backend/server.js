@@ -675,7 +675,13 @@ io.on('connection', async (socket) => {
 
         io.emit('status_update', waStatus);
         if (data.state === 'qr') io.emit('qr', data.data);
-        if (data.state === 'ready') io.emit('ready');
+        if (data.state === 'ready') {
+            io.emit('ready');
+            setTimeout(() => {
+                console.log('[Hub] ⚡ WhatsApp ready: Auto-requesting active inbox threads...');
+                io.emit('service_get_inbox_chats', { limit: 80 });
+            }, 2000);
+        }
     });
 
     socket.on('update_campaign_content', async (data) => {
@@ -1367,6 +1373,67 @@ io.on('connection', async (socket) => {
             console.error('[Hub] History DB sync error:', err);
         }
     });
+
+    // --- Active Inbox Chats Sync Engine ---
+    socket.on('get-inbox-chats', (data) => {
+        console.log('[Hub] Client requested inbox chats:', data);
+        io.emit('service_get_inbox_chats', data || { limit: 80 });
+    });
+
+    socket.on('service_inbox_chats_result', async (data) => {
+        const { success, chats, error } = data;
+        if (!success || !Array.isArray(chats)) {
+            io.emit('inbox_chats_error', { error: error || 'Failed to fetch chats' });
+            return;
+        }
+
+        console.log(`[Hub] 📥 Ingesting ${chats.length} active inbox threads from WhatsApp...`);
+        try {
+            for (const chat of chats) {
+                try {
+                    await db.syncCustomer(chat.name, chat.phone);
+                } catch (cErr) {}
+
+                if (chat.lastMessage && chat.lastMessage.whatsappId) {
+                    try {
+                        const existing = await new Promise(resolve => {
+                            db.get('SELECT id FROM messages WHERE whatsapp_id = ?', [chat.lastMessage.whatsappId], (err, row) => resolve(row));
+                        });
+                        if (!existing) {
+                            const msgType = chat.lastMessage.fromMe ? 'sent' : 'received';
+                            const msgStatus = chat.lastMessage.fromMe ? 'sent' : 'read';
+                            await db.addMessage(
+                                chat.phone,
+                                chat.lastMessage.body,
+                                chat.lastMessage.timestamp,
+                                msgStatus,
+                                msgType,
+                                chat.lastMessage.whatsappId
+                            );
+                        }
+                    } catch (mErr) {}
+                }
+            }
+
+            io.emit('inbox_chats_loaded', { chats });
+            io.emit('data_refreshed');
+        } catch (err) {
+            console.error('[Hub] Error processing inbox chats:', err);
+        }
+    });
+});
+
+// --- REST Endpoint for WhatsApp Inbox Sync ---
+app.get('/api/whatsapp/chats', async (req, res) => {
+    try {
+        if (waStatus.state !== 'ready') {
+            return res.status(503).json({ success: false, error: 'WhatsApp service not ready', chats: [] });
+        }
+        io.emit('service_get_inbox_chats', { limit: 80 });
+        res.json({ success: true, message: 'Inbox chat sync requested' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
 });
 
 // --- AI Brain APIs ---

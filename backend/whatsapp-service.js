@@ -1465,6 +1465,57 @@ socket.on('service_sync_contacts', async (data = {}) => {
     }
 });
 
+// --- Active Inbox Chats Fetcher (Lightweight Thread Sync) ---
+socket.on('service_get_inbox_chats', async (data = {}) => {
+    const limit = data.limit || 80;
+    if (lastState.state !== 'ready') {
+        socket.emit('service_inbox_chats_result', { success: false, error: 'WhatsApp service not ready', chats: [] });
+        return;
+    }
+
+    try {
+        console.log(`[WA-Service] 📥 Fetching top ${limit} active inbox chats from WhatsApp...`);
+        const chats = await client.getChats();
+        const inboxChats = [];
+
+        for (const chat of chats) {
+            if (chat.isGroup) continue; // Focus on 1-on-1 customer conversations
+
+            const rawId = chat.id?.user || chat.id?._serialized;
+            const pureNumber = phoneFormatter.formatNumber(rawId);
+            if (!pureNumber || pureNumber.length < 7) continue;
+
+            let lastMsgData = null;
+            if (chat.lastMessage) {
+                lastMsgData = {
+                    whatsappId: chat.lastMessage.id?._serialized || null,
+                    body: chat.lastMessage.body || (chat.lastMessage.hasMedia ? '📷 Media' : ''),
+                    timestamp: chat.lastMessage.timestamp ? new Date(chat.lastMessage.timestamp * 1000).toISOString() : new Date().toISOString(),
+                    fromMe: !!chat.lastMessage.fromMe,
+                    type: chat.lastMessage.type || 'chat'
+                };
+            }
+
+            inboxChats.push({
+                chatId: `${pureNumber}@c.us`,
+                phone: pureNumber,
+                name: chat.name || chat.pushname || pureNumber,
+                unreadCount: chat.unreadCount || 0,
+                timestamp: lastMsgData?.timestamp || (chat.timestamp ? new Date(chat.timestamp * 1000).toISOString() : new Date().toISOString()),
+                lastMessage: lastMsgData
+            });
+
+            if (inboxChats.length >= limit) break;
+        }
+
+        console.log(`[WA-Service] ✅ Successfully fetched ${inboxChats.length} active inbox threads.`);
+        socket.emit('service_inbox_chats_result', { success: true, chats: inboxChats });
+    } catch (err) {
+        console.error('[WA-Service] Failed to get inbox chats:', err.message);
+        socket.emit('service_inbox_chats_result', { success: false, error: err.message, chats: [] });
+    }
+});
+
 socket.on('service_fetch_more_history', async (data) => {
     // Dynamic Solution: If authenticated but not ready, wait a bit
     if (lastState.state === 'authenticated') {

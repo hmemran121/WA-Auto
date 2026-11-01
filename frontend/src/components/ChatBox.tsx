@@ -32,7 +32,9 @@ import {
     Copy,
     Shuffle,
     BarChart3,
-    Plus
+    Plus,
+    RefreshCw,
+    Users
 } from 'lucide-react';
 import { MessageLog, Contact, Template } from '../types';
 import { useModal } from '../services/useModal';
@@ -170,6 +172,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const [isFetchingProfile, setIsFetchingProfile] = useState(false);
     const [availableTags, setAvailableTags] = useState<string[]>([]);
     const [showTagPicker, setShowTagPicker] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [sidebarTab, setSidebarTab] = useState<'chats' | 'contacts'>('chats');
+    const [isSyncingInbox, setIsSyncingInbox] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const recordingInterval = useRef<any>(null);
@@ -188,6 +193,31 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         fetchTemplates();
     }, [showTemplates]); // Refresh when opening templates
 
+    // Auto-sync active WhatsApp chats on mount / connection
+    useEffect(() => {
+        if (!socket || !isConnected) return;
+        // Request active WhatsApp threads if not yet loaded
+        socket.emit('get-inbox-chats', { limit: 80 });
+    }, [isConnected, socket]);
+
+    useEffect(() => {
+        if (!socket) return;
+        const handleChatsLoaded = () => setIsSyncingInbox(false);
+        socket.on('inbox_chats_loaded', handleChatsLoaded);
+        socket.on('inbox_chats_error', handleChatsLoaded);
+        return () => {
+            socket.off('inbox_chats_loaded', handleChatsLoaded);
+            socket.off('inbox_chats_error', handleChatsLoaded);
+        };
+    }, [socket]);
+
+    const handleSyncInbox = () => {
+        if (!socket || !isConnected || isSyncingInbox) return;
+        setIsSyncingInbox(true);
+        socket.emit('get-inbox-chats', { limit: 80 });
+        setTimeout(() => setIsSyncingInbox(false), 5000); // Failsafe unlock
+    };
+
 
     // Group logs by phone number to create "chats"
     const chats = logs.reduce((acc: Record<string, MessageLog[]>, log) => {
@@ -201,18 +231,18 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         chats[phone].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
     });
 
-    const chatList = Object.entries(chats)
+    // Active conversation threads (with message history)
+    const activeChatList = Object.entries(chats)
         .filter(([phone]) => {
-            // Enterprise Grade Filtering: Ignore system numbers, broadcasts, or invalid short IDs
-            if (!phone || phone.length < 7) return false; // Minimum length for a valid WhatsApp/Phone ID
+            if (!phone || phone.length < 7) return false;
             if (phone.includes('status') || phone.includes('broadcast')) return false;
-            if (/^[a-zA-Z]$/.test(phone)) return false; // Ignore single letter IDs like 's'
+            if (/^[a-zA-Z]$/.test(phone)) return false;
             return chats[phone].length > 0;
         })
         .map(([phone, messagesRaw]) => {
             const messages = messagesRaw as MessageLog[];
-            const lastMsg = messages[messages.length - 1]; // Newest message is at the end
-            const savedContact = contacts.find(c => c.phone === phone);
+            const lastMsg = messages[messages.length - 1];
+            const savedContact = contacts.find(c => c.phone === phone || c.phone?.replace(/\D/g, '') === phone);
             const displayName = savedContact?.name || lastMsg.contactName || phone || 'Unknown';
 
             return {
@@ -220,16 +250,53 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 name: displayName,
                 lastMessage: lastMsg.content,
                 time: formatTimeHelper(lastMsg.timestamp),
+                rawTime: new Date(lastMsg.timestamp).getTime(),
                 unread: 0,
+                isContactOnly: false
             };
-        }).sort((a, b) => {
-            const aMsgs = chats[a.phone] as MessageLog[];
-            const bMsgs = chats[b.phone] as MessageLog[];
-            if (!aMsgs?.length || !bMsgs?.length) return 0;
-            const aTime = new Date(aMsgs[aMsgs.length - 1].timestamp).getTime();
-            const bTime = new Date(bMsgs[bMsgs.length - 1].timestamp).getTime();
-            return bTime - aTime;
-        });
+        }).sort((a, b) => b.rawTime - a.rawTime);
+
+    // Contacts who do NOT have an active chat yet (Address Book)
+    const contactsWithoutChats = contacts
+        .filter(c => {
+            const clean = c.phone?.replace(/\D/g, '');
+            return clean && clean.length >= 7 && !chats[clean] && !chats[c.phone];
+        })
+        .map(c => ({
+            phone: c.phone?.replace(/\D/g, '') || c.phone,
+            name: c.name || c.phone,
+            lastMessage: c.groupNames ? `Group: ${c.groupNames}` : 'Tap to start a new chat',
+            time: '',
+            rawTime: 0,
+            unread: 0,
+            isContactOnly: true
+        }));
+
+    // Filter by search query
+    const filteredActiveChats = activeChatList.filter(c => 
+        !searchQuery || 
+        c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        c.phone.includes(searchQuery)
+    );
+
+    const filteredContacts = (sidebarTab === 'contacts' ? contacts.map(c => ({
+        phone: c.phone?.replace(/\D/g, '') || c.phone,
+        name: c.name || c.phone,
+        lastMessage: c.groupNames ? `Group: ${c.groupNames}` : 'Tap to start a chat',
+        time: '',
+        rawTime: 0,
+        unread: 0,
+        isContactOnly: true
+    })) : contactsWithoutChats).filter(c =>
+        !searchQuery ||
+        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        c.phone.includes(searchQuery)
+    );
+
+    // Combined chat list for display
+    const chatList = sidebarTab === 'contacts' 
+        ? filteredContacts 
+        : (searchQuery ? [...filteredActiveChats, ...filteredContacts] : filteredActiveChats);
 
     function formatTimeHelper(timestamp: string | number) {
         if (!timestamp) return '';
@@ -793,64 +860,162 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     };
 
     const activeMessages = selectedChat ? [...(chats[selectedChat] || [])] : [];
-    const activeChat = chatList.find(c => c.phone === selectedChat);
+    const activeChat = chatList.find(c => c.phone === selectedChat) || (() => {
+        const foundContact = contacts.find(c => c.phone === selectedChat || c.phone?.replace(/\D/g, '') === selectedChat?.replace(/\D/g, ''));
+        if (foundContact) {
+            return {
+                phone: foundContact.phone?.replace(/\D/g, '') || foundContact.phone,
+                name: foundContact.name || foundContact.phone,
+                lastMessage: '',
+                time: '',
+                unread: 0,
+                isContactOnly: true
+            };
+        }
+        return selectedChat ? { phone: selectedChat, name: selectedChat, lastMessage: '', time: '', unread: 0, isContactOnly: false } : null;
+    })();
 
     return (
         <div className="w-full h-[calc(100vh-140px)] flex bg-white rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative">
             {/* Chat List Sidebar */}
             <div className={`w-full md:w-1/3 md:min-w-[320px] md:max-w-[400px] flex flex-col border-r border-gray-100 ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
-                <div className="p-6 md:p-8 bg-wa-sidebar text-white">
-                    <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-xl md:text-2xl font-black">Messages</h2>
+                <div className="p-5 md:p-6 bg-wa-sidebar text-white">
+                    <div className="flex justify-between items-center mb-4">
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-xl md:text-2xl font-black">Messages</h2>
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-wa-card text-emerald-400 border border-emerald-500/20">
+                                {activeChatList.length}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <button
+                                onClick={handleSyncInbox}
+                                disabled={isSyncingInbox || !isConnected}
+                                title="Sync WhatsApp Inbox Chats"
+                                className="p-2 rounded-xl bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white transition-all disabled:opacity-40"
+                            >
+                                <RefreshCw size={17} className={isSyncingInbox ? 'animate-spin text-emerald-400' : ''} />
+                            </button>
+                            <button
+                                onClick={() => setSidebarTab(prev => prev === 'chats' ? 'contacts' : 'chats')}
+                                title={sidebarTab === 'chats' ? 'Start New Chat (All Contacts)' : 'Back to Chats'}
+                                className={`p-2 rounded-xl transition-all ${sidebarTab === 'contacts' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25' : 'bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white'}`}
+                            >
+                                {sidebarTab === 'contacts' ? <MessageSquare size={17} /> : <Plus size={17} />}
+                            </button>
+                        </div>
                     </div>
+
+                    {/* View Switcher Tabs */}
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-wa-card/60 rounded-xl mb-3 text-xs font-bold">
+                        <button
+                            onClick={() => setSidebarTab('chats')}
+                            className={`py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 ${sidebarTab === 'chats' ? 'bg-wa-card text-white shadow-sm' : 'text-gray-400 hover:text-white'}`}
+                        >
+                            <MessageSquare size={13} />
+                            <span>Chats ({activeChatList.length})</span>
+                        </button>
+                        <button
+                            onClick={() => setSidebarTab('contacts')}
+                            className={`py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 ${sidebarTab === 'contacts' ? 'bg-wa-card text-white shadow-sm' : 'text-gray-400 hover:text-white'}`}
+                        >
+                            <Users size={13} />
+                            <span>Contacts ({contacts.length})</span>
+                        </button>
+                    </div>
+
+                    {/* Search Input */}
                     <div className="relative">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
                         <input
                             type="text"
-                            placeholder="Search chats..."
-                            className="w-full bg-wa-card border-none rounded-2xl py-3 pl-12 pr-4 text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal transition-all"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder={sidebarTab === 'contacts' ? 'Search contacts...' : 'Search chats or start new...'}
+                            className="w-full bg-wa-card border-none rounded-xl py-2.5 pl-11 pr-8 text-sm font-medium text-white placeholder-gray-400 outline-none focus:ring-1 focus:ring-emerald-400 transition-all"
                         />
+                        {searchQuery && (
+                            <button
+                                onClick={() => setSearchQuery('')}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs"
+                            >
+                                ✕
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-wa-light custom-scrollbar">
+                {/* Chat and Contact List */}
+                <div className="flex-1 overflow-y-auto p-3 space-y-1.5 bg-wa-light custom-scrollbar">
                     {chatList.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-4">
-                            <MessageSquare size={48} className="opacity-20" />
-                            <p className="font-bold italic">No messages yet</p>
+                        <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3 p-6 text-center">
+                            <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400">
+                                {sidebarTab === 'contacts' ? <Users size={28} /> : <MessageSquare size={28} />}
+                            </div>
+                            <div>
+                                <p className="font-bold text-gray-700">
+                                    {sidebarTab === 'contacts' ? 'No contacts found' : 'No active chats found'}
+                                </p>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    {sidebarTab === 'contacts' 
+                                        ? 'Sync your contacts from WhatsApp or Contacts menu' 
+                                        : 'Click the sync button above to pull active WhatsApp chats'}
+                                </p>
+                            </div>
+                            {isConnected && sidebarTab === 'chats' && (
+                                <button
+                                    onClick={handleSyncInbox}
+                                    disabled={isSyncingInbox}
+                                    className="mt-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm"
+                                >
+                                    <RefreshCw size={13} className={isSyncingInbox ? 'animate-spin' : ''} />
+                                    <span>Sync WhatsApp Chats</span>
+                                </button>
+                            )}
                         </div>
                     ) : (
                         chatList.map((chat) => (
                             <motion.button
                                 key={chat.phone}
-                                whileHover={{ scale: 1.01, backgroundColor: 'rgba(255,255,255,0.8)' }}
+                                whileHover={{ scale: 1.01, backgroundColor: 'rgba(255,255,255,0.9)' }}
                                 whileTap={{ scale: 0.98 }}
-                                onClick={() => setSelectedChat(chat.phone)}
-                                className={`w-full p-3 md:p-4 flex items-center gap-3 rounded-xl transition-all text-left relative group ${selectedChat === chat.phone ? 'bg-white shadow-sm ring-1 ring-gray-100' : 'hover:bg-white/60'}`}
+                                onClick={() => {
+                                    setSelectedChat(chat.phone);
+                                    if (sidebarTab === 'contacts') setSidebarTab('chats');
+                                }}
+                                className={`w-full p-3 flex items-center gap-3 rounded-xl transition-all text-left relative group ${selectedChat === chat.phone ? 'bg-white shadow-sm ring-1 ring-emerald-500/20' : 'hover:bg-white/60'}`}
                             >
                                 <div className="relative">
-                                    <div className={`w-10 h-10 md:w-12 md:h-12 rounded-full flex items-center justify-center text-white text-lg font-bold shadow-sm ${selectedChat === chat.phone ? 'bg-gradient-to-br from-wa-teal to-emerald-600' : 'bg-gray-300'}`}>
-                                        <User size={20} className="md:w-6 md:h-6" />
+                                    <div className={`w-11 h-11 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-sm ${selectedChat === chat.phone ? 'bg-gradient-to-br from-wa-teal to-emerald-600' : (chat.isContactOnly ? 'bg-slate-400' : 'bg-gray-400')}`}>
+                                        <User size={20} />
                                     </div>
                                     {chat.unread > 0 && (
-                                        <div className="absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 bg-green-500 rounded-full border-2 border-white flex items-center justify-center">
-                                            <span className="text-[9px] md:text-[10px] font-bold text-white leading-none">{chat.unread}</span>
+                                        <div className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center">
+                                            <span className="text-[9px] font-bold text-white leading-none">{chat.unread}</span>
                                         </div>
                                     )}
                                 </div>
 
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex justify-between items-baseline mb-1">
-                                        <span className={`font-bold truncate text-sm ${selectedChat === chat.phone ? 'text-gray-900' : 'text-gray-700'}`}>
+                                    <div className="flex justify-between items-baseline mb-0.5">
+                                        <span className={`font-bold truncate text-sm ${selectedChat === chat.phone ? 'text-gray-900' : 'text-gray-800'}`}>
                                             {chat.name}
                                         </span>
-                                        <span className={`text-[10px] font-medium ${chat.unread > 0 ? 'text-green-600' : 'text-gray-400'}`}>
-                                            {chat.time}
-                                        </span>
+                                        {chat.time ? (
+                                            <span className={`text-[10px] font-medium ${chat.unread > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>
+                                                {chat.time}
+                                            </span>
+                                        ) : (
+                                            chat.isContactOnly && (
+                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-100">
+                                                    New
+                                                </span>
+                                            )
+                                        )}
                                     </div>
                                     <div className="flex justify-between items-center">
-                                        <p className="text-xs text-gray-500 truncate max-w-[85%]">
-                                            {chat.lastMessage}
+                                        <p className="text-xs text-gray-500 truncate max-w-[90%]">
+                                            {chat.lastMessage || chat.phone}
                                         </p>
                                     </div>
                                 </div>
