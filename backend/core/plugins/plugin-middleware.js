@@ -44,3 +44,4 @@ const requirePlugin = (pluginId) => {
 module.exports = {
     requirePlugin
 };
+

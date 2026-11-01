@@ -327,3 +327,4 @@ const pluginService = new PluginService();
 module.exports = {
     pluginService
 };
+

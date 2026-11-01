@@ -388,3 +388,4 @@ export const PluginsMarketplaceView: React.FC<PluginsMarketplaceViewProps> = ({ 
 };
 
 export default PluginsMarketplaceView;
+
