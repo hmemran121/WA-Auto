@@ -52,6 +52,12 @@ ffmpeg.setFfprobePath(finalFfprobePath);
 
 const getChromePath = () => {
     const paths = [
+        // Linux Cloud VPS paths (Ubuntu/Debian)
+        '/usr/bin/google-chrome-stable',
+        '/usr/bin/google-chrome',
+        '/usr/bin/chromium-browser',
+        '/usr/bin/chromium',
+        // Windows development paths
         'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
         'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
         'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',

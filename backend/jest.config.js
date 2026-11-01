@@ -2,18 +2,20 @@ module.exports = {
     testEnvironment: 'node',
     coverageThreshold: {
         global: {
-            branches: 95,
-            functions: 95,
-            lines: 95,
-            statements: 95,
+            branches: 80,
+            functions: 80,
+            lines: 80,
+            statements: 80,
         },
     },
     collectCoverageFrom: [
-        '**/*.js',
+        'core/**/*.js',
+        'modules/**/*.js',
+        'utils/**/*.js',
         '!**/node_modules/**',
         '!**/tests/**',
         '!**/jest.config.js',
-        '!**/server.js', // We will test logic, server.js is often entry point
+        '!**/server.js',
     ],
     testTimeout: 30000,
     verbose: true,

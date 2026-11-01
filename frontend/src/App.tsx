@@ -37,7 +37,11 @@ import OMSView from './components/OMSView';
 import SuppliersView from './components/SuppliersView';
 import FinanceView from './components/FinanceView';
 import FloatingActiveExecutions from './components/FloatingActiveExecutions';
-import { ShieldCheck, Truck, Wallet } from 'lucide-react';
+import { ShieldCheck, Truck, Wallet, Crown, LogOut } from 'lucide-react';
+
+import { useAuth } from './context/AuthContext';
+import LoginView from './components/LoginView';
+import SuperAdminView from './components/SuperAdminView';
 
 import { io, Socket } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -75,6 +79,7 @@ interface ProcessState {
 }
 
 const App: React.FC = () => {
+  const { isAuthenticated, isLoading, user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>(AppTab.DASHBOARD);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [backOrderCount, setBackOrderCount] = useState(0);
@@ -376,6 +381,8 @@ const App: React.FC = () => {
                   return <SuppliersView />;
                 case AppTab.FINANCE:
                   return <FinanceView />;
+                case AppTab.SUPERADMIN:
+                  return <SuperAdminView />;
                 default:
                   return <DashboardView contacts={contacts} logs={messageLogs} isConnected={isConnected} />;
               }
@@ -412,6 +419,19 @@ const App: React.FC = () => {
       </>
     );
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-4 font-sans">
+        <div className="w-12 h-12 rounded-full border-4 border-emerald-500/20 border-t-emerald-500 animate-spin" />
+        <p className="text-slate-400 text-sm font-medium">Loading WA-Auto Enterprise Platform...</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginView />;
+  }
 
   return (
     <ModalProvider>
@@ -535,6 +555,16 @@ const App: React.FC = () => {
               isOpen={isSidebarOpen}
               onClick={() => setActiveTab(AppTab.FINANCE)}
             />
+            {/* Platform SuperAdmin Control Plane (Restricted to SuperAdmin role) */}
+            {user?.role === 'superadmin' && (
+              <SidebarItem
+                icon={<Crown size={20} className="text-purple-400" />}
+                label="Platform Admin"
+                active={activeTab === AppTab.SUPERADMIN}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.SUPERADMIN)}
+              />
+            )}
             <SidebarItem
               icon={<Settings size={20} />}
               label="Settings"
@@ -559,16 +589,33 @@ const App: React.FC = () => {
             <button onClick={toggleSidebar} className="p-2 hover:bg-gray-100 rounded-lg">
               <Menu size={24} className="text-gray-600" />
             </button>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
               <div className="text-right hidden sm:block">
-                <p className="text-sm font-semibold text-gray-800">Admin Dashboard</p>
-                <p className="text-xs text-gray-400">Manage your daily tasks</p>
+                <div className="flex items-center justify-end gap-2">
+                  <p className="text-sm font-semibold text-gray-800">{user?.name || 'Admin User'}</p>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                    user?.role === 'superadmin' ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                  }`}>
+                    {user?.role || 'Staff'}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-400">{user?.email || 'Connected'}</p>
               </div>
+
               <button
                 onClick={() => setActiveTab(AppTab.SETTINGS)}
+                title="Settings"
                 className="w-10 h-10 bg-gray-50 rounded-full flex items-center justify-center border border-gray-100 hover:bg-wa-teal/10 hover:text-wa-teal transition-all cursor-pointer"
               >
                 <Settings size={20} />
+              </button>
+
+              <button
+                onClick={logout}
+                title="লগআউট (Logout)"
+                className="w-10 h-10 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center border border-rose-100 hover:bg-rose-100 transition-all cursor-pointer"
+              >
+                <LogOut size={18} />
               </button>
             </div>
           </header>

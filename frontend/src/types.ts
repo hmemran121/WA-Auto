@@ -73,7 +73,25 @@ export enum AppTab {
   OMS = 'oms',
   PURCHASES = 'purchases',
   SUPPLIERS = 'suppliers',
-  FINANCE = 'finance'
+  FINANCE = 'finance',
+  SUPERADMIN = 'superadmin'
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: 'superadmin' | 'manager' | 'operator' | 'accountant';
+  tenantId?: string;
+  businessName?: string;
+  avatarUrl?: string;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt?: string;
 }
 
 

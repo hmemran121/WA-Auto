@@ -21,81 +21,59 @@ function setupTest() {
     console.log('Created fake lock files.');
 }
 
-async function testCleanup() {
-    console.log('\n--- Testing ensureBrowserCleanState ---');
-    
-    const ensureBrowserCleanState = async () => {
-        console.log('[Test] Running cleanup...');
-        const lockFiles = [lockPath1, lockPath2];
-
-        lockFiles.forEach(lp => {
-            if (fs.existsSync(lp)) {
-                console.log(`[Test] Removing: ${lp}`);
-                fs.unlinkSync(lp);
-            }
-        });
-    };
-
-    await ensureBrowserCleanState();
-
-    if (!fs.existsSync(lockPath1) && !fs.existsSync(lockPath2)) {
-        console.log('SUCCESS: Lock files cleared.');
-    } else {
-        console.error('FAILED: Lock files still exist.');
-        process.exit(1);
-    }
-}
-
-async function testRetryLogic() {
-    console.log('\n--- Testing robustInitialize Retry Logic ---');
-    
-    let attempts = 0;
-    const mockClient = {
-        initialize: async () => {
-            attempts++;
-            if (attempts < 3) {
-                throw new Error('Execution context was destroyed');
-            }
-            console.log('[Mock] Initialization successful on attempt', attempts);
-            return true;
-        }
-    };
-
-    const robustInitialize = async (retryCount = 0) => {
-        try {
-            console.log(`[Test] Initializing (Attempt ${retryCount + 1})...`);
-            await mockClient.initialize();
-            return true;
-        } catch (err) {
-            console.log(`[Test] Error: ${err.message}`);
-            if (err.message.includes('Execution context was destroyed')) {
-                if (retryCount < 3) {
-                    return robustInitialize(retryCount + 1);
-                }
-            }
-            throw err;
-        }
-    };
-
-    await robustInitialize();
-    if (attempts === 3) {
-        console.log('SUCCESS: Retry logic worked as expected.');
-    } else {
-        console.error('FAILED: Incorrect number of attempts:', attempts);
-        process.exit(1);
-    }
-}
-
-async function run() {
-    try {
+describe('WhatsApp Service Robust Initialization and Clean State', () => {
+    beforeEach(() => {
         setupTest();
-        await testCleanup();
-        await testRetryLogic();
-        console.log('\nALL TESTS PASSED');
-    } catch (e) {
-        console.error('Test Suite Failed:', e);
-        process.exit(1);
-    }
-}
+    });
 
-run();
+    afterEach(() => {
+        if (fs.existsSync(lockPath1)) fs.unlinkSync(lockPath1);
+        if (fs.existsSync(lockPath2)) fs.unlinkSync(lockPath2);
+    });
+
+    it('cleans up browser lock files in ensureBrowserCleanState', async () => {
+        const ensureBrowserCleanState = async () => {
+            const lockFiles = [lockPath1, lockPath2];
+            lockFiles.forEach(lp => {
+                if (fs.existsSync(lp)) {
+                    fs.unlinkSync(lp);
+                }
+            });
+        };
+
+        await ensureBrowserCleanState();
+        expect(fs.existsSync(lockPath1)).toBe(false);
+        expect(fs.existsSync(lockPath2)).toBe(false);
+    });
+
+    it('robustInitialize retries on Execution context was destroyed error', async () => {
+        let attempts = 0;
+        const mockClient = {
+            initialize: async () => {
+                attempts++;
+                if (attempts < 3) {
+                    throw new Error('Execution context was destroyed');
+                }
+                return true;
+            }
+        };
+
+        const robustInitialize = async (retryCount = 0) => {
+            try {
+                await mockClient.initialize();
+                return true;
+            } catch (err) {
+                if (err.message.includes('Execution context was destroyed')) {
+                    if (retryCount < 3) {
+                        return robustInitialize(retryCount + 1);
+                    }
+                }
+                throw err;
+            }
+        };
+
+        const result = await robustInitialize();
+        expect(result).toBe(true);
+        expect(attempts).toBe(3);
+    });
+});

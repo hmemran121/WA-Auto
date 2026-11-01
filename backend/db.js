@@ -1,14 +1,22 @@
-const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const { formatNumber } = require('./utils/phoneFormatter');
+const { PostgresAdapter } = require('./core/database/db-adapter');
 
-const dbFile = process.env.NODE_ENV === 'test' ? 'test_data.db' : 'data.db';
-const db = new sqlite3.Database(path.join(__dirname, dbFile));
+const DB_DRIVER = process.env.DB_DRIVER || 'postgres';
+let db;
 
-// Optimization: PRAGMAs for performance and integrity
-db.run('PRAGMA journal_mode = WAL');
-db.run('PRAGMA busy_timeout = 10000'); // Wait up to 10s for locks
-db.run('PRAGMA foreign_keys = ON');
+if (DB_DRIVER === 'postgres') {
+    console.log('[DATABASE] 🐘 Enterprise PostgreSQL 16 Driver Active (Zero-Latency Adapter Connected)');
+    db = new PostgresAdapter();
+} else {
+    const sqlite3 = require('sqlite3').verbose();
+    const dbFile = process.env.NODE_ENV === 'test' ? 'test_data.db' : 'data.db';
+    console.log('[DATABASE] 📁 SQLite Driver Active (' + dbFile + ')');
+    db = new sqlite3.Database(path.join(__dirname, dbFile));
+    db.run('PRAGMA journal_mode = WAL');
+    db.run('PRAGMA busy_timeout = 10000');
+    db.run('PRAGMA foreign_keys = ON');
+}
 
 // [MUTEX ENGINE] - Prevents transaction overlaps in async context
 const dbQueue = [];
@@ -75,7 +83,8 @@ const _adjustStockInternal = async (items, type = 'deduct') => {
     }
 };
 
-// Initialize tables
+// Initialize tables (SQLite only, PostgreSQL schema managed by schema.postgres.sql)
+if (DB_DRIVER !== 'postgres') {
 db.serialize(() => {
     db.run(`
     CREATE TABLE IF NOT EXISTS customers (
@@ -840,6 +849,7 @@ db.serialize(() => {
         }
     });
 });
+} // End of SQLite initialization
 
 const dbUtils = {
     // Messages
