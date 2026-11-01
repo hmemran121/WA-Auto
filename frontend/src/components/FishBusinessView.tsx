@@ -22,15 +22,20 @@ import {
   MapPin,
   Clock,
   CheckCircle2,
-  FileCheck,
   Layers,
-  ChevronDown,
+  ChevronRight,
   Info,
   Tag,
-  CheckSquare,
-  Square,
-  Boxes
+  Boxes,
+  X,
+  MessageSquare,
+  ArrowRight,
+  ExternalLink,
+  SlidersHorizontal,
+  ChevronDown,
+  ShoppingBag
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch, API_BASE_URL } from '../services/apiClient';
 
 interface CatalogProduct {
@@ -81,14 +86,14 @@ interface DueCustomer {
 }
 
 const CUT_STYLES = [
-  { id: 'whole', label: 'আস্ত মাছ (No Cutting)', loss: 0 },
-  { id: 'gutted_scaled', label: 'পেট পরিষ্কার ও আঁশ তোলা', loss: 10 },
-  { id: 'steaks', label: 'চাকা/পিস কাটা (Steaks)', loss: 15 },
-  { id: 'fillet', label: 'ফিলে/বনলেস (Fillet)', loss: 35 },
-  { id: 'custom', label: 'কাস্টম কাটিং %', loss: 0 }
+  { id: 'whole', label: 'আস্ত মাছ (No Cut)', loss: 0, desc: '০% লস' },
+  { id: 'gutted_scaled', label: 'পেট পরিষ্কার ও আঁশ তোলা', loss: 10, desc: '১০% লস' },
+  { id: 'steaks', label: 'চাকা/পিস কাটা (Steaks)', loss: 15, desc: '১৫% লস' },
+  { id: 'fillet', label: 'ফিলে/বনলেস (Fillet)', loss: 35, desc: '৩৫% লস' },
+  { id: 'custom', label: 'কাস্টম কাটিং %', loss: 0, desc: 'কাস্টম' }
 ] as const;
 
-// Smart price parser for strings like "800 - 1270 Tk" or "2400"
+// Smart rate extractor for catalog price strings (e.g., "800 - 1200 Tk" or "2400")
 const parseRate = (priceStr: string | null | undefined): { wholesale: string; retail: string; size: string } => {
   if (!priceStr) return { wholesale: '450', retail: '550', size: '১-২ কেজি' };
   const numbers = priceStr.match(/\d+/g);
@@ -99,7 +104,7 @@ const parseRate = (priceStr: string | null | undefined): { wholesale: string; re
     return {
       wholesale: String(min),
       retail: String(max),
-      size: `${min >= 1000 ? (min/1000).toFixed(1) : min} - ${max >= 1000 ? (max/1000).toFixed(1) : max} সাইজ`
+      size: `${min >= 1000 ? (min / 1000).toFixed(1) : min} - ${max >= 1000 ? (max / 1000).toFixed(1) : max} কেজি`
     };
   }
   const single = parseInt(numbers[0], 10);
@@ -113,12 +118,12 @@ const parseRate = (priceStr: string | null | undefined): { wholesale: string; re
 export const FishBusinessView: React.FC = () => {
   const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'broadcast' | 'orders' | 'dues'>('catalog');
 
-  // Notification Toast
+  // Floating Toast Notification
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToastMessage({ text, type });
-    setTimeout(() => setToastMessage(null), 4000);
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
   // =========================================================================
@@ -126,6 +131,7 @@ export const FishBusinessView: React.FC = () => {
   // =========================================================================
   const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock'>('all');
   const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [newFishName, setNewFishName] = useState('');
@@ -143,7 +149,7 @@ export const FishBusinessView: React.FC = () => {
   const [isSavingRates, setIsSavingRates] = useState(false);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
-  // Local Instant Anti-Ban Spintax Generator (Zero-latency preview)
+  // Local Instant Anti-Ban Spintax Generator
   const buildLocalSpintax = (items: RateRow[], note = '') => {
     const today = new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
     const itemLines = items.map(it => {
@@ -162,13 +168,12 @@ export const FishBusinessView: React.FC = () => {
       `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ},\n*{CompanyName}*`;
   };
 
-  // Fetch live products from PostgreSQL catalog with Multi-Tier Resilience
+  // Fetch live products with multi-tier resilience
   const loadCatalog = async () => {
     setIsLoadingCatalog(true);
     try {
       let products: CatalogProduct[] = [];
 
-      // Tier 1: Try modular fish domain catalog endpoint
       try {
         const res = await apiFetch('/api/v1/fish/catalog');
         const data = await res.json();
@@ -179,7 +184,6 @@ export const FishBusinessView: React.FC = () => {
         console.warn('[FISH-CATALOG] Tier 1 fetch error, triggering Tier 2 failover:', err);
       }
 
-      // Tier 2: Zero-Miss Resilient Failover to /api/ai-brain/products (same intelligent_product_catalog table)
       if (products.length === 0) {
         try {
           const fbRes = await fetch(`${API_BASE_URL}/api/ai-brain/products?limit=100`);
@@ -197,14 +201,13 @@ export const FishBusinessView: React.FC = () => {
             }));
           }
         } catch (fbErr) {
-          console.error('[FISH-CATALOG] Resilient AI Brain products fallback error:', fbErr);
+          console.error('[FISH-CATALOG] Fallback fetch error:', fbErr);
         }
       }
 
       if (products.length > 0) {
         setCatalogProducts(products);
 
-        // Pre-populate rate rows from actual database products if empty
         setRateRows(prev => {
           if (prev.length > 0) return prev;
           const initialRows: RateRow[] = products.slice(0, 8).map((p: CatalogProduct) => {
@@ -328,10 +331,8 @@ export const FishBusinessView: React.FC = () => {
       setGeneratedSpintax('');
       return;
     }
-    // Instant local preview
     setGeneratedSpintax(buildLocalSpintax(rateRows, customNote));
 
-    // Async server verification
     const generatePreview = async () => {
       try {
         const res = await apiFetch('/api/v1/fish/rate-sheet/generate', {
@@ -343,7 +344,7 @@ export const FishBusinessView: React.FC = () => {
           setGeneratedSpintax(data.data.template);
         }
       } catch (e) {
-        // Fallback already populated locally
+        // Fallback already local
       }
     };
     generatePreview();
@@ -370,7 +371,7 @@ export const FishBusinessView: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        showToast('মাছের নতুন দর ক্যাটালগে সফলভাবে সেভ হয়েছে!');
+        showToast('মাছের নতুন দর ক্যাটালগে সেভ হয়েছে!');
         loadCatalog();
       } else {
         showToast(data.error || 'রেট সেভ করা যায়নি', 'error');
@@ -407,7 +408,7 @@ export const FishBusinessView: React.FC = () => {
   };
 
   // =========================================================================
-  // TAB 3: Hybrid Smart Order Builder & Direct OMS Integration
+  // TAB 3: Hybrid Smart Order Builder State
   // =========================================================================
   const [customerSearch, setCustomerSearch] = useState('');
   const [customerOptions, setCustomerOptions] = useState<CustomerOption[]>([]);
@@ -445,7 +446,7 @@ export const FishBusinessView: React.FC = () => {
   const [createdOrderResult, setCreatedOrderResult] = useState<any>(null);
   const [isSendingMemo, setIsSendingMemo] = useState(false);
 
-  // Search customers on query change
+  // Customer search
   useEffect(() => {
     if (!customerSearch.trim() || customerSearch.length < 2) {
       setCustomerOptions([]);
@@ -478,7 +479,7 @@ export const FishBusinessView: React.FC = () => {
     setCustomerOptions([]);
   };
 
-  // Recalculate order financials whenever items or charges change
+  // Recalculate order financials
   useEffect(() => {
     const calc = async () => {
       try {
@@ -498,7 +499,46 @@ export const FishBusinessView: React.FC = () => {
           setCalculatedSummary(data.data.calculation);
         }
       } catch (e) {
-        console.error('Failed to calculate order', e);
+        // Fallback local calc
+        let fishSubtotal = 0;
+        const processedItems = orderItems.map(it => {
+          let lossPct = 0;
+          if (it.cutStyle === 'custom') lossPct = it.customLossPct;
+          else {
+            const found = CUT_STYLES.find(c => c.id === it.cutStyle);
+            lossPct = found ? found.loss : 0;
+          }
+          const netWeight = Math.max(0, it.grossWeightKg * (1 - lossPct / 100));
+          const lineTotal = Math.round(it.grossWeightKg * it.pricePerKg);
+          fishSubtotal += lineTotal;
+          return {
+            ...it,
+            lossPercent: lossPct,
+            estimatedNetWeightKg: parseFloat(netWeight.toFixed(2)),
+            lineTotal
+          };
+        });
+        const pack = parseFloat(packagingCharge) || 0;
+        const deliv = parseFloat(deliveryCharge) || 0;
+        const disc = parseFloat(discount) || 0;
+        const currentBill = fishSubtotal + pack + deliv - disc;
+        const prevDue = parseFloat(orderPreviousDue) || 0;
+        const grandTotal = currentBill + prevDue;
+        const paid = parseFloat(amountPaid) || 0;
+        const currentDue = grandTotal - paid;
+
+        setCalculatedSummary({
+          items: processedItems,
+          fishSubtotal,
+          packagingCharge: pack,
+          deliveryCharge: deliv,
+          discount: disc,
+          currentBillAmount: currentBill,
+          previousDue: prevDue,
+          grandTotalAmount: grandTotal,
+          amountPaid: paid,
+          currentDueAmount: currentDue
+        });
       }
     };
     calc();
@@ -507,11 +547,13 @@ export const FishBusinessView: React.FC = () => {
   // Fish Picker Modal State
   const [isSelectFishModalOpen, setIsSelectFishModalOpen] = useState(false);
   const [selectFishSearch, setSelectFishSearch] = useState('');
+  const [fishCategoryFilter, setFishCategoryFilter] = useState('all');
   const [targetReplaceIndex, setTargetReplaceIndex] = useState<number | null>(null);
 
   const handleOpenFishPicker = (replaceIndex: number | null = null) => {
     setTargetReplaceIndex(replaceIndex);
     setSelectFishSearch('');
+    setFishCategoryFilter('all');
     setIsSelectFishModalOpen(true);
   };
 
@@ -665,9 +707,10 @@ export const FishBusinessView: React.FC = () => {
   };
 
   // =========================================================================
-  // TAB 4: Due Ledger & 1-Click Collection
+  // TAB 4: Due Ledger State
   // =========================================================================
   const [dueCustomers, setDueCustomers] = useState<DueCustomer[]>([]);
+  const [dueSearch, setDueSearch] = useState('');
   const [totalOutstanding, setTotalOutstanding] = useState(0);
   const [isLoadingDues, setIsLoadingDues] = useState(false);
   const [sendingReminderId, setSendingReminderId] = useState<number | null>(null);
@@ -700,17 +743,16 @@ export const FishBusinessView: React.FC = () => {
       const res = await apiFetch('/api/v1/fish/dues/send-reminder', {
         method: 'POST',
         body: JSON.stringify({
-          phone: c.number,
-          customerName: c.name,
-          dueAmount: c.previous_due,
-          customNote: 'পূর্বের কেনা মাছের অবশিষ্ট বকেয়া পরিশোধের জন্য অনুরোধ করা হলো।'
+          customerNumber: c.number,
+          customerName: c.name || 'সম্মানিত গ্রাহক',
+          dueAmount: c.previous_due
         })
       });
       const data = await res.json();
       if (data.success) {
-        showToast(`${c.name}-কে সফলভাবে বকেয়ার তাগাদা পাঠানো হয়েছে!`);
+        showToast(`বকেয়া তাগাদা সফলভাবে ${c.number} নম্বরে পাঠানো হয়েছে!`);
       } else {
-        showToast(data.error || 'মেসেজ পাঠানো যায়নি', 'error');
+        showToast(data.error || 'তাগাদা পাঠানো যায়নি', 'error');
       }
     } catch (e: any) {
       showToast(e.message || 'এরর', 'error');
@@ -720,1196 +762,1328 @@ export const FishBusinessView: React.FC = () => {
   };
 
   // Filtered Catalog
-  const filteredCatalog = catalogProducts.filter(p => 
-    !catalogSearch.trim() || p.name.toLowerCase().includes(catalogSearch.toLowerCase())
-  );
+  const filteredCatalog = catalogProducts.filter(p => {
+    const matchesSearch = p.name.toLowerCase().includes(catalogSearch.toLowerCase());
+    if (!matchesSearch) return false;
+    if (stockFilter === 'in_stock') return p.stock_quantity > 0;
+    if (stockFilter === 'low_stock') return p.stock_quantity <= 5;
+    return true;
+  });
+
+  // Filtered Dues
+  const filteredDues = dueCustomers.filter(c => {
+    const q = dueSearch.toLowerCase();
+    return c.name?.toLowerCase().includes(q) || c.number?.includes(q) || c.company_name?.toLowerCase().includes(q);
+  });
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto font-sans text-slate-100">
+    <div className="flex flex-col h-full gap-5 sm:gap-6 max-w-7xl mx-auto pb-12 px-2 sm:px-4 font-sans">
       
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm font-medium transition-all ${
-          toastMessage.type === 'error' ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-white'
-        }`}>
-          {toastMessage.type === 'error' ? <AlertCircle className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
-          <span>{toastMessage.text}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div 
+            initial={{ opacity: 0, y: -20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.95 }}
+            className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl border text-sm font-bold backdrop-blur-md ${
+              toastMessage.type === 'error' 
+                ? 'bg-rose-50/95 text-rose-700 border-rose-200' 
+                : toastMessage.type === 'info'
+                ? 'bg-sky-50/95 text-sky-700 border-sky-200'
+                : 'bg-emerald-50/95 text-emerald-800 border-emerald-200'
+            }`}
+          >
+            {toastMessage.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+            <span>{toastMessage.text}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Add Fish Modal */}
-      {showAddProductModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Fish className="w-5 h-5 text-emerald-400" />
-                <span>ক্যাটালগে নতুন মাছ যোগ করুন</span>
-              </h3>
-              <button 
-                onClick={() => setShowAddProductModal(false)}
-                className="text-slate-500 hover:text-white cursor-pointer"
-              >
-                ✕
-              </button>
+      {/* Header Area */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-3">
+            <div className="p-2.5 sm:p-3 bg-emerald-50 text-wa-teal rounded-2xl border border-emerald-100 shadow-sm flex items-center justify-center">
+              <Fish size={28} className="text-wa-teal" />
             </div>
-
-            <form onSubmit={handleAddFishToCatalog} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">মাছের নাম *</label>
-                <input
-                  type="text"
-                  value={newFishName}
-                  onChange={(e) => setNewFishName(e.target.value)}
-                  placeholder="যেমন: চাঁদপুরের পদ্মার ইলিশ"
-                  required
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">কেজি দর (টাকা) *</label>
-                  <input
-                    type="text"
-                    value={newFishPrice}
-                    onChange={(e) => setNewFishPrice(e.target.value)}
-                    placeholder="যেমন: 1200"
-                    required
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">স্টক (কেজি)</label>
-                  <input
-                    type="number"
-                    value={newFishStock}
-                    onChange={(e) => setNewFishStock(e.target.value)}
-                    placeholder="20"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddProductModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium cursor-pointer"
-                >
-                  বাতিল
-                </button>
-                <button
-                  type="submit"
-                  disabled={isAddingFish}
-                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>{isAddingFish ? 'যোগ হচ্ছে...' : 'ক্যাটালগে সেভ করুন'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-emerald-950/40 to-slate-900 border border-slate-800 p-6 sm:p-8 shadow-xl">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 p-0.5 shadow-lg shadow-emerald-500/20">
-              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-                <Fish className="w-7 h-7 text-emerald-400" />
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">মাছের ব্যবসা কমান্ড সেন্টার</h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  Two-Way Dynamic Bridge Active
-                </span>
-              </div>
-              <p className="text-sm text-slate-400 mt-1">
-                লাইভ ক্যাটালগ • দৈনিক বাজার দর ব্রডকাস্ট • হাইব্রিড কাটিং ও ড্রেসিং অর্ডার • সরাসরি OMS ইনভয়েস ও রিয়েল-টাইম বাকির খাতা
-              </p>
-            </div>
-          </div>
-
-          {/* Quick Metrics */}
-          <div className="flex items-center gap-3">
-            <div className="px-4 py-2 rounded-xl bg-slate-950/60 border border-slate-800 text-right">
-              <div className="text-[11px] text-slate-400 uppercase tracking-wider">ক্যাটালগে সক্রিয় মাছ</div>
-              <div className="text-lg font-bold text-emerald-400">{catalogProducts.length} টি আইটেম</div>
-            </div>
-          </div>
+            মাছের ব্যবসা <span className="text-wa-teal">কমান্ড সেন্টার</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
+            লাইভ ইনভেন্টরি, পাইকারি ও খুচরা রেটশিট ব্রডকাস্ট, হাইব্রিড ড্রেসিং অর্ডার এবং স্মার্ট বাকির খাতা
+          </p>
         </div>
 
-        {/* 4 Distinct Sub-Tabs Navigation */}
-        <div className="flex items-center gap-2 mt-6 border-t border-slate-800/80 pt-4 overflow-x-auto">
-          <button
-            onClick={() => setActiveSubTab('catalog')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'catalog'
-                ? 'bg-emerald-500 text-slate-950 font-bold shadow-lg shadow-emerald-500/20'
-                : 'bg-slate-800/40 hover:bg-slate-800 text-slate-400 hover:text-white'
-            }`}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button 
+            onClick={() => setShowAddProductModal(true)}
+            className="bg-wa-teal text-white px-4 sm:px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-emerald-600 active:scale-95 transition-all shadow-md shadow-wa-teal/15 flex items-center gap-2 cursor-pointer"
           >
-            <Boxes className="w-4 h-4" />
-            <span>১. মাছের প্রোডাক্ট ক্যাটালগ ({catalogProducts.length})</span>
+            <Plus size={16} /> নতুন মাছ যোগ করুন
           </button>
-
-          <button
-            onClick={() => setActiveSubTab('broadcast')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'broadcast'
-                ? 'bg-emerald-500 text-slate-950 font-bold shadow-lg shadow-emerald-500/20'
-                : 'bg-slate-800/40 hover:bg-slate-800 text-slate-400 hover:text-white'
-            }`}
+          <button 
+            onClick={() => { loadCatalog(); if (activeSubTab === 'dues') loadDues(); }}
+            title="রিফ্রেশ করুন"
+            className="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all active:scale-95 cursor-pointer shadow-sm"
           >
-            <Send className="w-4 h-4" />
-            <span>২. দৈনিক বাজার দর ও ব্রডকাস্ট</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('orders')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'orders'
-                ? 'bg-emerald-500 text-slate-950 font-bold shadow-lg shadow-emerald-500/20'
-                : 'bg-slate-800/40 hover:bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            <Scale className="w-4 h-4" />
-            <span>৩. হাইব্রিড স্মার্ট অর্ডার বিল্ডার (Direct OMS)</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('dues')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'dues'
-                ? 'bg-emerald-500 text-slate-950 font-bold shadow-lg shadow-emerald-500/20'
-                : 'bg-slate-800/40 hover:bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>৪. বাকির খাতা ও ১-ক্লিক তাগাদা</span>
+            <RefreshCw size={18} className={isLoadingCatalog ? 'animate-spin text-wa-teal' : ''} />
           </button>
         </div>
       </div>
 
-      {/* ===================================================================== */}
-      {/* TAB 1: Live Fish Product Catalog Explorer (The Visible Catalog)       */}
-      {/* ===================================================================== */}
+      {/* Top 4 Responsive Stat Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* Card 1 */}
+        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">ক্যাটালগে মাছ</p>
+            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{catalogProducts.length} <span className="text-xs font-semibold text-gray-400">প্রকার</span></h3>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 mt-1">
+              ● লাইভ ইনভেন্টরি
+            </span>
+          </div>
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+            <Fish size={22} />
+          </div>
+        </div>
+
+        {/* Card 2 */}
+        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">আজকের রেটশিট</p>
+            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{rateRows.length} <span className="text-xs font-semibold text-gray-400">আইটেম</span></h3>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 mt-1">
+              ⚡ স্পিনট্যাক্স রেডি
+            </span>
+          </div>
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
+            <Sparkles size={22} />
+          </div>
+        </div>
+
+        {/* Card 3 */}
+        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">চলতি অর্ডার</p>
+            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{orderItems.length} <span className="text-xs font-semibold text-gray-400">মাছ সিলেক্টেড</span></h3>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 mt-1">
+              🏷️ হাইব্রিড কাটিং OMS
+            </span>
+          </div>
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+            <ShoppingCart size={22} />
+          </div>
+        </div>
+
+        {/* Card 4 */}
+        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-widest">মোট বকেয়া লেজার</p>
+            <h3 className="text-xl sm:text-2xl font-black text-rose-600 mt-1">৳{totalOutstanding.toLocaleString()}</h3>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-500 mt-1">
+              👥 {dueCustomers.length} জন কাস্টমার
+            </span>
+          </div>
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
+            <Receipt size={22} />
+          </div>
+        </div>
+      </div>
+
+      {/* Pill Style Tab Bar (Mobile Horizontal Scrollable) */}
+      <div className="bg-white p-1.5 sm:p-2 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide">
+        <button
+          onClick={() => setActiveSubTab('catalog')}
+          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'catalog'
+              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+          }`}
+        >
+          <Fish size={16} /> ১. মাছের লাইভ ক্যাটালগ
+          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
+            {catalogProducts.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('broadcast')}
+          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'broadcast'
+              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+          }`}
+        >
+          <Sparkles size={16} /> ২. দৈনিক বাজার দর ও ব্রডকাস্ট
+          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
+            {rateRows.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('orders')}
+          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'orders'
+              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+          }`}
+        >
+          <ShoppingCart size={16} /> ৩. হাইব্রিড স্মার্ট অর্ডার বিল্ডার
+          {orderItems.length > 0 && (
+            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'}`}>
+              {orderItems.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('dues')}
+          className={`flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'dues'
+              ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+          }`}
+        >
+          <Receipt size={16} /> ৪. গ্রাহক বাকির খাতা ও তাগাদা
+          {dueCustomers.length > 0 && (
+            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'}`}>
+              {dueCustomers.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* TAB 1: Live Catalog & Inventory                                           */}
+      {/* ========================================================================= */}
       {activeSubTab === 'catalog' && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <Boxes className="w-5 h-5 text-emerald-400" />
-                <span>মাছের প্রোডাক্ট ক্যাটালগ ও ইনভেন্টরি (Live Catalog)</span>
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                পোস্টগ্রেএসকিউএল ডাটাবেজে সংরক্ষিত মাছের তালিকা। এখান থেকে যেকোনো মাছ ১-ক্লিকে আজকের দরপত্রে যুক্ত করতে পারেন।
-              </p>
+        <div className="space-y-5">
+          {/* Controls & Filter Bar */}
+          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="relative w-full sm:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+              <input 
+                type="text" 
+                placeholder="মাছের নাম দিয়ে খুঁজুন (যেমন: ইলিশ, রুই)..."
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-wa-teal/20 text-xs sm:text-sm outline-none font-medium"
+              />
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={catalogSearch}
-                  onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder="মাছের নাম খুঁজুন..."
-                  className="pl-9 pr-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none"
-                />
-              </div>
-
-              <button
-                onClick={() => setShowAddProductModal(true)}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer whitespace-nowrap"
+            <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto scrollbar-hide">
+              <button 
+                onClick={() => setStockFilter('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'all' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
               >
-                <Plus className="w-4 h-4" />
-                <span>নতুন মাছ যোগ করুন</span>
+                সব মাছ ({catalogProducts.length})
+              </button>
+              <button 
+                onClick={() => setStockFilter('in_stock')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'in_stock' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+              >
+                ইন-স্টক
+              </button>
+              <button 
+                onClick={() => setStockFilter('low_stock')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'low_stock' ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+              >
+                স্বল্প স্টক
               </button>
             </div>
           </div>
 
-          {/* Product Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredCatalog.map(p => {
-              const parsed = parseRate(p.price);
-              const isAddedToRate = rateRows.some(r => r.id === p.id);
-
-              return (
-                <div 
-                  key={p.id}
-                  className="p-4 bg-slate-950/70 border border-slate-800/90 hover:border-emerald-500/50 rounded-2xl space-y-3 transition-all flex flex-col justify-between group"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                        <Fish className="w-5 h-5 text-emerald-400 group-hover:scale-110 transition-transform" />
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        p.stock_quantity > 0 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400'
-                      }`}>
-                        {p.stock_quantity > 0 ? `স্টক: ${p.stock_quantity} কেজি` : 'স্টক শেষ'}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h4 className="font-bold text-sm text-white leading-snug line-clamp-1">{p.name}</h4>
-                      <div className="text-[11px] text-slate-400 mt-0.5">{parsed.size}</div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-900 flex items-baseline justify-between">
-                      <span className="text-[11px] text-slate-500">বিক্রয় দর:</span>
-                      <span className="text-base font-bold text-emerald-400 font-mono">
-                        ৳{parsed.retail} <span className="text-[10px] font-normal text-slate-400">/কেজি</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-900/80 flex items-center gap-1.5">
-                    <button
-                      onClick={() => handleAddProductToRateSheet(p)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        isAddedToRate 
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                          : 'bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-300'
-                      }`}
-                    >
-                      {isAddedToRate ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Plus className="w-3.5 h-3.5" />}
-                      <span>{isAddedToRate ? 'দরপত্রে আছে' : 'দরপত্রে'}</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleAddProductDirectToOrder(p)}
-                      className="px-2.5 py-1.5 bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 border border-teal-500/30 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                      title="এই মাছটি দিয়ে সরাসরি অর্ডার শুরু করুন"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5" />
-                      <span>অর্ডারে</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleDeleteFishFromCatalog(p.id, p.name)}
-                      className="p-1.5 text-slate-600 hover:text-rose-400 hover:bg-slate-900 rounded-lg transition-colors cursor-pointer"
-                      title="মুছে ফেলুন"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {isLoadingCatalog && (
-            <div className="py-16 text-center text-slate-400 space-y-3">
-              <RefreshCw className="w-8 h-8 mx-auto text-emerald-400 animate-spin" />
-              <p className="text-sm">ডাটাবেজ থেকে তাজা মাছের ইনভেন্টরি লোড হচ্ছে...</p>
+          {/* Catalog Cards Grid */}
+          {isLoadingCatalog ? (
+            <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm">
+              <div className="w-10 h-10 border-4 border-wa-teal border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <p className="text-gray-500 font-bold text-sm">মাছের ডাটাবেজ লোড হচ্ছে...</p>
             </div>
-          )}
+          ) : filteredCatalog.length === 0 ? (
+            <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm space-y-3">
+              <div className="w-16 h-16 bg-emerald-50 text-wa-teal rounded-3xl flex items-center justify-center mx-auto">
+                <Fish size={32} />
+              </div>
+              <h3 className="text-lg font-black text-gray-800">কোনো মাছ পাওয়া যায়নি</h3>
+              <p className="text-xs text-gray-400 max-w-md mx-auto">
+                আপনার অনুসন্ধানের সাথে মিলে এমন কোনো মাছ পাওয়া যায়নি। উপরে 'নতুন মাছ যোগ করুন' বাটনে ক্লিক করে নতুন পণ্য যুক্ত করতে পারেন।
+              </p>
+              <button
+                onClick={() => setShowAddProductModal(true)}
+                className="bg-wa-teal text-white px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-emerald-600 transition-all inline-flex items-center gap-2 cursor-pointer shadow-sm"
+              >
+                <Plus size={16} /> নতুন মাছ যুক্ত করুন
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+              {filteredCatalog.map(product => {
+                const parsed = parseRate(product.price);
+                const isLowStock = product.stock_quantity <= 5;
 
-          {filteredCatalog.length === 0 && !isLoadingCatalog && (
-            <div className="py-12 text-center text-slate-500 space-y-3">
-              <Fish className="w-10 h-10 mx-auto text-slate-700" />
-              <p className="text-sm">কোনো মাছ পাওয়া যায়নি। উপরে 'নতুন মাছ যোগ করুন' বাটনে ক্লিক করে পণ্য যুক্ত করুন।</p>
+                return (
+                  <div 
+                    key={product.id}
+                    className="bg-white rounded-2xl sm:rounded-3xl border border-gray-100/90 shadow-sm hover:shadow-lg transition-all duration-300 p-4 sm:p-5 flex flex-col justify-between group hover:border-emerald-200"
+                  >
+                    <div>
+                      {/* Top Badges */}
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                          isLowStock ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}>
+                          {isLowStock ? `স্বল্প স্টক (${product.stock_quantity} কেজি)` : `স্টক: ${product.stock_quantity} কেজি`}
+                        </span>
+                        <button
+                          onClick={() => handleDeleteFishFromCatalog(product.id, product.name)}
+                          title="মুছে ফেলুন"
+                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-600 transition-all p-1"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+
+                      {/* Fish Visual & Title */}
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-100 text-wa-teal flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform border border-emerald-100">
+                          <Fish size={24} />
+                        </div>
+                        <div className="overflow-hidden">
+                          <h4 className="font-black text-gray-900 text-sm sm:text-base leading-snug line-clamp-1">{product.name}</h4>
+                          <span className="text-[11px] font-semibold text-gray-400">{parsed.size}</span>
+                        </div>
+                      </div>
+
+                      {/* Pricing Tag */}
+                      <div className="bg-gray-50/80 rounded-xl p-2.5 border border-gray-100/60 mb-4 flex items-center justify-between">
+                        <div>
+                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">খুচরা বিক্রয় দর</span>
+                          <span className="text-base sm:text-lg font-black text-wa-teal">৳{parsed.retail} <span className="text-[10px] font-bold text-gray-500">/কেজি</span></span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">পাইকারি দর</span>
+                          <span className="text-xs font-bold text-gray-700">৳{parsed.wholesale} /কেজি</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
+                      <button
+                        onClick={() => handleAddProductDirectToOrder(product)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                      >
+                        <ShoppingCart size={13} /> + অর্ডারে
+                      </button>
+                      <button
+                        onClick={() => handleAddProductToRateSheet(product)}
+                        className="bg-gray-100 hover:bg-gray-200 text-gray-800 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
+                      >
+                        <Plus size={13} /> দরপত্রে
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* TAB 2: Live Daily Rate Sheet & 1-Click Broadcast                       */}
-      {/* ===================================================================== */}
+      {/* ========================================================================= */}
+      {/* TAB 2: Daily Rate Sheet & Spintax Broadcaster                             */}
+      {/* ========================================================================= */}
       {activeSubTab === 'broadcast' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Rate Sheet Editor */}
-          <div className="lg:col-span-7 bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Send className="w-5 h-5 text-emerald-400" />
-                  <span>আজকের বাজার দরপত্র প্রস্তুতকারক</span>
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  ক্যাটালগের নির্বাচিত মাছগুলোর আজকের পাইকারি ও খুচরা দর নির্ধারণ করে ব্রডকাস্ট করুন।
-                </p>
-              </div>
-
-              <button
-                onClick={handleSaveRatesToCatalog}
-                disabled={isSavingRates}
-                className="px-3.5 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSavingRates ? 'animate-spin' : ''}`} />
-                <span>ক্যাটালগে রেট সেভ করুন</span>
-              </button>
-            </div>
-
-            {/* Rates Table */}
-            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-              {rateRows.length === 0 ? (
-                <div className="py-10 text-center text-slate-500 border border-dashed border-slate-800 rounded-2xl p-5 space-y-3">
-                  <Fish className="w-8 h-8 mx-auto text-slate-600" />
-                  <p className="text-xs">দরপত্রে এখনো কোনো মাছ যুক্ত করা হয়নি।</p>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+          {/* Left: Editable Rates (lg:col-span-7) */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
+                    <Sparkles size={18} className="text-amber-500" /> আজকের লাইভ দরপত্র ব্যবস্থাপনা
+                  </h3>
+                  <p className="text-xs text-gray-500 font-medium">প্রতিটি মাছের পাইকারি ও খুচরা রেট আপডেট করুন</p>
+                </div>
+                <div className="flex items-center gap-2">
                   <button
                     onClick={handleAddAllCatalogToRates}
-                    className="px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                    className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold hover:bg-emerald-100 transition-all cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>ক্যাটালগের সব মাছ দরপত্রে যোগ করুন</span>
+                    + ক্যাটালগ থেকে সব মাছ যোগ
+                  </button>
+                  <button
+                    onClick={() => { setRateRows([]); setGeneratedSpintax(''); }}
+                    className="p-2 text-gray-400 hover:text-rose-600 rounded-xl hover:bg-gray-50 transition-all cursor-pointer"
+                    title="ক্লিন করুন"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Rate Table (Desktop) / Cards (Mobile) */}
+              {rateRows.length === 0 ? (
+                <div className="text-center py-10 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                  <Fish size={32} className="mx-auto text-gray-300 mb-2" />
+                  <p className="text-sm font-bold text-gray-500">দরপত্রে কোনো মাছ যোগ করা হয়নি</p>
+                  <button
+                    onClick={handleAddAllCatalogToRates}
+                    className="mt-3 text-xs font-black text-wa-teal hover:underline cursor-pointer"
+                  >
+                    + ক্যাটালগ থেকে সব মাছ লোড করুন
                   </button>
                 </div>
               ) : (
-                rateRows.map((row, idx) => (
-                  <div key={row.id} className="p-3 bg-slate-950/50 border border-slate-800/80 rounded-2xl grid grid-cols-12 gap-2.5 items-center">
-                    <div className="col-span-5">
-                      <input
-                        type="text"
-                        value={row.name}
-                        onChange={(e) => handleUpdateRateRow(idx, 'name', e.target.value)}
-                        placeholder="মাছের নাম"
-                        className="w-full bg-transparent text-sm font-medium text-white focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={row.size}
-                        onChange={(e) => handleUpdateRateRow(idx, 'size', e.target.value)}
-                        placeholder="সাইজ / গ্রেড"
-                        className="w-full bg-transparent text-xs text-slate-400 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="col-span-3">
-                      <label className="block text-[10px] text-slate-500 uppercase">পাইকারি (টাকা)</label>
-                      <input
-                        type="number"
-                        value={row.wholesaleRate}
-                        onChange={(e) => handleUpdateRateRow(idx, 'wholesaleRate', e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="col-span-3">
-                      <label className="block text-[10px] text-slate-500 uppercase">খুচরা (টাকা)</label>
-                      <input
-                        type="number"
-                        value={row.retailRate}
-                        onChange={(e) => handleUpdateRateRow(idx, 'retailRate', e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="col-span-1 flex justify-end">
-                      <button
-                        onClick={() => setRateRows(prev => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-600 hover:text-rose-400 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                <div className="space-y-3">
+                  <div className="overflow-x-auto scrollbar-thin">
+                    <table className="w-full text-left border-collapse min-w-[550px]">
+                      <thead>
+                        <tr className="border-b border-gray-100 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                          <th className="py-2.5 px-3">মাছের নাম</th>
+                          <th className="py-2.5 px-2">সাইজ/গ্রেড</th>
+                          <th className="py-2.5 px-2">পাইকারি (৳/কেজি)</th>
+                          <th className="py-2.5 px-2">খুচরা (৳/কেজি)</th>
+                          <th className="py-2.5 px-2 text-center">মুছুন</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50 text-xs font-medium">
+                        {rateRows.map((row, idx) => (
+                          <tr key={idx} className="hover:bg-gray-50/60 transition-colors">
+                            <td className="py-2 px-3 font-bold text-gray-900">{row.name}</td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                value={row.size}
+                                onChange={(e) => handleUpdateRateRow(idx, 'size', e.target.value)}
+                                className="w-24 px-2 py-1 bg-gray-50 border border-gray-200 rounded-lg text-xs font-semibold outline-none focus:ring-1 focus:ring-wa-teal"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                value={row.wholesaleRate}
+                                onChange={(e) => handleUpdateRateRow(idx, 'wholesaleRate', e.target.value)}
+                                className="w-20 px-2 py-1 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold text-gray-800 outline-none focus:ring-1 focus:ring-wa-teal"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                value={row.retailRate}
+                                onChange={(e) => handleUpdateRateRow(idx, 'retailRate', e.target.value)}
+                                className="w-20 px-2 py-1 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs font-black text-emerald-800 outline-none focus:ring-1 focus:ring-wa-teal"
+                              />
+                            </td>
+                            <td className="py-2 px-2 text-center">
+                              <button
+                                onClick={() => setRateRows(prev => prev.filter((_, i) => i !== idx))}
+                                className="text-gray-400 hover:text-rose-600 transition-colors p-1"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))
-              )}
-            </div>
 
-            {/* Custom Notice */}
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                বিশেষ বিজ্ঞপ্তি / ব্রডকাস্ট নোট
-              </label>
-              <textarea
-                value={customNote}
-                onChange={(e) => setCustomNote(e.target.value)}
-                rows={2}
-                className="w-full px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
+                  {/* Broadcast Note Field */}
+                  <div className="pt-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">
+                      ব্রডকাস্ট বিশেষ নোট (কাস্টমারের জন্য)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={customNote}
+                      onChange={(e) => setCustomNote(e.target.value)}
+                      placeholder="যেমন: পদ্মার তাজা ইলিশ সীমিত স্টক, দ্রুত অর্ডার করুন..."
+                      className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-wa-teal/20"
+                    />
+                  </div>
+
+                  {/* Sync back button */}
+                  <div className="flex justify-end pt-2">
+                    <button
+                      onClick={handleSaveRatesToCatalog}
+                      disabled={isSavingRates}
+                      className="bg-gray-900 hover:bg-black text-white px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                    >
+                      {isSavingRates ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                      ক্যাটালগে রেট আপডেট করুন
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* WhatsApp Anti-ban Spintax Preview */}
-          <div className="lg:col-span-5 bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <h4 className="text-sm font-semibold text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span>অ্যান্টি-ব্যান Spintax লাইভ প্রিভিউ</span>
-                </h4>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  হোয়াটসঅ্যাপ ফরম্যাট
-                </span>
+          {/* Right: WhatsApp Broadcast Preview (lg:col-span-5) */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-wa-teal flex items-center justify-center">
+                    <Send size={16} />
+                  </div>
+                  <div>
+                    <h4 className="font-black text-gray-900 text-sm">হোয়াটসঅ্যাপ ব্রডকাস্ট প্রিভিউ</h4>
+                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">অ্যান্টি-ব্যান স্পিনট্যাক্স</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(generatedSpintax);
+                    setIsCopiedTemplate(true);
+                    setTimeout(() => setIsCopiedTemplate(false), 2000);
+                  }}
+                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  {isCopiedTemplate ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                  {isCopiedTemplate ? 'কপি হয়েছে!' : 'কপি'}
+                </button>
               </div>
 
-              <div className="p-4 bg-slate-950/80 border border-slate-800/90 rounded-2xl text-xs text-slate-300 whitespace-pre-wrap font-mono max-h-[360px] overflow-y-auto leading-relaxed">
-                {generatedSpintax || (
-                  <span className="text-slate-500 italic block py-6 text-center">
-                    দরপত্রে মাছ যোগ করুন। এখানে স্বয়ংক্রিয়ভাবে অ্যান্টি-ব্যান স্পিনট্যাক্স প্রিভিউ তৈরি হবে।
-                  </span>
-                )}
+              {/* Authentic WhatsApp Bubble Simulator */}
+              <div className="bg-[#EFEAE2] p-4 rounded-2xl border border-gray-200/80 min-h-[350px] max-h-[500px] overflow-y-auto font-sans text-xs">
+                <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/60 max-w-sm ml-auto space-y-2 leading-relaxed whitespace-pre-wrap text-gray-800">
+                  {generatedSpintax || (
+                    <span className="text-gray-400 italic">বাম পাশের দরপত্র থেকে মাছ যুক্ত করলে এখানে লাইভ হোয়াটসঅ্যাপ প্রিভিউ তৈরি হবে...</span>
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* Actions */}
-            <div className="flex items-center gap-3 pt-2 border-t border-slate-800/80">
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(generatedSpintax);
-                  setIsCopiedTemplate(true);
-                  setTimeout(() => setIsCopiedTemplate(false), 2000);
-                  showToast('টেমপ্লেট ক্লিপবোর্ডে কপি করা হয়েছে!');
-                }}
-                className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
-              >
-                {isCopiedTemplate ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                <span>{isCopiedTemplate ? 'কপি হয়েছে' : 'কপি করুন'}</span>
-              </button>
-
-              <button
-                onClick={handleSaveAsCampaignTemplate}
-                disabled={isSavingTemplate}
-                className="flex-1 py-2.5 px-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Send className="w-4 h-4" />
-                <span>{isSavingTemplate ? 'সেভ হচ্ছে...' : 'ক্যাম্পেইনে পাঠান'}</span>
-              </button>
+              {/* Action: Save Template */}
+              <div className="pt-2">
+                <button
+                  onClick={handleSaveAsCampaignTemplate}
+                  disabled={isSavingTemplate || !generatedSpintax}
+                  className="w-full bg-wa-teal hover:bg-emerald-600 disabled:opacity-50 text-white py-3 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-md shadow-wa-teal/15 transition-all cursor-pointer active:scale-95"
+                >
+                  {isSavingTemplate ? <RefreshCw size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  ক্যাম্পেইন শিডিউলে টেমপ্লেট হিসেবে সেভ করুন
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* TAB 3: Hybrid Smart Order Builder & Direct OMS Integration            */}
-      {/* ===================================================================== */}
+      {/* ========================================================================= */}
+      {/* TAB 3: Hybrid Smart Order Builder                                         */}
+      {/* ========================================================================= */}
       {activeSubTab === 'orders' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          
-          {/* Order Details Form */}
-          <div className="lg:col-span-7 space-y-6">
-            
-            {/* 1. Customer Selection Card */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-white flex items-center gap-2">
-                  <Users className="w-4 h-4 text-emerald-400" />
-                  <span>গ্রাহক নির্বাচন ও ঠিকানা</span>
-                </h3>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6">
+          {/* Main Items & Form Area (xl:col-span-8) */}
+          <div className="xl:col-span-8 space-y-5">
+            {/* Customer Information Card */}
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
+                    <Users size={18} className="text-indigo-600" /> গ্রাহকের তথ্য ও ঠিকানা
+                  </h3>
+                  <p className="text-xs text-gray-500 font-medium">নাম বা ফোন নম্বর দিয়ে বিদ্যমান গ্রাহক সার্চ করতে পারেন</p>
+                </div>
                 {selectedCustomer && (
-                  <button 
-                    onClick={() => {
-                      setSelectedCustomer(null);
-                      setOrderCustomerName('');
-                      setOrderCustomerPhone('');
-                      setOrderShippingAddress('');
-                      setOrderPreviousDue('0');
-                    }}
-                    className="text-xs text-rose-400 hover:underline cursor-pointer"
-                  >
-                    নতুন গ্রাহক লিখুন
-                  </button>
+                  <span className="px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full text-xs font-black">
+                    পূর্বের বকেয়া: ৳{selectedCustomer.previous_due || 0}
+                  </span>
                 )}
               </div>
 
-              {/* Autocomplete Input */}
+              {/* Autocomplete Search Bar */}
               <div className="relative">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={customerSearch}
-                    onChange={(e) => setCustomerSearch(e.target.value)}
-                    placeholder="নাম বা মোবাইল নম্বর দিয়ে গ্রাহক খুঁজুন (যেমন: 017...)"
-                    className="w-full pl-10 pr-4 py-2.5 bg-slate-950/70 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                  {isSearchingCust && (
-                    <RefreshCw className="w-4 h-4 text-emerald-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
-                  )}
-                </div>
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                <input
+                  type="text"
+                  placeholder="গ্রাহকের নাম বা মোবাইল নম্বর দিয়ে খুঁজুন..."
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-2 focus:ring-wa-teal/20"
+                />
+                {isSearchingCust && (
+                  <RefreshCw className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-wa-teal" size={16} />
+                )}
 
                 {/* Dropdown Results */}
                 {customerOptions.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl z-30 max-h-48 overflow-y-auto divide-y divide-slate-800/60">
+                  <div className="absolute z-20 left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-gray-100 max-h-56 overflow-y-auto divide-y divide-gray-50">
                     {customerOptions.map(c => (
-                      <button
+                      <div
                         key={c.id}
-                        type="button"
                         onClick={() => handleSelectCustomer(c)}
-                        className="w-full px-4 py-2.5 text-left hover:bg-slate-800/60 flex items-center justify-between text-xs transition-colors cursor-pointer"
+                        className="p-3 hover:bg-emerald-50/60 cursor-pointer transition-colors flex items-center justify-between text-xs"
                       >
                         <div>
-                          <div className="font-semibold text-white">{c.name}</div>
-                          <div className="text-[11px] text-slate-400">{c.number} • {c.address || 'কোনো ঠিকানা নেই'}</div>
+                          <p className="font-bold text-gray-900">{c.name || 'গ্রাহক'}</p>
+                          <p className="text-gray-500 text-[11px]">{c.number} {c.address ? `• ${c.address}` : ''}</p>
                         </div>
-                        {parseFloat(String(c.previous_due)) > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 font-semibold text-[10px]">
-                            বকেয়া: ৳{c.previous_due}
-                          </span>
-                        )}
-                      </button>
+                        <div className="text-right">
+                          <span className="text-[10px] font-black text-rose-500 block">বকেয়া: ৳{c.previous_due || 0}</span>
+                          <span className="text-[10px] font-bold text-wa-teal">নির্বাচন করুন ➔</span>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Customer Fields */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Customer Inputs Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">গ্রাহকের নাম</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">গ্রাহকের নাম</label>
                   <input
                     type="text"
                     value={orderCustomerName}
                     onChange={(e) => setOrderCustomerName(e.target.value)}
-                    placeholder="যেমন: হাসান মাহমুদ"
-                    className="w-full px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-white focus:outline-none"
+                    placeholder="নাম লিখুন"
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
                   />
                 </div>
+
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">হোয়াটসঅ্যাপ / মোবাইল নম্বর *</label>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">হোয়াটসঅ্যাপ / ফোন *</label>
                   <input
                     type="text"
                     value={orderCustomerPhone}
                     onChange={(e) => setOrderCustomerPhone(e.target.value)}
-                    placeholder="017XXXXXXXX"
-                    className="w-full px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-white focus:outline-none"
+                    placeholder="০১XXXXXXXXX"
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-900 outline-none focus:ring-1 focus:ring-wa-teal"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">ডেলিভারি ঠিকানা</label>
+                  <input
+                    type="text"
+                    value={orderShippingAddress}
+                    onChange={(e) => setOrderShippingAddress(e.target.value)}
+                    placeholder="বাসা নং, রোড, এরিয়া..."
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">পূর্বের বকেয়া (৳)</label>
+                  <input
+                    type="number"
+                    value={orderPreviousDue}
+                    onChange={(e) => setOrderPreviousDue(e.target.value)}
+                    placeholder="০"
+                    className="w-full px-3 py-2 bg-rose-50/60 border border-rose-200 rounded-xl text-xs sm:text-sm font-bold text-rose-700 outline-none focus:ring-1 focus:ring-rose-400"
                   />
                 </div>
               </div>
-
-              <div>
-                <label className="block text-[11px] text-slate-400 mb-1">ডেলিভারি ঠিকানা</label>
-                <input
-                  type="text"
-                  value={orderShippingAddress}
-                  onChange={(e) => setOrderShippingAddress(e.target.value)}
-                  placeholder="বাড়ি নং, রোড, এলাকা, জেলা"
-                  className="w-full px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-white focus:outline-none"
-                />
-              </div>
             </div>
 
-            {/* 2. Hybrid Item Builder */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
+            {/* Fish Items Selection & Hybrid Cutting */}
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                 <div>
-                  <h3 className="text-base font-semibold text-white flex items-center gap-2">
-                    <Scale className="w-4 h-4 text-emerald-400" />
-                    <span>মাছের তালিকা ও হাইব্রিড কাটিং নির্বাচন</span>
+                  <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
+                    <Scale size={18} className="text-wa-teal" /> মাছের তালিকা ও হাইব্রিড কাটিং নির্বাচন
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    প্রতিটি আইটেমে আস্ত মাছ অথবা কাটিং ও নিট ওজন আলাদাভাবে নির্ধারণ করতে পারেন।
-                  </p>
+                  <p className="text-xs text-gray-500 font-medium">প্রতিটি মাছের জন্য আলাদাভাবে ওজন, দর এবং কাটিং স্টাইল নির্ধারণ করুন</p>
                 </div>
-
                 <button
-                  type="button"
                   onClick={() => handleOpenFishPicker(null)}
-                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+                  className="bg-wa-teal hover:bg-emerald-600 text-white px-3 sm:px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>মাছ যোগ করুন</span>
+                  <Plus size={15} /> মাছ যোগ করুন
                 </button>
               </div>
 
-              {/* Items List */}
+              {/* Items Card List */}
               <div className="space-y-4">
-                {orderItems.length === 0 ? (
-                  <div className="py-10 text-center text-slate-500 border border-dashed border-slate-800 rounded-2xl p-5 space-y-3">
-                    <Fish className="w-8 h-8 mx-auto text-slate-600" />
-                    <p className="text-xs">অর্ডারে এখনো কোনো মাছ যুক্ত করা হয়নি।</p>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenFishPicker(null)}
-                      className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl inline-flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+                {orderItems.map((item, idx) => {
+                  const itemTotal = Math.round((item.grossWeightKg || 0) * (item.pricePerKg || 0));
+                  const isCutting = item.cutStyle !== 'whole';
+                  const foundStyle = CUT_STYLES.find(c => c.id === item.cutStyle);
+                  const lossPct = item.cutStyle === 'custom' ? item.customLossPct : (foundStyle ? foundStyle.loss : 0);
+                  const netWeight = Math.max(0, (item.grossWeightKg || 0) * (1 - lossPct / 100));
+
+                  return (
+                    <div 
+                      key={item.id}
+                      className="bg-gray-50/70 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200/80 space-y-3.5 hover:border-emerald-200 transition-colors"
                     >
-                      <Plus className="w-4 h-4" />
-                      <span>ক্যাটালগ থেকে মাছ নির্বাচন করুন</span>
-                    </button>
-                  </div>
-                ) : (
-                  orderItems.map((item, idx) => {
-                    const lossPct = item.cutStyle === 'custom' 
-                      ? (item.customLossPct || 0) 
-                      : (CUT_STYLES.find(cs => cs.id === item.cutStyle)?.loss || 0);
-                    const estimatedNetWeight = Math.max(0, item.grossWeightKg * (1 - (lossPct / 100)));
-                    const billableWeight = item.pricingBasis === 'net' ? estimatedNetWeight : item.grossWeightKg;
-                    const rowTotal = Math.round(billableWeight * (item.pricePerKg || 0));
-
-                    return (
-                      <div key={item.id} className="p-4 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-3 relative">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block text-[10px] text-slate-500 uppercase">মাছের নাম / পণ্য</label>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenFishPicker(idx)}
-                                className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1 hover:underline cursor-pointer"
-                              >
-                                <RefreshCw className="w-3 h-3" />
-                                <span>ক্যাটালগ থেকে পরিবর্তন</span>
-                              </button>
-                            </div>
-                            <input
-                              type="text"
-                              value={item.name}
-                              onChange={(e) => handleUpdateItem(idx, { name: e.target.value })}
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-white focus:outline-none focus:border-emerald-500"
-                            />
-                          </div>
-
+                      {/* Item Header */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-200/60">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full bg-wa-teal/10 text-wa-teal text-xs font-black flex items-center justify-center">
+                            {idx + 1}
+                          </span>
+                          <span className="font-black text-gray-900 text-sm sm:text-base">{item.name}</span>
                           <button
-                            type="button"
-                            onClick={() => handleRemoveOrderItem(idx)}
-                            className="text-slate-600 hover:text-rose-400 p-1.5 hover:bg-slate-900 rounded-lg transition-colors cursor-pointer mt-4"
-                            title="এই মাছটি অর্ডার থেকে বাদ দিন"
+                            onClick={() => handleOpenFishPicker(idx)}
+                            className="px-2 py-0.5 bg-white hover:bg-gray-100 text-wa-teal border border-emerald-200 rounded-lg text-[10px] font-bold transition-all cursor-pointer ml-1"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            🔄 পরিবর্তন
                           </button>
                         </div>
 
-                        {/* Weight, Rate, Total Price, and Cut Style */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                          <div className="sm:col-span-3">
-                            <label className="block text-[10px] text-slate-400 mb-1">গ্রস ওজন (কেজি)</label>
-                            <input
-                              type="number"
-                              step="0.1"
-                              value={item.grossWeightKg}
-                              onChange={(e) => handleUpdateItem(idx, { grossWeightKg: parseFloat(e.target.value) || 0 })}
-                              className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-3">
-                            <label className="block text-[10px] text-slate-400 mb-1">দর (টাকা/কেজি)</label>
-                            <input
-                              type="number"
-                              value={item.pricePerKg}
-                              onChange={(e) => handleUpdateItem(idx, { pricePerKg: parseFloat(e.target.value) || 0 })}
-                              className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-mono"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-3">
-                            <label className="block text-[10px] text-slate-400 mb-1">মোট দাম (টাকা)</label>
-                            <div className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-emerald-400 font-bold font-mono">
-                              ৳{rowTotal.toLocaleString()}
-                            </div>
-                          </div>
-
-                          <div className="sm:col-span-3">
-                            <label className="block text-[10px] text-slate-400 mb-1">কাটিং স্টাইল</label>
-                            <select
-                              value={item.cutStyle}
-                              onChange={(e) => handleUpdateItem(idx, { cutStyle: e.target.value as any })}
-                              className="w-full px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-emerald-400 font-medium focus:outline-none"
-                            >
-                              {CUT_STYLES.map(cs => (
-                                <option key={cs.id} value={cs.id}>
-                                  {cs.label} {cs.loss > 0 ? `(~${cs.loss}% লস)` : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                    {/* Hybrid Adaptive Controls */}
-                    {item.cutStyle !== 'whole' && (
-                      <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-900/40 p-2.5 rounded-xl">
-                        {/* Pricing Basis */}
-                        <div className="flex items-center gap-2">
-                          <span className="text-slate-400 text-[11px]">বিলিং ভিত্তি:</span>
-                          <label className="inline-flex items-center gap-1 cursor-pointer text-slate-300">
-                            <input
-                              type="radio"
-                              name={`pricing-${item.id}`}
-                              checked={item.pricingBasis === 'gross'}
-                              onChange={() => handleUpdateItem(idx, { pricingBasis: 'gross' })}
-                              className="w-3.5 h-3.5 text-emerald-500"
-                            />
-                            <span>গ্রস ওজনে দাম (Standard)</span>
-                          </label>
-
-                          <label className="inline-flex items-center gap-1 cursor-pointer text-slate-300 ml-2">
-                            <input
-                              type="radio"
-                              name={`pricing-${item.id}`}
-                              checked={item.pricingBasis === 'net'}
-                              onChange={() => handleUpdateItem(idx, { pricingBasis: 'net' })}
-                              className="w-3.5 h-3.5 text-emerald-500"
-                            />
-                            <span>নিট ওজনে দাম</span>
-                          </label>
-                        </div>
-
-                        {/* Transparency Toggle */}
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
-                          <input
-                            type="checkbox"
-                            checked={item.showCuttingOnMemo}
-                            onChange={(e) => handleUpdateItem(idx, { showCuttingOnMemo: e.target.checked })}
-                            className="w-3.5 h-3.5 text-emerald-500 rounded"
-                          />
-                          <span className="text-[11px]">মেমোতে কাটিংয়ের বিবরণ দেখান</span>
-                        </label>
+                        {orderItems.length > 1 && (
+                          <button
+                            onClick={() => handleRemoveOrderItem(idx)}
+                            className="text-gray-400 hover:text-rose-600 self-end sm:self-auto p-1 cursor-pointer"
+                            title="মুছে ফেলুন"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-            </div>
 
-              {/* 3. Additional Charges */}
-              <div className="pt-4 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <label className="block text-slate-400 text-[11px] mb-1">প্যাকেজিং (আইসবক্স)</label>
-                  <select
-                    value={packagingType}
-                    onChange={(e) => handlePackagingTypeChange(e.target.value as any)}
-                    className="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white"
-                  >
-                    <option value="none">কোনো চার্জ নেই (৳0)</option>
-                    <option value="poly">পলি ব্যাগ প্যাক (৳30)</option>
-                    <option value="icebox">নরমাল আইসবক্স (৳80)</option>
-                    <option value="thermal">থার্মোকল আইসবক্স (৳120)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 text-[11px] mb-1">ডেলিভারি চার্জ (টাকা)</label>
-                  <input
-                    type="number"
-                    value={deliveryCharge}
-                    onChange={(e) => setDeliveryCharge(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 text-[11px] mb-1">ছাড় / ডিসকাউন্ট (টাকা)</label>
-                  <input
-                    type="number"
-                    value={discount}
-                    onChange={(e) => setDiscount(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 text-[11px] mb-1">অগ্রিম জমা (টাকা)</label>
-                  <input
-                    type="number"
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-400 text-[11px] mb-1">অর্ডার নোট / কাটিং নির্দেশনা</label>
-                <input
-                  type="text"
-                  value={orderNotes}
-                  onChange={(e) => setOrderNotes(e.target.value)}
-                  placeholder="যেমন: মাথার অংশ আলাদা করবেন, বরফ বেশি দেবেন"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                />
-              </div>
-
-            </div>
-          </div>
-
-          {/* Live Order Summary & Real-time Memo Preview */}
-          <div className="lg:col-span-5 space-y-6">
-            
-            {/* Bill Summary Card */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4">
-              <h3 className="text-base font-semibold text-white flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-emerald-400" />
-                  <span>বিল সারাংশ (Live Summary)</span>
-                </span>
-                {calculatedSummary && (
-                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-                    মোট মাছ: {calculatedSummary.items?.reduce((a: number, c: any) => a + c.grossWeightKg, 0).toFixed(1)} কেজি
-                  </span>
-                )}
-              </h3>
-
-              {calculatedSummary ? (
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between py-1 text-slate-300">
-                    <span>মাছের সাবটোটাল:</span>
-                    <span className="font-semibold text-white">৳{calculatedSummary.subtotal?.toLocaleString()}</span>
-                  </div>
-
-                  {calculatedSummary.packagingCharge > 0 && (
-                    <div className="flex justify-between py-1 text-slate-300">
-                      <span>আইসবক্স প্যাকেজিং:</span>
-                      <span className="font-semibold text-white">৳{calculatedSummary.packagingCharge?.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  {calculatedSummary.deliveryCharge > 0 && (
-                    <div className="flex justify-between py-1 text-slate-300">
-                      <span>ডেলিভারি চার্জ:</span>
-                      <span className="font-semibold text-white">৳{calculatedSummary.deliveryCharge?.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  {calculatedSummary.discount > 0 && (
-                    <div className="flex justify-between py-1 text-rose-400">
-                      <span>ছাড় / ডিসকাউন্ট:</span>
-                      <span className="font-semibold">-৳{calculatedSummary.discount?.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  {calculatedSummary.previousDue > 0 && (
-                    <div className="flex justify-between py-1 text-amber-400">
-                      <span>পূর্বের বকেয়া (Due):</span>
-                      <span className="font-semibold">+৳{calculatedSummary.previousDue?.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  <div className="border-t border-slate-800 pt-2 flex justify-between text-sm font-bold text-white">
-                    <span>সর্বমোট ইনভয়েস:</span>
-                    <span className="text-emerald-400">৳{calculatedSummary.grandTotal?.toLocaleString()}</span>
-                  </div>
-
-                  {calculatedSummary.amountPaid > 0 && (
-                    <div className="flex justify-between py-1 text-emerald-300">
-                      <span>পরিশোধিত অগ্রিম:</span>
-                      <span className="font-semibold">৳{calculatedSummary.amountPaid?.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex justify-between items-center text-xs">
-                    <span className="font-medium text-slate-400">কাস্টমারের অবশিষ্ট বকেয়া:</span>
-                    <span className="text-base font-bold text-amber-400">৳{calculatedSummary.netBalance?.toLocaleString()}</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="py-6 text-center text-xs text-slate-500">হিসাব করা হচ্ছে...</div>
-              )}
-
-              {/* Direct OMS Bridge Buttons */}
-              <div className="pt-2 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleCreateOMSOrder(false)}
-                  disabled={isCreatingOrder}
-                  className="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold rounded-xl text-xs flex flex-col items-center justify-center gap-0.5 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2">
-                    <ShoppingCart className="w-4 h-4" />
-                    <span>{isCreatingOrder ? 'অর্ডার তৈরি হচ্ছে...' : 'সরাসরি OMS-এ অর্ডার তৈরি করুন'}</span>
-                  </div>
-                  <span className="text-[10px] text-slate-900/80 font-normal">
-                    (ডাটাবেজ ও বাকির খাতায় অর্ডার রেকর্ড হবে, কাস্টমারকে মেমো যাবে না)
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleCreateOMSOrder(true)}
-                  disabled={isCreatingOrder}
-                  className="w-full py-2.5 px-3 bg-slate-800 hover:bg-slate-750 hover:border-emerald-400/50 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2">
-                    <Send className="w-4 h-4" />
-                    <span>অর্ডার তৈরি ও ১-ক্লিকে হোয়াটসঅ্যাপে মেমো পাঠান</span>
-                  </div>
-                  <span className="text-[10px] text-emerald-300/80 font-normal">
-                    (OMS-এ সেভ হবে + গ্রাহকের হোয়াটসঅ্যাপে সরাসরি মেমো সেন্ড হবে)
-                  </span>
-                </button>
-              </div>
-
-              {createdOrderResult && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs text-emerald-300">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>অর্ডার #{createdOrderResult.order?.id} OMS-এ সক্রিয়!</span>
-                  </div>
-                  <button
-                    onClick={handleSendWhatsAppMemoDirect}
-                    disabled={isSendingMemo}
-                    className="px-2.5 py-1 bg-emerald-500 text-slate-950 font-bold rounded-lg text-[10px] hover:bg-emerald-400 cursor-pointer"
-                  >
-                    {isSendingMemo ? 'পাঠানো হচ্ছে...' : 'মেমো পাঠান'}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Generated Memo Text Preview */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold text-white flex items-center gap-1.5">
-                  <FileCheck className="w-4 h-4 text-emerald-400" />
-                  <span>কাস্টমার হোয়াটসঅ্যাপ মেমো প্রিভিউ</span>
-                </h4>
-                <button
-                  onClick={() => {
-                    if (createdOrderResult?.memoText) {
-                      navigator.clipboard.writeText(createdOrderResult.memoText);
-                      showToast('মেমো কপি হয়েছে!');
-                    }
-                  }}
-                  className="text-slate-400 hover:text-white p-1 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="p-3.5 bg-slate-950 border border-slate-800/80 rounded-2xl text-[11px] text-slate-300 font-mono whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto">
-                {createdOrderResult?.memoText || (
-                  <span className="text-slate-600">
-                    অর্ডার তৈরি করার পর গ্রাহকের জন্য স্বচ্ছ বা সাধারণ কাস্টমাইজড মেমো প্রিভিউ এখানে তৈরি হবে...
-                  </span>
-                )}
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* TAB 4: Due Ledger & 1-Click Collection                                */}
-      {/* ===================================================================== */}
-      {activeSubTab === 'dues' && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-amber-400" />
-                <span>মাছের বাকির খাতা ও ১-ক্লিক হোয়াটসঅ্যাপ তাগাদা</span>
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                কাস্টমার ডাটাবেজ ও OMS-এর সাথে লাইভ সংযুক্ত। এক ক্লিকেই বকেয়া পরিশোধের নোটিশ চলে যাবে।
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="px-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-right">
-                <span className="text-[10px] text-slate-500 uppercase block">মোট বকেয়া (Outstanding)</span>
-                <span className="text-lg font-bold text-amber-400 font-mono">৳{totalOutstanding.toLocaleString()}</span>
-              </div>
-
-              <button
-                onClick={loadDues}
-                disabled={isLoadingDues}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 rounded-xl text-slate-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <RefreshCw className={`w-4 h-4 ${isLoadingDues ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Dues Table */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-800">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950/80 text-slate-400 uppercase text-[10px] border-b border-slate-800">
-                <tr>
-                  <th className="py-3 px-4">গ্রাহকের নাম</th>
-                  <th className="py-3 px-4">মোবাইল নম্বর</th>
-                  <th className="py-3 px-4">বকেয়ার পরিমাণ</th>
-                  <th className="py-3 px-4">সর্বশেষ কেনাকাটা</th>
-                  <th className="py-3 px-4 text-right">হোয়াটসঅ্যাপে তাগাদা</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {dueCustomers.length > 0 ? (
-                  dueCustomers.map(c => (
-                    <tr key={c.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="py-3 px-4 font-semibold text-white">{c.name || 'নাম নেই'}</td>
-                      <td className="py-3 px-4 font-mono text-slate-300">{c.number}</td>
-                      <td className="py-3 px-4 font-bold text-amber-400 font-mono text-sm">
-                        ৳{parseFloat(String(c.previous_due)).toLocaleString()}
-                      </td>
-                      <td className="py-3 px-4 text-slate-400">
-                        {c.last_purchase ? new Date(c.last_purchase).toLocaleDateString('bn-BD') : 'তথ্য নেই'}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          onClick={() => handleSendPaymentReminder(c)}
-                          disabled={sendingReminderId === c.id}
-                          className="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>{sendingReminderId === c.id ? 'পাঠানো হচ্ছে...' : 'তাগাদা পাঠান'}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
-                      কোনো বকেয়া কাস্টমার পাওয়া যায়নি।
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-
-      {/* ===================================================================== */}
-      {/* Searchable Fish Product Selector Modal for Order Builder               */}
-      {/* ===================================================================== */}
-      {isSelectFishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-2xl w-full shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                  <Fish className="w-5 h-5 text-emerald-400" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    {targetReplaceIndex !== null ? 'মাছ পরিবর্তন করুন' : 'অর্ডারের জন্য মাছ নির্বাচন করুন'}
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    ক্যাটালগ থেকে কাঙ্ক্ষিত মাছ সিলেক্ট করলেই বর্তমান বিক্রয় দর ও তথ্য স্বয়ংক্রিয়ভাবে বসে যাবে
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSelectFishModalOpen(false);
-                  setTargetReplaceIndex(null);
-                }}
-                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Live Search Input */}
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={selectFishSearch}
-                onChange={(e) => setSelectFishSearch(e.target.value)}
-                placeholder="মাছের নাম লিখে সার্চ করুন (যেমন: ইলিশ, রুই, চিতল, বোয়াল)..."
-                autoFocus
-                className="w-full pl-10 pr-16 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-              {selectFishSearch && (
-                <button
-                  type="button"
-                  onClick={() => setSelectFishSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-800"
-                >
-                  ক্লিয়ার
-                </button>
-              )}
-            </div>
-
-            {/* Fish List / Grid */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[380px]">
-              {catalogProducts
-                .filter(p => !selectFishSearch.trim() || p.name.toLowerCase().includes(selectFishSearch.toLowerCase()))
-                .map(product => {
-                  const parsed = parseRate(product.price);
-                  return (
-                    <div
-                      key={product.id}
-                      onClick={() => handleSelectProductForOrder(product)}
-                      className="p-3 bg-slate-950/70 hover:bg-slate-800/80 border border-slate-800/80 hover:border-emerald-500/50 rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center group-hover:scale-105 transition-transform flex-shrink-0">
-                          <Fish className="w-5 h-5 text-emerald-400" />
-                        </div>
+                      {/* Weight, Price & Item Total (3-column responsive grid) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <h4 className="text-sm font-bold text-white group-hover:text-emerald-400 transition-colors">
-                            {product.name}
-                          </h4>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-xs text-slate-400">{parsed.size}</span>
-                            <span className="text-slate-600">•</span>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full ${
-                              product.stock_quantity > 0 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400'
-                            }`}>
-                              {product.stock_quantity > 0 ? `স্টক: ${product.stock_quantity} কেজি` : 'স্টক শেষ'}
-                            </span>
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
+                            গ্রস ওজন (কেজি)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0.1"
+                            value={item.grossWeightKg || ''}
+                            onChange={(e) => handleUpdateItem(idx, { grossWeightKg: parseFloat(e.target.value) || 0 })}
+                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-900 outline-none focus:ring-1 focus:ring-wa-teal"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
+                            দর (টাকা/কেজি)
+                          </label>
+                          <input
+                            type="number"
+                            value={item.pricePerKg || ''}
+                            onChange={(e) => handleUpdateItem(idx, { pricePerKg: parseFloat(e.target.value) || 0 })}
+                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-900 outline-none focus:ring-1 focus:ring-wa-teal"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
+                            মোট দাম (টাকা)
+                          </label>
+                          <div className="w-full px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs sm:text-sm font-black text-emerald-800 flex items-center justify-between">
+                            <span>৳{itemTotal.toLocaleString()}</span>
+                            <span className="text-[10px] font-semibold text-emerald-600">মূল্য</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <span className="text-[10px] text-slate-500 uppercase block">বিক্রয় দর</span>
-                          <span className="text-base font-bold text-emerald-400 font-mono">
-                            ৳{parsed.retail} <span className="text-xs font-normal text-slate-400">/কেজি</span>
-                          </span>
+                      {/* Cutting Preferences Box */}
+                      <div className="bg-white p-3 rounded-2xl border border-gray-200/70 space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 cursor-pointer text-xs font-black text-gray-800">
+                            <input
+                              type="checkbox"
+                              checked={isCutting}
+                              onChange={(e) => {
+                                handleUpdateItem(idx, {
+                                  cutStyle: e.target.checked ? 'steaks' : 'whole',
+                                  customLossPct: e.target.checked ? 15 : 0
+                                });
+                              }}
+                              className="w-4 h-4 text-wa-teal rounded focus:ring-wa-teal"
+                            />
+                            <span>মাছ কাটিং ও ড্রেসিং প্রয়োজন</span>
+                          </label>
+
+                          {isCutting && (
+                            <span className="text-[11px] font-black text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                              📉 {lossPct}% ড্রেসিং লস ➔ নেট ওজন: {netWeight.toFixed(2)} কেজি
+                            </span>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          className="px-3.5 py-1.5 bg-emerald-500 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1 shadow-md shadow-emerald-500/20 group-hover:bg-emerald-400 transition-all pointer-events-none"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>সিলেক্ট করুন</span>
-                        </button>
+
+                        {/* Cut Styles Selector Pills */}
+                        {isCutting && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {CUT_STYLES.filter(c => c.id !== 'whole').map(style => (
+                              <button
+                                key={style.id}
+                                type="button"
+                                onClick={() => handleUpdateItem(idx, { 
+                                  cutStyle: style.id, 
+                                  customLossPct: style.loss 
+                                })}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                  item.cutStyle === style.id
+                                    ? 'bg-wa-teal text-white shadow-sm'
+                                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                                }`}
+                              >
+                                {style.label} ({style.desc})
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
                 })}
+              </div>
 
-              {catalogProducts.filter(p => !selectFishSearch.trim() || p.name.toLowerCase().includes(selectFishSearch.toLowerCase())).length === 0 && (
-                <div className="py-12 text-center text-slate-500 space-y-3">
-                  <Fish className="w-8 h-8 mx-auto text-slate-700" />
-                  <p className="text-sm">'{selectFishSearch}' নামে কোনো মাছ ক্যাটালগে পাওয়া যায়নি</p>
+              {/* Extra Charges Section */}
+              <div className="pt-4 border-t border-gray-100 space-y-3">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
+                  প্যাকেজিং ও ডেলিভারি অপশন
+                </label>
+
+                {/* Packaging Selector Pills */}
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={handleAddCustomFishRow}
-                    className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs rounded-xl inline-flex items-center gap-1 transition-all"
+                    onClick={() => handlePackagingTypeChange('thermal')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      packagingType === 'thermal' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
                   >
-                    <span>✏️ এই নামে কাস্টম মাছ হিসেবে যোগ করুন</span>
+                    🧊 থার্মোকল আইস বক্স (৳১২০)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePackagingTypeChange('icebox')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      packagingType === 'icebox' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    📦 নরমাল আইস বক্স (৳৮০)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePackagingTypeChange('poly')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      packagingType === 'poly' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    🛍️ পলি প্যাক (৳৩০)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePackagingTypeChange('none')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      packagingType === 'none' ? 'bg-wa-teal text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    কোনোটি নয় (৳০)
                   </button>
                 </div>
-              )}
+
+                {/* Additional Charges Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">প্যাকেজিং চার্জ (৳)</label>
+                    <input
+                      type="number"
+                      value={packagingCharge}
+                      onChange={(e) => setPackagingCharge(e.target.value)}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold outline-none focus:ring-1 focus:ring-wa-teal"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">হোম ডেলিভারি (৳)</label>
+                    <input
+                      type="number"
+                      value={deliveryCharge}
+                      onChange={(e) => setDeliveryCharge(e.target.value)}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold outline-none focus:ring-1 focus:ring-wa-teal"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">বিশেষ ছাড় (৳)</label>
+                    <input
+                      type="number"
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold outline-none focus:ring-1 focus:ring-wa-teal"
+                    />
+                  </div>
+                </div>
+
+                {/* Notes */}
+                <div className="pt-2">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">অর্ডার নোট / কাটিং নির্দেশিকা</label>
+                  <input
+                    type="text"
+                    value={orderNotes}
+                    onChange={(e) => setOrderNotes(e.target.value)}
+                    placeholder="যেমন: চাকা পাতলা করে কাটবেন, বরফ দিয়ে প্যাক করবেন..."
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
+                  />
+                </div>
+              </div>
             </div>
+          </div>
 
-            {/* Modal Footer */}
-            <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handleAddCustomFishRow}
-                className="text-xs text-slate-400 hover:text-emerald-400 flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span>✏️ ক্যাটালগে নেই এমন কাস্টম মাছ যোগ করুন</span>
-              </button>
+          {/* Right: Sticky Summary & Checkout Card (xl:col-span-4) */}
+          <div className="xl:col-span-4 space-y-4">
+            <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-100 shadow-xl space-y-4 sticky top-6">
+              <div className="pb-3 border-b border-gray-100 flex items-center justify-between">
+                <h3 className="font-black text-gray-900 text-base sm:text-lg flex items-center gap-2">
+                  <Receipt size={18} className="text-wa-teal" /> অর্ডার মেমো সামারি
+                </h3>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  {orderItems.length} টি মাছ
+                </span>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSelectFishModalOpen(false);
-                  setTargetReplaceIndex(null);
-                }}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
-              >
-                বন্ধ করুন
-              </button>
+              {/* Ledger Rows */}
+              <div className="space-y-2.5 text-xs">
+                <div className="flex justify-between items-center text-gray-600">
+                  <span>মাছের মোট দাম</span>
+                  <span className="font-bold text-gray-900">৳{(calculatedSummary?.fishSubtotal || 0).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center text-gray-600">
+                  <span>প্যাকেজিং চার্জ</span>
+                  <span className="font-bold text-gray-900">+ ৳{packagingCharge || 0}</span>
+                </div>
+                <div className="flex justify-between items-center text-gray-600">
+                  <span>হোম ডেলিভারি</span>
+                  <span className="font-bold text-gray-900">+ ৳{deliveryCharge || 0}</span>
+                </div>
+                {parseFloat(discount) > 0 && (
+                  <div className="flex justify-between items-center text-emerald-600 font-bold">
+                    <span>বিশেষ ছাড়</span>
+                    <span>- ৳{discount}</span>
+                  </div>
+                )}
+                
+                <div className="pt-2 border-t border-gray-100 flex justify-between items-center text-sm font-black text-gray-900">
+                  <span>চলতি অর্ডারের মোট বিল</span>
+                  <span>৳{(calculatedSummary?.currentBillAmount || 0).toLocaleString()}</span>
+                </div>
+
+                {parseFloat(orderPreviousDue) > 0 && (
+                  <div className="flex justify-between items-center text-rose-600 font-bold">
+                    <span>পূর্বের বকেয়া যোগ</span>
+                    <span>+ ৳{orderPreviousDue}</span>
+                  </div>
+                )}
+
+                <div className="p-3 bg-gray-50 rounded-2xl border border-gray-200/70 space-y-2">
+                  <div className="flex justify-between items-center text-sm font-black text-gray-900">
+                    <span>সর্বমোট পরিশোধ্য</span>
+                    <span className="text-base text-wa-teal">৳{(calculatedSummary?.grandTotalAmount || 0).toLocaleString()}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-200/60">
+                    <span className="text-xs font-bold text-gray-600">কাস্টমার দিয়েছে (৳):</span>
+                    <input
+                      type="number"
+                      value={amountPaid}
+                      onChange={(e) => setAmountPaid(e.target.value)}
+                      className="w-24 px-2 py-1 bg-white border border-gray-300 rounded-lg text-xs font-black text-gray-900 text-right outline-none focus:ring-1 focus:ring-wa-teal"
+                    />
+                  </div>
+
+                  <div className="flex justify-between items-center text-xs font-black pt-1 border-t border-gray-200/60">
+                    <span className="text-gray-500 uppercase tracking-widest text-[10px]">বর্তমান বকেয়া (Due):</span>
+                    <span className={`text-sm ${
+                      (calculatedSummary?.currentDueAmount || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'
+                    }`}>
+                      ৳{(calculatedSummary?.currentDueAmount || 0).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons with clear subtitles */}
+              <div className="space-y-3 pt-2">
+                {/* Button 1: Create Order in OMS Only */}
+                <button
+                  type="button"
+                  disabled={isCreatingOrder}
+                  onClick={() => handleCreateOMSOrder(false)}
+                  className="w-full bg-slate-900 hover:bg-black text-white p-3 rounded-2xl transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 text-left"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs sm:text-sm font-black flex items-center gap-2">
+                      <ShoppingBag size={16} className="text-emerald-400" />
+                      সরাসরি OMS-এ অর্ডার তৈরি করুন
+                    </span>
+                    {isCreatingOrder && <RefreshCw size={14} className="animate-spin text-white" />}
+                  </div>
+                  <p className="text-[10px] text-gray-400 font-medium mt-0.5">
+                    (ডাটাবেজ ও বাকির খাতায় অর্ডার রেকর্ড হবে, কাস্টমারকে মেমো যাবে না)
+                  </p>
+                </button>
+
+                {/* Button 2: Create Order & Send 1-Click WhatsApp Memo */}
+                <button
+                  type="button"
+                  disabled={isCreatingOrder}
+                  onClick={() => handleCreateOMSOrder(true)}
+                  className="w-full bg-wa-teal hover:bg-emerald-600 text-white p-3 rounded-2xl transition-all shadow-lg shadow-wa-teal/20 active:scale-95 cursor-pointer disabled:opacity-50 text-left"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs sm:text-sm font-black flex items-center gap-2">
+                      <Send size={16} className="text-white" />
+                      অর্ডার তৈরি ও ১-ক্লিকে হোয়াটসঅ্যাপে মেমো পাঠান
+                    </span>
+                    {isCreatingOrder && <RefreshCw size={14} className="animate-spin text-white" />}
+                  </div>
+                  <p className="text-[10px] text-emerald-100 font-medium mt-0.5">
+                    (OMS-এ সেভ হবে + গ্রাহকের হোয়াটসঅ্যাপে সরাসরি মেমো সেন্ড হবে)
+                  </p>
+                </button>
+              </div>
+
+              {/* Created Order Notification & Memo Preview */}
+              {createdOrderResult && (
+                <div className="bg-[#EFEAE2] p-4 rounded-2xl border border-gray-200 space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-black text-emerald-800">✅ অর্ডার #{createdOrderResult.order.id} প্রস্তুত!</span>
+                    <button
+                      onClick={handleSendWhatsAppMemoDirect}
+                      disabled={isSendingMemo}
+                      className="px-2.5 py-1 bg-wa-teal text-white rounded-lg text-[10px] font-black hover:bg-emerald-600 transition-all cursor-pointer flex items-center gap-1"
+                    >
+                      {isSendingMemo ? <RefreshCw size={12} className="animate-spin" /> : <Send size={12} />} মেমো পাঠান
+                    </button>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl shadow-xs text-[11px] whitespace-pre-wrap text-gray-800 leading-relaxed max-h-48 overflow-y-auto">
+                    {createdOrderResult.memoText}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
+      {/* ========================================================================= */}
+      {/* TAB 4: Customer Due Ledger & 1-Click Recovery                             */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'dues' && (
+        <div className="space-y-5">
+          {/* Controls Bar */}
+          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="relative w-full sm:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+              <input
+                type="text"
+                placeholder="খরিদ্দারের নাম বা ফোন নম্বর দিয়ে খুঁজুন..."
+                value={dueSearch}
+                onChange={(e) => setDueSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-wa-teal/20 text-xs sm:text-sm outline-none font-medium"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <span className="text-xs font-bold text-gray-500">মোট বকেয়া:</span>
+              <span className="text-sm sm:text-base font-black text-rose-600 bg-rose-50 px-3 py-1 rounded-xl border border-rose-200">
+                ৳{totalOutstanding.toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          {/* Dues Table Container */}
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+            {isLoadingDues ? (
+              <div className="p-12 text-center">
+                <div className="w-10 h-10 border-4 border-wa-teal border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                <p className="text-gray-500 font-bold text-sm">বাকির খাতা লোড হচ্ছে...</p>
+              </div>
+            ) : filteredDues.length === 0 ? (
+              <div className="p-12 text-center space-y-2">
+                <Receipt size={32} className="mx-auto text-gray-300" />
+                <h4 className="text-base font-black text-gray-800">কোনো বকেয়া রেকর্ড নেই</h4>
+                <p className="text-xs text-gray-400">এই মুহূর্তে কোনো গ্রাহকের বকেয়া পাওনা নেই অথবা সার্চের সাথে কোনো ফলাফল মেলেনি।</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto scrollbar-thin">
+                <table className="w-full text-left border-collapse min-w-[700px]">
+                  <thead>
+                    <tr className="bg-gray-50/70 border-b border-gray-100 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                      <th className="py-3 px-4">গ্রাহক</th>
+                      <th className="py-3 px-4">মোবাইল নম্বর</th>
+                      <th className="py-3 px-4">ঠিকানা</th>
+                      <th className="py-3 px-4">সর্বশেষ কেনাকাটা</th>
+                      <th className="py-3 px-4 text-right">বকেয়া টাকা</th>
+                      <th className="py-3 px-4 text-center">অ্যাকশন</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50 text-xs font-medium">
+                    {filteredDues.map(c => (
+                      <tr key={c.id} className="hover:bg-gray-50/60 transition-colors">
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 font-black flex items-center justify-center text-xs border border-indigo-100">
+                              {(c.name || 'গ')[0]}
+                            </div>
+                            <div>
+                              <p className="font-bold text-gray-900">{c.name || 'সম্মানিত গ্রাহক'}</p>
+                              {c.company_name && <p className="text-[10px] text-gray-400">{c.company_name}</p>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-bold text-gray-700">{c.number}</td>
+                        <td className="py-3 px-4 text-gray-500 max-w-xs truncate">{c.company_name || 'ঠিকানা নেই'}</td>
+                        <td className="py-3 px-4 text-gray-400 text-[11px]">{c.last_purchase ? new Date(c.last_purchase).toLocaleDateString('bn-BD') : 'তথ্য নেই'}</td>
+                        <td className="py-3 px-4 text-right">
+                          <span className="text-sm font-black text-rose-600">
+                            ৳{parseFloat(String(c.previous_due || 0)).toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => handleSendPaymentReminder(c)}
+                            disabled={sendingReminderId === c.id}
+                            className="bg-emerald-50 hover:bg-emerald-100 text-wa-teal border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 mx-auto active:scale-95 cursor-pointer disabled:opacity-50"
+                          >
+                            {sendingReminderId === c.id ? (
+                              <RefreshCw size={13} className="animate-spin text-wa-teal" />
+                            ) : (
+                              <MessageSquare size={13} />
+                            )}
+                            তাগাদা পাঠান
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 1: Interactive Searchable Fish Picker (SelectFishModal)            */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {isSelectFishModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl shadow-2xl border border-gray-100 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden"
+            >
+              {/* Modal Header */}
+              <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-wa-teal flex items-center justify-center">
+                    <Fish size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-gray-900 text-base sm:text-lg">মাছ নির্বাচন করুন</h3>
+                    <p className="text-xs text-gray-400">ক্যাটালগ থেকে মাছ সিলেক্ট করুন অথবা কাস্টম মাছ যোগ করুন</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsSelectFishModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Modal Search & Chips */}
+              <div className="p-4 border-b border-gray-100 space-y-3 bg-gray-50/60">
+                <div className="relative">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                  <input
+                    type="text"
+                    placeholder="মাছের নাম লিখে সার্চ করুন (যেমন: ইলিশ, রুই, বোয়াল, চিতল)..."
+                    value={selectFishSearch}
+                    onChange={(e) => setSelectFishSearch(e.target.value)}
+                    autoFocus
+                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-2 focus:ring-wa-teal/20"
+                  />
+                  {selectFishSearch && (
+                    <button
+                      onClick={() => setSelectFishSearch('')}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Quick Category Chips */}
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide text-xs">
+                  {['all', 'ইলিশ', 'রুই', 'কাতলা', 'চিতল', 'বোয়াল', 'চিংড়ি'].map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => setFishCategoryFilter(cat)}
+                      className={`px-3 py-1 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
+                        fishCategoryFilter === cat ? 'bg-wa-teal text-white shadow-xs' : 'bg-white text-gray-600 hover:bg-gray-200 border border-gray-200/80'
+                      }`}
+                    >
+                      {cat === 'all' ? 'সব মাছ' : cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Modal Body: Scrollable Fish Grid */}
+              <div className="p-4 overflow-y-auto space-y-2 flex-1 scrollbar-thin">
+                {catalogProducts
+                  .filter(p => {
+                    const matchText = p.name.toLowerCase().includes(selectFishSearch.toLowerCase());
+                    if (!matchText) return false;
+                    if (fishCategoryFilter !== 'all') {
+                      return p.name.includes(fishCategoryFilter);
+                    }
+                    return true;
+                  })
+                  .map(product => {
+                    const parsed = parseRate(product.price);
+                    return (
+                      <div
+                        key={product.id}
+                        onClick={() => handleSelectProductForOrder(product)}
+                        className="p-3 bg-white hover:bg-emerald-50/70 border border-gray-200/80 hover:border-emerald-300 rounded-2xl cursor-pointer transition-all flex items-center justify-between group shadow-xs hover:shadow-sm"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-wa-teal flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+                            <Fish size={20} />
+                          </div>
+                          <div>
+                            <h4 className="font-black text-gray-900 text-sm">{product.name}</h4>
+                            <p className="text-[11px] font-semibold text-gray-400">সাইজ: {parsed.size} • স্টক: {product.stock_quantity} কেজি</p>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-sm font-black text-wa-teal block">৳{parsed.retail} <span className="text-[10px] font-normal text-gray-400">/কেজি</span></span>
+                          <span className="text-[10px] font-bold text-emerald-700 opacity-0 group-hover:opacity-100 transition-opacity">
+                            সিলেক্ট করুন ➔
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {catalogProducts.length === 0 && (
+                  <p className="text-center py-6 text-xs text-gray-400 font-bold">ক্যাটালগে কোনো মাছ পাওয়া যায়নি</p>
+                )}
+              </div>
+
+              {/* Modal Footer: Custom fish option */}
+              <div className="p-4 border-t border-gray-100 bg-gray-50/80 flex items-center justify-between">
+                <button
+                  onClick={handleAddCustomFishRow}
+                  className="text-xs font-black text-wa-teal hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={14} /> ✏️ ক্যাটালগে নেই এমন কাস্টম মাছ যোগ করুন
+                </button>
+                <button
+                  onClick={() => setIsSelectFishModalOpen(false)}
+                  className="px-4 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                >
+                  বন্ধ করুন
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* MODAL 2: Add New Fish to Catalog Modal                                   */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {showAddProductModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl shadow-2xl border border-gray-100 max-w-md w-full p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-wa-teal flex items-center justify-center">
+                    <Plus size={18} />
+                  </div>
+                  <h3 className="font-black text-gray-900 text-base">ক্যাটালগে নতুন মাছ যোগ করুন</h3>
+                </div>
+                <button
+                  onClick={() => setShowAddProductModal(false)}
+                  className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              <form onSubmit={handleAddFishToCatalog} className="space-y-3.5">
+                <div>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
+                    মাছের নাম ও জাত *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="যেমন: মেঘনার বড় ইলিশ, দেশি রুই মাছ..."
+                    value={newFishName}
+                    onChange={(e) => setNewFishName(e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-900 outline-none focus:ring-1 focus:ring-wa-teal"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
+                      বিক্রয় দর (৳/কেজি) *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      placeholder="যেমন: ৮৫০"
+                      value={newFishPrice}
+                      onChange={(e) => setNewFishPrice(e.target.value)}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-black text-emerald-700 outline-none focus:ring-1 focus:ring-wa-teal"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">
+                      প্রাথমিক স্টক (কেজি)
+                    </label>
+                    <input
+                      type="number"
+                      placeholder="২০"
+                      value={newFishStock}
+                      onChange={(e) => setNewFishStock(e.target.value)}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:ring-1 focus:ring-wa-teal"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddProductModal(false)}
+                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                  >
+                    বাতিল
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isAddingFish}
+                    className="px-5 py-2 bg-wa-teal hover:bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md shadow-wa-teal/15 active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {isAddingFish ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
+                    ক্যাটালগে সংরক্ষণ করুন
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
     </div>
   );
 };
-
 export default FishBusinessView;
