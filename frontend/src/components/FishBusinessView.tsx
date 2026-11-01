@@ -122,29 +122,65 @@ export const FishBusinessView: React.FC = () => {
   // Auto-scroll tab container refs to smoothly center the selected tab in view
   const tabContainerRef = useRef<HTMLDivElement>(null);
   const tabButtonRefs = useRef<{ [key in SubTabKey]?: HTMLButtonElement | null }>({});
+  const scrollAnimRef = useRef<number | null>(null);
 
-  // Smoothly center the active tab inside the horizontal tab bar viewport on change
+  // Smooth cubic easeInOut for premium fluid motion
+  const easeInOutCubic = (t: number) => {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  };
+
+  // Smoothly center the active tab inside the horizontal tab bar with custom cubic easing
   useEffect(() => {
     const scrollToActiveTab = () => {
       const container = tabContainerRef.current;
       const targetTab = tabButtonRefs.current[activeSubTab];
-      if (container && targetTab) {
-        const containerRect = container.getBoundingClientRect();
-        const targetRect = targetTab.getBoundingClientRect();
+      if (!container || !targetTab) return;
 
-        const currentScrollLeft = container.scrollLeft;
-        const relativeLeft = targetRect.left - containerRect.left;
-        const scrollLeftTarget = currentScrollLeft + relativeLeft - (containerRect.width / 2) + (targetRect.width / 2);
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = targetTab.getBoundingClientRect();
 
-        container.scrollTo({
-          left: Math.max(0, scrollLeftTarget),
-          behavior: 'smooth'
-        });
+      const currentScrollLeft = container.scrollLeft;
+      const relativeLeft = targetRect.left - containerRect.left;
+      const scrollLeftTarget = Math.max(0, currentScrollLeft + relativeLeft - (containerRect.width / 2) + (targetRect.width / 2));
+
+      // Cancel any ongoing animation frame
+      if (scrollAnimRef.current) {
+        cancelAnimationFrame(scrollAnimRef.current);
       }
+
+      const startLeft = container.scrollLeft;
+      const distance = scrollLeftTarget - startLeft;
+
+      if (Math.abs(distance) < 2) return;
+
+      // Dynamic duration (340ms to 520ms) based on travel distance for natural physics
+      const duration = Math.min(520, Math.max(340, Math.abs(distance) * 0.75));
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = easeInOutCubic(progress);
+
+        container.scrollLeft = startLeft + distance * ease;
+
+        if (progress < 1) {
+          scrollAnimRef.current = requestAnimationFrame(step);
+        } else {
+          scrollAnimRef.current = null;
+        }
+      };
+
+      scrollAnimRef.current = requestAnimationFrame(step);
     };
 
-    const rafId = requestAnimationFrame(scrollToActiveTab);
-    return () => cancelAnimationFrame(rafId);
+    const timer = setTimeout(scrollToActiveTab, 40);
+    return () => {
+      clearTimeout(timer);
+      if (scrollAnimRef.current) {
+        cancelAnimationFrame(scrollAnimRef.current);
+      }
+    };
   }, [activeSubTab]);
 
   // Floating Toast Notification
@@ -863,8 +899,8 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 1 */}
         <div 
           onClick={() => setActiveSubTab('catalog')}
-          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
-            activeSubTab === 'catalog' ? 'border-wa-teal ring-2 ring-wa-teal/20 bg-emerald-50/10' : 'border-gray-100 hover:border-gray-200'
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all duration-300 hover:scale-[1.015] active:scale-[0.985] hover:shadow-md ${
+            activeSubTab === 'catalog' ? 'border-wa-teal ring-2 ring-wa-teal/20 bg-emerald-50/15' : 'border-gray-100 hover:border-gray-200'
           }`}
         >
           <div>
@@ -882,8 +918,8 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 2 */}
         <div 
           onClick={() => setActiveSubTab('broadcast')}
-          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
-            activeSubTab === 'broadcast' ? 'border-amber-400 ring-2 ring-amber-400/20 bg-amber-50/10' : 'border-gray-100 hover:border-gray-200'
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all duration-300 hover:scale-[1.015] active:scale-[0.985] hover:shadow-md ${
+            activeSubTab === 'broadcast' ? 'border-amber-400 ring-2 ring-amber-400/20 bg-amber-50/15' : 'border-gray-100 hover:border-gray-200'
           }`}
         >
           <div>
@@ -901,8 +937,8 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 3 */}
         <div 
           onClick={() => setActiveSubTab('orders')}
-          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
-            activeSubTab === 'orders' ? 'border-indigo-400 ring-2 ring-indigo-400/20 bg-indigo-50/10' : 'border-gray-100 hover:border-gray-200'
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all duration-300 hover:scale-[1.015] active:scale-[0.985] hover:shadow-md ${
+            activeSubTab === 'orders' ? 'border-indigo-400 ring-2 ring-indigo-400/20 bg-indigo-50/15' : 'border-gray-100 hover:border-gray-200'
           }`}
         >
           <div>
@@ -920,8 +956,8 @@ export const FishBusinessView: React.FC = () => {
         {/* Card 4 */}
         <div 
           onClick={() => setActiveSubTab('dues')}
-          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all hover:scale-[1.01] hover:shadow-md ${
-            activeSubTab === 'dues' ? 'border-rose-400 ring-2 ring-rose-400/20 bg-rose-50/10' : 'border-gray-100 hover:border-gray-200'
+          className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-sm flex items-center justify-between cursor-pointer transition-all duration-300 hover:scale-[1.015] active:scale-[0.985] hover:shadow-md ${
+            activeSubTab === 'dues' ? 'border-rose-400 ring-2 ring-rose-400/20 bg-rose-50/15' : 'border-gray-100 hover:border-gray-200'
           }`}
         >
           <div>
@@ -941,86 +977,126 @@ export const FishBusinessView: React.FC = () => {
       <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-gray-200/90 shadow-sm flex-shrink-0">
         <div 
           ref={tabContainerRef}
-          className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto modern-scrollbar pt-1 pb-2.5 px-1 scroll-smooth"
+          className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto modern-scrollbar pt-1 pb-2.5 px-1"
         >
+          {/* Tab 1 */}
           <button
             ref={(el) => { tabButtonRefs.current['catalog'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('catalog')}
-            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`relative flex items-center px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-colors duration-200 whitespace-nowrap flex-shrink-0 cursor-pointer overflow-hidden ${
               activeSubTab === 'catalog'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
+                ? 'text-white border border-transparent'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
-            <Fish size={16} className={activeSubTab === 'catalog' ? 'text-white' : 'text-wa-teal'} />
-            <span>1. Catalog & Inventory</span>
-            <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
-              activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
-            }`}>
-              {catalogProducts.length}
+            {activeSubTab === 'catalog' && (
+              <motion.div
+                layoutId="activeSubTabIndicator"
+                className="absolute inset-0 bg-wa-teal rounded-xl shadow-md shadow-wa-teal/25 border border-wa-teal"
+                transition={{ type: 'spring', bounce: 0.15, duration: 0.45 }}
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-2.5 sm:gap-3">
+              <Fish size={16} className={activeSubTab === 'catalog' ? 'text-white' : 'text-wa-teal'} />
+              <span>1. Catalog & Inventory</span>
+              <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black transition-colors ${
+                activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+              }`}>
+                {catalogProducts.length}
+              </span>
             </span>
           </button>
 
+          {/* Tab 2 */}
           <button
             ref={(el) => { tabButtonRefs.current['broadcast'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('broadcast')}
-            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`relative flex items-center px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-colors duration-200 whitespace-nowrap flex-shrink-0 cursor-pointer overflow-hidden ${
               activeSubTab === 'broadcast'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
+                ? 'text-white border border-transparent'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
-            <Sparkles size={16} className={activeSubTab === 'broadcast' ? 'text-white' : 'text-amber-500'} />
-            <span>2. Market Rates & Broadcast</span>
-            <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
-              activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
-            }`}>
-              {rateRows.length}
+            {activeSubTab === 'broadcast' && (
+              <motion.div
+                layoutId="activeSubTabIndicator"
+                className="absolute inset-0 bg-wa-teal rounded-xl shadow-md shadow-wa-teal/25 border border-wa-teal"
+                transition={{ type: 'spring', bounce: 0.15, duration: 0.45 }}
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-2.5 sm:gap-3">
+              <Sparkles size={16} className={activeSubTab === 'broadcast' ? 'text-white' : 'text-amber-500'} />
+              <span>2. Market Rates & Broadcast</span>
+              <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black transition-colors ${
+                activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+              }`}>
+                {rateRows.length}
+              </span>
             </span>
           </button>
 
+          {/* Tab 3 */}
           <button
             ref={(el) => { tabButtonRefs.current['orders'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('orders')}
-            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`relative flex items-center px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-colors duration-200 whitespace-nowrap flex-shrink-0 cursor-pointer overflow-hidden ${
               activeSubTab === 'orders'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
+                ? 'text-white border border-transparent'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
-            <ShoppingCart size={16} className={activeSubTab === 'orders' ? 'text-white' : 'text-indigo-600'} />
-            <span>3. Smart Order Builder</span>
-            {orderItems.length > 0 && (
-              <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
-                activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
-              }`}>
-                {orderItems.length}
-              </span>
+            {activeSubTab === 'orders' && (
+              <motion.div
+                layoutId="activeSubTabIndicator"
+                className="absolute inset-0 bg-wa-teal rounded-xl shadow-md shadow-wa-teal/25 border border-wa-teal"
+                transition={{ type: 'spring', bounce: 0.15, duration: 0.45 }}
+              />
             )}
+            <span className="relative z-10 flex items-center gap-2.5 sm:gap-3">
+              <ShoppingCart size={16} className={activeSubTab === 'orders' ? 'text-white' : 'text-indigo-600'} />
+              <span>3. Smart Order Builder</span>
+              {orderItems.length > 0 && (
+                <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black transition-colors ${
+                  activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+                }`}>
+                  {orderItems.length}
+                </span>
+              )}
+            </span>
           </button>
 
+          {/* Tab 4 */}
           <button
             ref={(el) => { tabButtonRefs.current['dues'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('dues')}
-            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`relative flex items-center px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-colors duration-200 whitespace-nowrap flex-shrink-0 cursor-pointer overflow-hidden ${
               activeSubTab === 'dues'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
+                ? 'text-white border border-transparent'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
-            <Receipt size={16} className={activeSubTab === 'dues' ? 'text-white' : 'text-rose-600'} />
-            <span>4. Customer Due Ledger</span>
-            {dueCustomers.length > 0 && (
-              <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
-                activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'
-              }`}>
-                {dueCustomers.length}
-              </span>
+            {activeSubTab === 'dues' && (
+              <motion.div
+                layoutId="activeSubTabIndicator"
+                className="absolute inset-0 bg-wa-teal rounded-xl shadow-md shadow-wa-teal/25 border border-wa-teal"
+                transition={{ type: 'spring', bounce: 0.15, duration: 0.45 }}
+              />
             )}
+            <span className="relative z-10 flex items-center gap-2.5 sm:gap-3">
+              <Receipt size={16} className={activeSubTab === 'dues' ? 'text-white' : 'text-rose-600'} />
+              <span>4. Customer Due Ledger</span>
+              {dueCustomers.length > 0 && (
+                <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black transition-colors ${
+                  activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'
+                }`}>
+                  {dueCustomers.length}
+                </span>
+              )}
+            </span>
           </button>
         </div>
       </div>
@@ -1029,7 +1105,13 @@ export const FishBusinessView: React.FC = () => {
       {/* TAB 1: Live Catalog & Inventory                                           */}
       {/* ========================================================================= */}
       {activeSubTab === 'catalog' && (
-        <div className="space-y-4">
+        <motion.div 
+          key="catalog"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+          className="space-y-4"
+        >
           {/* Controls Bar */}
           <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="relative w-full sm:w-80">
@@ -1159,14 +1241,20 @@ export const FishBusinessView: React.FC = () => {
               })}
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
       {/* ========================================================================= */}
       {/* TAB 2: Daily Rate Sheet & Spintax Broadcaster                             */}
       {/* ========================================================================= */}
       {activeSubTab === 'broadcast' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <motion.div 
+          key="broadcast"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5"
+        >
           {/* Left: Editable Rates (lg:col-span-7) */}
           <div className="lg:col-span-7 space-y-4">
             <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
@@ -1338,14 +1426,20 @@ export const FishBusinessView: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* ========================================================================= */}
       {/* TAB 3: Hybrid Smart Order Builder                                         */}
       {/* ========================================================================= */}
       {activeSubTab === 'orders' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <motion.div 
+          key="orders"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+          className="grid grid-cols-1 xl:grid-cols-12 gap-5"
+        >
           {/* Main Items & Form Area (xl:col-span-8) */}
           <div className="xl:col-span-8 space-y-5">
             {/* Customer Information Card */}
@@ -1825,14 +1919,20 @@ export const FishBusinessView: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* ========================================================================= */}
       {/* TAB 4: Customer Due Ledger & Recovery                                     */}
       {/* ========================================================================= */}
       {activeSubTab === 'dues' && (
-        <div className="space-y-4">
+        <motion.div 
+          key="dues"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+          className="space-y-4"
+        >
           {/* Controls Bar */}
           <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="relative w-full sm:w-80">
@@ -1923,7 +2023,7 @@ export const FishBusinessView: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* ========================================================================= */}
