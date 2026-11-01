@@ -910,19 +910,19 @@ export const FishBusinessView: React.FC = () => {
 
       {/* 3. Dedicated Primary Navigation Section (Separated & Prominent) */}
       <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-gray-200/90 shadow-sm flex-shrink-0">
-        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto scrollbar-hide py-0.5">
+        <div className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto modern-scrollbar pt-1 pb-2.5 px-1">
           <button
             type="button"
             onClick={() => setActiveSubTab('catalog')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
               activeSubTab === 'catalog'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
             <Fish size={16} className={activeSubTab === 'catalog' ? 'text-white' : 'text-wa-teal'} />
             <span>1. Catalog & Inventory</span>
-            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+            <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
               activeSubTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
             }`}>
               {catalogProducts.length}
@@ -932,15 +932,15 @@ export const FishBusinessView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('broadcast')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
               activeSubTab === 'broadcast'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
             <Sparkles size={16} className={activeSubTab === 'broadcast' ? 'text-white' : 'text-amber-500'} />
             <span>2. Market Rates & Broadcast</span>
-            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+            <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
               activeSubTab === 'broadcast' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
             }`}>
               {rateRows.length}
@@ -950,16 +950,16 @@ export const FishBusinessView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('orders')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
               activeSubTab === 'orders'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
             <ShoppingCart size={16} className={activeSubTab === 'orders' ? 'text-white' : 'text-indigo-600'} />
             <span>3. Smart Order Builder</span>
             {orderItems.length > 0 && (
-              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+              <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
                 activeSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
               }`}>
                 {orderItems.length}
@@ -970,16 +970,16 @@ export const FishBusinessView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('dues')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
               activeSubTab === 'dues'
-                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/20 ring-1 ring-wa-teal'
+                ? 'bg-wa-teal text-white shadow-md shadow-wa-teal/25 border border-wa-teal'
                 : 'bg-gray-50/90 text-gray-700 hover:text-gray-900 hover:bg-gray-100 border border-gray-200/70'
             }`}
           >
             <Receipt size={16} className={activeSubTab === 'dues' ? 'text-white' : 'text-rose-600'} />
             <span>4. Customer Due Ledger</span>
             {dueCustomers.length > 0 && (
-              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+              <span className={`ml-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
                 activeSubTab === 'dues' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'
               }`}>
                 {dueCustomers.length}
@@ -1007,7 +1007,7 @@ export const FishBusinessView: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto scrollbar-hide">
+            <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto modern-scrollbar pb-1">
               <button 
                 onClick={() => setStockFilter('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${stockFilter === 'all' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
@@ -1171,7 +1171,7 @@ export const FishBusinessView: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="overflow-x-auto scrollbar-thin">
+                  <div className="overflow-x-auto modern-scrollbar pb-2">
                     <table className="w-full text-left border-collapse min-w-[550px]">
                       <thead>
                         <tr className="border-b border-gray-100 text-[10px] font-black text-gray-400 uppercase tracking-widest">
@@ -1832,7 +1832,7 @@ export const FishBusinessView: React.FC = () => {
                 <p className="text-xs text-gray-400">All customer accounts are clear, or no customers matched your search query.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto scrollbar-thin">
+              <div className="overflow-x-auto modern-scrollbar pb-2">
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-gray-50/70 border-b border-gray-100 text-[10px] font-black text-gray-400 uppercase tracking-widest">
@@ -1944,7 +1944,7 @@ export const FishBusinessView: React.FC = () => {
                 </div>
 
                 {/* Category Chips */}
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide text-xs">
+                <div className="flex items-center gap-1.5 overflow-x-auto modern-scrollbar pb-1 text-xs">
                   {['all', 'Hilsa', 'Rohu', 'Catla', 'Chital', 'Boal', 'Prawn'].map(cat => (
                     <button
                       key={cat}

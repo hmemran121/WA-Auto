@@ -66,7 +66,37 @@ body {
   box-shadow: var(--glass-shadow);
 }
 
-/* Custom Scrollbar */
+/* Global Modern Scrollbar Defaults (Chrome, Safari, Edge) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 168, 132, 0.35);
+  border-radius: 9999px;
+  transition: all 0.2s ease-in-out;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 168, 132, 0.7);
+}
+
+/* Utility to cleanly hide scrollbar while preserving scroll functionality */
+.scrollbar-hide {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}
+
+/* Custom Scrollbar Utility */
 .custom-scrollbar::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -87,6 +117,39 @@ body {
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(0, 0, 0, 0.05);
   background-clip: content-box;
+}
+
+/* Modern Sleek Horizontal & Vertical Scrollbar (Ultra-Modern Pill Design) */
+.modern-scrollbar,
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #00a884 rgba(0, 0, 0, 0.04);
+}
+
+.modern-scrollbar::-webkit-scrollbar,
+.scrollbar-thin::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.modern-scrollbar::-webkit-scrollbar-track,
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 9999px;
+  margin: 0 4px;
+}
+
+.modern-scrollbar::-webkit-scrollbar-thumb,
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #00a884, #059669);
+  border-radius: 9999px;
+  transition: all 0.2s ease-in-out;
+}
+
+.modern-scrollbar::-webkit-scrollbar-thumb:hover,
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #008f6f;
+  box-shadow: 0 0 6px rgba(0, 168, 132, 0.4);
 }
 
 /* Base Layout Container */
