@@ -75,12 +75,50 @@ const getChromePath = () => {
 
 const socket = io('http://localhost:3001');
 
+// --- MIME Extension Sanitizer (Windows Path Safe) ---
+const getExtensionFromMime = (mimetype) => {
+    if (!mimetype) return 'bin';
+    const cleanMime = mimetype.split(';')[0].trim().toLowerCase();
+    const map = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+        'image/gif': 'gif',
+        'audio/ogg': 'ogg',
+        'audio/mpeg': 'mp3',
+        'audio/mp4': 'm4a',
+        'audio/webm': 'webm',
+        'video/mp4': 'mp4',
+        'video/webm': 'webm',
+        'application/pdf': 'pdf',
+        'text/plain': 'txt',
+        'text/vcard': 'vcf'
+    };
+    return map[cleanMime] || cleanMime.split('/')[1] || 'bin';
+};
+
+// --- Idempotency & Concurrency Locks (Zero Duplicate Sends) ---
+const inFlightSendLocks = new Set();
+const recentlySentCache = new Map();
+
 // --- Intelligent Message Queueing (TTL: 10m) ---
 let messageQueue = [];
 const QUEUE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_QUEUE_SIZE = 50;
 
 const addToQueue = (data) => {
+    if (!data) return;
+    // Idempotency: Prevent duplicate entries in offline queue
+    if (data.queueId && messageQueue.some(m => m.queueId === data.queueId)) {
+        console.log(`[WA-PRO] Message with queueId ${data.queueId} already in offline queue. Skipping duplicate.`);
+        return;
+    }
+    const target = data.chatId || data.to;
+    if (target && data.text && messageQueue.some(m => (m.chatId === target || m.to === target) && m.text === data.text)) {
+        console.log(`[WA-PRO] Identical message to ${target} already in offline queue. Skipping duplicate.`);
+        return;
+    }
+
     if (messageQueue.length >= MAX_QUEUE_SIZE) {
         console.warn('[WA-PRO] Queue Full. Dropping oldest message.');
         messageQueue.shift();
@@ -105,8 +143,13 @@ const flushQueue = async () => {
             continue;
         }
 
-        // Re-emit internally to the send handler
-        socket.emit('service_send_message', msg);
+        try {
+            // DIRECT INVOCATION: Never emit back to socket; execute send handler sequentially with pacing
+            await handleSendMessage(msg);
+            await new Promise(r => setTimeout(r, 800)); // 800ms pacing gap between flushed messages
+        } catch (flushErr) {
+            console.error('[WA-PRO] Error in flushQueue dispatch:', flushErr.message);
+        }
     }
 };
 
@@ -462,15 +505,18 @@ setInterval(() => {
     }
 }, 60000); // Check every 60 seconds (optimized for long-running)
 
-// Audio conversion utility (WEBM -> OGG Opus)
+// Audio conversion utility (WEBM/MP3/WAV -> OGG Opus)
 const convertAudioToOgg = (inputPath) => {
     return new Promise((resolve, reject) => {
         // Double ensure paths are set
         ffmpeg.setFfmpegPath(ffmpegPath);
         ffmpeg.setFfprobePath(ffprobePath);
 
-        const outputPath = inputPath.replace(/\.[^/.]+$/, "") + ".ogg";
-        console.log(`[WA-PRO] Converting ${path.basename(inputPath)} to OGG...`);
+        // Generate isolated unique temporary output path to prevent overwriting original files
+        const dir = path.dirname(inputPath);
+        const tempName = `temp_ptt_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.ogg`;
+        const outputPath = path.join(dir, tempName);
+        console.log(`[WA-PRO] Converting ${path.basename(inputPath)} to isolated temporary OGG: ${tempName}...`);
 
         ffmpeg(inputPath)
             .setFfmpegPath(ffmpegPath) // Instance-level path set for Windows robustness
@@ -602,7 +648,7 @@ client.on('message', async (msg) => {
                 mediaData = {
                     mimetype: media.mimetype,
                     data: media.data,
-                    filename: `${Date.now()}-${msg.id.id}.${media.mimetype.split('/')[1]}`
+                    filename: `${Date.now()}-${msg.id.id}.${getExtensionFromMime(media.mimetype)}`
                 };
             }
         } catch (err) {
@@ -767,7 +813,29 @@ const resolveChatId = async (id) => {
     return `${pureNumber}@c.us`;
 };
 
-socket.on('service_send_message', async (data) => {
+const handleSendMessage = async (data) => {
+    if (!data) return;
+
+    // --- ZERO DUPLICATE SEND GUARD (IDEMPOTENCY) ---
+    const idempotencyKey = data.queueId 
+        ? `qid_${data.queueId}` 
+        : (data.reqId ? `req_${data.reqId}` : `msg_${data.chatId || data.to}_${(data.text || '').substring(0, 30)}`);
+
+    if (inFlightSendLocks.has(idempotencyKey)) {
+        console.warn(`[WA-PRO] 🛑 Duplicate send prevented (In-Flight lock active): ${idempotencyKey}`);
+        return;
+    }
+
+    if (!data.allowDuplicate && recentlySentCache.has(idempotencyKey)) {
+        const sentTime = recentlySentCache.get(idempotencyKey);
+        if (Date.now() - sentTime < 15000) {
+            console.warn(`[WA-PRO] 🛑 Duplicate send prevented (Recently sent within 15s): ${idempotencyKey}`);
+            return;
+        }
+    }
+
+    inFlightSendLocks.add(idempotencyKey);
+
     try {
         // --- QUEUE GUARD ---
         // If client is not ready, queue the message for later
@@ -963,14 +1031,19 @@ socket.on('service_send_message', async (data) => {
 
                         // If it's a voice note, convert to OGG Opus for native PTT support
                         if (msgOptions.sendAudioAsVoice) {
-                            console.log(`[WA-PRO] Voice Note detected. Starting conversion for: ${path.basename(fullPath)}`);
-                            try {
-                                const convertedPath = await convertAudioToOgg(fullPath);
-                                fullPath = convertedPath;
-                                tempFiles.push(convertedPath);
-                                console.log('[WA-PRO] Audio conversion SUCCESS. Using OGG for PTT.');
-                            } catch (convErr) {
-                                console.warn('[WA-PRO] Audio conversion FAILED. Falling back to original file:', convErr.message);
+                            const isAlreadyOgg = fullPath.toLowerCase().endsWith('.ogg');
+                            if (!isAlreadyOgg) {
+                                console.log(`[WA-PRO] Voice Note detected. Starting conversion for: ${path.basename(fullPath)}`);
+                                try {
+                                    const convertedPath = await convertAudioToOgg(fullPath);
+                                    fullPath = convertedPath;
+                                    tempFiles.push(convertedPath); // ONLY add truly generated temp file
+                                    console.log('[WA-PRO] Audio conversion SUCCESS. Using OGG for PTT.');
+                                } catch (convErr) {
+                                    console.warn('[WA-PRO] Audio conversion FAILED. Falling back to original file:', convErr.message);
+                                }
+                            } else {
+                                console.log(`[WA-PRO] Audio is already OGG Opus. Skipping re-encoding: ${path.basename(fullPath)}`);
                             }
                         }
 
@@ -1239,7 +1312,14 @@ socket.on('service_send_message', async (data) => {
                 socket.emit('scheduler_msg_error', { reqId: data.reqId, error: errMsg });
             }
         } finally {
-            // Cleanup temp files
+            inFlightSendLocks.delete(idempotencyKey);
+            recentlySentCache.set(idempotencyKey, Date.now());
+            if (recentlySentCache.size > 1000) {
+                const oldestKey = recentlySentCache.keys().next().value;
+                recentlySentCache.delete(oldestKey);
+            }
+
+            // Cleanup temp files (ONLY temporary converted audio files, never original assets)
             tempFiles.forEach(file => {
                 try { if (fs.existsSync(file)) fs.unlinkSync(file); } catch (e) { }
             });
@@ -1247,6 +1327,10 @@ socket.on('service_send_message', async (data) => {
     } catch (err) {
         console.error('[WA-PRO] Outer Send Handler Error:', err.message);
     }
+};
+
+socket.on('service_send_message', async (data) => {
+    await handleSendMessage(data);
 });
 
 socket.on('service_send_reaction', async (data) => {

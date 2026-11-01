@@ -160,16 +160,23 @@ const startOutboxWorker = () => {
     
     // Recovery: On startup, reset any 'sending' status messages to 'pending'
     db.resetStaleOutbox().then(res => {
-        if (res.changes > 0) console.log(`[Outbox] 🩹 Recovered ${res.changes} stalled messages.`);
+        if (res && res.changes > 0) console.log(`[Outbox] 🩹 Recovered ${res.changes} stalled messages.`);
     }).catch(e => console.error('[Outbox] Recovery failed:', e));
 
+    let isDispatching = false; // Mutex to strictly prevent overlapping ticks and duplicate sends
+
     setInterval(async () => {
-        // Only dispatch if service is READY
+        // Concurrency Guard: Only dispatch if service is READY and worker is not already running
+        if (isDispatching) return;
         if (waStatus.state !== 'ready') return;
 
+        isDispatching = true;
         try {
+            // Periodic Recovery: Reset any messages stuck in 'sending' for > 3 minutes (e.g. if connection dropped)
+            try { await db.resetStaleOutbox(3); } catch (recErr) {}
+
             const pending = await db.getPendingFromOutbox(5); // Process in small batches
-            if (pending.length === 0) return;
+            if (!pending || pending.length === 0) return;
 
             console.log(`[Outbox] 📦 Dispatching batch of ${pending.length} pending messages...`);
 
@@ -177,11 +184,11 @@ const startOutboxWorker = () => {
                 // --- SANITY CHECK: MALFORMED JID GUARD ---
                 if (!item.chat_id || item.chat_id === '@c.us' || item.chat_id === '@g.us') {
                     console.warn(`[Outbox] ⚠️ Skipping malformed entry ${item.id}: Invalid chat_id='${item.chat_id}'`);
-                    await db.updateOutboxStatus(item.id, 'failed', 'Malformed Chat ID (Empty Number)');
+                    await db.updateOutboxStatus(item.id, 'failed', 'Malformed Chat ID (Empty Number)', true);
                     continue;
                 }
 
-                // Mark as sending to prevent duplicate dispatch in next interval
+                // Atomic CAS: Mark as sending to prevent duplicate dispatch in next interval
                 await db.updateOutboxStatus(item.id, 'sending');
 
                 const mediaPayload = item.media_payload ? JSON.parse(item.media_payload) : null;
@@ -204,9 +211,14 @@ const startOutboxWorker = () => {
                     to: metadata.customer_number || item.chat_id.split('@')[0],
                     contactName: metadata.contactName || 'Customer'
                 });
+
+                // Anti-Ban & Puppeteer stability gap (1.2s delay between outbox items to prevent DOM clashes)
+                await new Promise(r => setTimeout(r, 1200));
             }
         } catch (err) {
             console.error('[Outbox Worker Error]', err);
+        } finally {
+            isDispatching = false;
         }
     }, 4000); // Check every 4 seconds
 };
@@ -1044,8 +1056,10 @@ io.on('connection', async (socket) => {
     socket.on('service_message_ack', async (data) => {
         const { whatsappId, ack } = data;
         let status = 'sent';
-        if (ack === 2) status = 'delivered';
-        else if (ack === 3) status = 'read';
+        if (ack === -1) status = 'failed';
+        else if (ack === 1) status = 'sent';
+        else if (ack === 2) status = 'delivered';
+        else if (ack >= 3) status = 'read';
 
         try {
             await db.updateMessageStatus(whatsappId, status);
@@ -1110,12 +1124,14 @@ io.on('connection', async (socket) => {
             debugLog(`[Server] Error callback. campaignId: ${originalData.campaignId}`);
             io.emit('message-error', { to, error: typeof error === 'string' ? error : (error?.message || 'Unknown Error') });
             
-            // --- Outbox Status Recovery (BUG FIX) ---
+            // --- Outbox Status Recovery & Retry Strategy ---
             if (data.queueId) {
                 try {
                     const errorMsg = typeof error === 'string' ? error : (error?.message || 'Unknown');
-                    await db.updateOutboxStatus(data.queueId, 'failed', errorMsg);
-                    debugLog(`[Outbox] ❌ Entry ${data.queueId} marked as failed.`);
+                    const nonRetryable = ['Malformed Chat ID', 'Invalid Target Chat ID', 'not on WhatsApp', 'No LID for user'];
+                    const isPermanent = nonRetryable.some(nr => errorMsg.toLowerCase().includes(nr.toLowerCase()));
+                    await db.updateOutboxStatus(data.queueId, 'failed', errorMsg, isPermanent);
+                    debugLog(`[Outbox] ❌ Entry ${data.queueId} marked as failed (permanent: ${isPermanent}).`);
                 } catch (qErr) {
                     console.error('[Outbox] Failed to update fail status:', qErr);
                 }

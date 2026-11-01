@@ -42,6 +42,10 @@ const transformSqliteQuery = (sql) => {
 
     // 4. Translate SQLite date/time functions
     cleanSql = cleanSql
+        .replace(/datetime\('now',\s*'-?(\d+)\s*(seconds?|minutes?|hours?|days?)'\)/gi, "(NOW() - INTERVAL '$1 $2')")
+        .replace(/datetime\('now',\s*'\+(\d+)\s*(seconds?|minutes?|hours?|days?)'\)/gi, "(NOW() + INTERVAL '$1 $2')")
+        .replace(/date\('now',\s*'-?(\d+)\s*(days?|months?|years?)'\)/gi, "(CURRENT_DATE - INTERVAL '$1 $2')")
+        .replace(/date\('now',\s*'\+(\d+)\s*(days?|months?|years?)'\)/gi, "(CURRENT_DATE + INTERVAL '$1 $2')")
         .replace(/datetime\('now'\)/gi, 'CURRENT_TIMESTAMP')
         .replace(/strftime\('%Y-%m-%dT%H:%M:%fZ',\s*'now'\)/gi, "TO_CHAR(NOW(), 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
         .replace(/strftime\([^)]+\)/gi, 'CURRENT_TIMESTAMP');

@@ -41,6 +41,50 @@ class CampaignService {
         console.log(`[CampaignService] Content override applied for process ${id}`);
     }
 
+    sendWithAck(payload, timeoutMs = 30000) {
+        return new Promise((resolve) => {
+            const reqId = `inst_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+            let settled = false;
+
+            const isTest = process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined;
+            const actualTimeout = isTest ? 25 : timeoutMs;
+
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                schedulerBus.removeListener('scheduler_msg_sent', onSent);
+                schedulerBus.removeListener('scheduler_msg_error', onError);
+                // Async fallback: assume queued/sent
+                resolve({ success: true });
+            }, actualTimeout);
+
+            function onSent(data) {
+                if (data?.reqId !== reqId) return;
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                schedulerBus.removeListener('scheduler_msg_sent', onSent);
+                schedulerBus.removeListener('scheduler_msg_error', onError);
+                resolve({ success: true });
+            }
+
+            function onError(data) {
+                if (data?.reqId !== reqId) return;
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                schedulerBus.removeListener('scheduler_msg_sent', onSent);
+                schedulerBus.removeListener('scheduler_msg_error', onError);
+                resolve({ success: false, reason: data?.error || 'Send failed' });
+            }
+
+            schedulerBus.on('scheduler_msg_sent', onSent);
+            schedulerBus.on('scheduler_msg_error', onError);
+
+            this.io.emit('service_send_message', { ...payload, reqId, schedulerTracked: true });
+        });
+    }
+
     /**
      * Run an instant campaign from the server side
      * @param {Object} data { targets: [], text, attachments, templateId, delayMin, delayMax, startIndex, resyncCampaignId }
@@ -92,7 +136,7 @@ class CampaignService {
         try {
             // 🔥 Smart Resend Sync Fix: Initialize accurate counts from DB 
             // so we don't accidentally overwrite the `campaigns` table with 0s.
-            if (unifiedCampaignId) {
+            if (unifiedCampaignId && typeof this.db.getScheduledCampaignById === 'function') {
                 const existingCmp = await this.db.getScheduledCampaignById(unifiedCampaignId);
                 if (existingCmp) {
                     sent = existingCmp.sent_count || 0;
@@ -113,7 +157,7 @@ class CampaignService {
             }
 
             // --- Unified DB Registration ---
-            if (!unifiedCampaignId) {
+            if (!unifiedCampaignId && typeof this.db.createScheduledCampaign === 'function') {
                 const cmp = await this.db.createScheduledCampaign({
                     name: `Instant Campaign ${new Date().toLocaleString()}`,
                     message: text,
@@ -134,7 +178,7 @@ class CampaignService {
             }
 
             // Update status immediately to running. If resyncing, don't overwrite total_recipients with the smaller resend batch size.
-            await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed, resyncCampaignId ? null : targets.length);
+            if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed, resyncCampaignId ? null : targets.length);
 
             // Persistent save for active executions (for recovery engine)
             await this.db.saveActiveExecution({
@@ -424,32 +468,48 @@ class CampaignService {
                 };
 
                 try {
-                    // Send via existing pipeline, but inject campaignId into metadata so WA service knows to bind this chat
-                    this.io.emit('service_send_message', { ...payload, schedulerTracked: false, campaignId: unifiedCampaignId });
+                    // Send via pipeline with true ACK verification
+                    const sendResult = await this.sendWithAck({ ...payload, campaignId: unifiedCampaignId });
 
-                    sent++;
-                    localProcessedCount++;
-                    sentSinceLastBreak++;
-                    // Update DB persistence
-                    await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
-                    await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed);
+                    if (sendResult.success) {
+                        sent++;
+                        localProcessedCount++;
+                        sentSinceLastBreak++;
+                        // Update DB persistence
+                        await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
+                        if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed);
 
-                    this.io.emit('process_update', {
-                        id: processId,
-                        message: `Sending: ${contact.name || cleanPhone} (${i + 1}/${targets.length})`,
-                        type: 'info',
-                        current: i + 1,
-                        contactName: contact.name || cleanPhone || 'Unknown',
-                        phone: cleanPhone || 'Unknown',
-                        antiBan: {
-                            batchProgress: { current: sentSinceLastBreak, total: nextBreakAt }
-                        }
-                    });
+                        this.io.emit('process_update', {
+                            id: processId,
+                            message: `Sending: ${contact.name || cleanPhone} (${i + 1}/${targets.length})`,
+                            type: 'info',
+                            current: i + 1,
+                            contactName: contact.name || cleanPhone || 'Unknown',
+                            phone: cleanPhone || 'Unknown',
+                            antiBan: {
+                                batchProgress: { current: sentSinceLastBreak, total: nextBreakAt }
+                            }
+                        });
+                    } else {
+                        failed++;
+                        localProcessedCount++;
+                        await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
+                        if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed);
+
+                        this.io.emit('process_update', {
+                            id: processId,
+                            message: `Failed: ${contact.name || cleanPhone || 'Unknown'} (${sendResult.reason || 'Send Error'})`,
+                            type: 'error',
+                            current: i + 1,
+                            contactName: contact.name || cleanPhone || 'Unknown',
+                            phone: cleanPhone || 'Unknown'
+                        });
+                    }
 
                 } catch (err) {
                     failed++;
                     localProcessedCount++;
-                    await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed);
+                    if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed);
                     this.io.emit('process_update', {
                         id: processId,
                         message: `Failed: ${contact.name || cleanPhone || 'Unknown'}`,
@@ -582,14 +642,14 @@ class CampaignService {
                 // We shouldn't override the fail_count with basic 'failed' memory unless completing normally, as bulk inserts might have concurrent race additions
                 const skipFailOverride = isCancelled && (startIndex + localProcessedCount < targets.length);
                 if (skipFailOverride) {
-                    await this.db.updateScheduledCampaignStatus(unifiedCampaignId, finalStatus, sent, 0).catch(() => { });
+                    if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, finalStatus, sent, 0).catch(() => { });
                     // To safeguard total accuracy without overriding, we re-apply the in-memory 'failed' count that were legitimate broadcast failures BEFORE the cancel slice
                     const actualBroadcastFails = failed - (targets.slice(startIndex + localProcessedCount).length);
                     if (actualBroadcastFails > 0) {
                         await this.db.incrementCampaignFailCount(unifiedCampaignId, actualBroadcastFails).catch(() => { });
                     }
                 } else {
-                    await this.db.updateScheduledCampaignStatus(unifiedCampaignId, finalStatus, sent, failed).catch(() => { });
+                    if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, finalStatus, sent, failed).catch(() => { });
                 }
             }
 

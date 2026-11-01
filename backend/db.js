@@ -4547,24 +4547,45 @@ ta.template_id,
 
     getPendingFromOutbox: (limit = 10) => {
         return new Promise((resolve, reject) => {
+            // Select 'pending' OR 'failed' messages whose backoff interval has passed
+            // retry 1: wait >= 30 seconds
+            // retry 2: wait >= 90 seconds
+            // retry >= 3: no further automatic retry (marked as permanent failure)
             db.all(`
                 SELECT * FROM outgoing_queue 
-                WHERE status = 'pending' AND retry_count < 5
+                WHERE (
+                    status = 'pending' 
+                    OR (
+                        status = 'failed' 
+                        AND retry_count < 3 
+                        AND (
+                            (retry_count = 1 AND updated_at <= datetime('now', '-30 seconds'))
+                            OR (retry_count = 2 AND updated_at <= datetime('now', '-90 seconds'))
+                        )
+                    )
+                )
                 ORDER BY id ASC LIMIT ?
             `, [limit], (err, rows) => {
                 if (err) reject(err);
-                else resolve(rows);
+                else resolve(rows || []);
             });
         });
     },
 
-    updateOutboxStatus: (id, status, error = null) => {
+    updateOutboxStatus: (id, status, error = null, isPermanent = false) => {
         return new Promise((resolve, reject) => {
-            const query = status === 'failed' 
-                ? 'UPDATE outgoing_queue SET status = ?, last_error = ?, retry_count = retry_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-                : 'UPDATE outgoing_queue SET status = ?, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
+            let query;
+            let params;
+            if (status === 'failed') {
+                const retryInc = isPermanent ? 5 : 1; // If permanent error (e.g. invalid phone number), skip retries
+                query = 'UPDATE outgoing_queue SET status = ?, last_error = ?, retry_count = retry_count + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
+                params = [status, error, retryInc, id];
+            } else {
+                query = 'UPDATE outgoing_queue SET status = ?, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
+                params = [status, error, id];
+            }
             
-            db.run(query, [status, error, id], function (err) {
+            db.run(query, params, function (err) {
                 if (err) reject(err);
                 else resolve({ changes: this.changes });
             });
@@ -4580,10 +4601,16 @@ ta.template_id,
         });
     },
 
-    resetStaleOutbox: () => {
+    resetStaleOutbox: (timeoutMinutes = 0) => {
         return new Promise((resolve, reject) => {
-            // Reset 'sending' back to 'pending' so they can be retried after a crash
-            db.run(`UPDATE outgoing_queue SET status = 'pending' WHERE status = 'sending'`, function (err) {
+            // Reset stalled 'sending' messages back to 'pending'
+            let query;
+            if (timeoutMinutes > 0) {
+                query = `UPDATE outgoing_queue SET status = 'pending' WHERE status = 'sending' AND updated_at <= datetime('now', '-${timeoutMinutes} minutes')`;
+            } else {
+                query = `UPDATE outgoing_queue SET status = 'pending' WHERE status = 'sending'`;
+            }
+            db.run(query, function (err) {
                 if (err) reject(err);
                 else resolve({ changes: this.changes });
             });
