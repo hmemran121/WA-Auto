@@ -413,11 +413,13 @@ const robustInitialize = async (retryCount = 0) => {
             }
         }
 
-        if (err.message.includes('Execution context was destroyed') || 
-            err.message.includes('navigation') || 
-            err.message.includes('Target closed') ||
-            err.message.includes('detached Frame') ||
-            err.message.includes('Protocol error')) {
+        const lowerErr = (err.message || '').toLowerCase();
+        if (lowerErr.includes('execution context was destroyed') || 
+            lowerErr.includes('navigation') || 
+            lowerErr.includes('navigating') ||
+            lowerErr.includes('target closed') ||
+            lowerErr.includes('detached') ||
+            lowerErr.includes('protocol error')) {
             
             errorMessage = "Communication error with browser (Target closed / detached). Retrying...";
             if (retryCount < 3) {
@@ -1679,99 +1681,182 @@ socket.on('service_get_inbox_chats', async (data = {}) => {
 });
 
 socket.on('service_fetch_more_history', async (data) => {
-    // Dynamic Solution: If authenticated but not ready, wait a bit
-    if (lastState.state === 'authenticated') {
-        console.log('[WA-Service] History request received while authenticating. Waiting for READY...');
+    // 1. Wait if authenticating or connecting
+    if (lastState.state === 'authenticated' || lastState.state === 'initial') {
+        console.log(`[WA-Service] History request received while state is ${lastState.state}. Waiting for READY...`);
         let waitAttempts = 0;
-        while (lastState.state !== 'ready' && waitAttempts < 10) {
+        while (lastState.state !== 'ready' && waitAttempts < 15) {
             await new Promise(r => setTimeout(r, 500));
             waitAttempts++;
         }
     }
 
+    // 2. Self-healing check: Even if lastState was marked error, check if client browser is actually active!
+    if (lastState.state !== 'ready' && client?.pupPage) {
+        try {
+            const hasStore = await client.pupPage.evaluate(() => typeof window.Store !== 'undefined');
+            if (hasStore) {
+                console.log('[WA-Service] ⚡ Self-healing: Browser Store is active despite state. Auto-recovering state to ready.');
+                lastState.state = 'ready';
+            }
+        } catch (e) {}
+    }
+
     if (lastState.state !== 'ready') {
         console.warn('[WA-Service] History fetch rejected: Client not ready (State: ' + lastState.state + ')');
+        socket.emit('service_history_result', { success: false, error: 'Client not ready', chatId: data.chatId });
         return;
     }
-    const { chatId, rawChatId, lastMsgId, limit = 30 } = data;
+
+    const { chatId, rawChatId, lastMsgId, limit = 40 } = data;
     console.log(`[WA-Service] Fetching ${limit} messages for ${chatId}${lastMsgId ? ' before ' + lastMsgId : ' (latest)'}`);
 
     try {
+        const cleanNumber = phoneFormatter.formatNumber(chatId) || String(chatId).replace(/[^\d]/g, '');
         const finalChatId = await resolveChatId(chatId);
-        if (!finalChatId) throw new Error(`Invalid chatId: ${chatId}`);
+        
+        console.log(`[WA-Service] History resolution: raw=${chatId}, clean=${cleanNumber}, finalJid=${finalChatId}`);
 
         let mappedMessages = [];
-        if (client?.pupPage) {
-            const historyResult = await client.pupPage.evaluate(async (targetId, lastMsgId, limit) => {
+
+        // Method 1: Use client.getChatById and native chat.fetchMessages
+        const candidateJids = [
+            finalChatId,
+            cleanNumber ? `${cleanNumber}@c.us` : null,
+            cleanNumber ? `${cleanNumber}@lid` : null,
+            chatId.includes('@') ? chatId : `${chatId}@c.us`
+        ].filter(Boolean);
+
+        let chat = null;
+        for (const jid of candidateJids) {
+            try {
+                chat = await client.getChatById(jid);
+                if (chat) {
+                    console.log(`[WA-Service] Resolved chat object via getChatById: ${jid}`);
+                    break;
+                }
+            } catch (e) {}
+        }
+
+        if (chat && typeof chat.fetchMessages === 'function') {
+            try {
+                const fetchOptions = lastMsgId ? { limit, before: lastMsgId } : { limit };
+                const messages = await chat.fetchMessages(fetchOptions);
+                if (Array.isArray(messages) && messages.length > 0) {
+                    console.log(`[WA-Service] ✅ Successfully fetched ${messages.length} messages via chat.fetchMessages`);
+                    for (const msg of messages) {
+                        let status = 'sent';
+                        if (msg.ack === -1) status = 'failed';
+                        else if (msg.ack === 1) status = 'sent';
+                        else if (msg.ack === 2) status = 'delivered';
+                        else if (msg.ack >= 3) status = 'read';
+                        if (!msg.fromMe) status = 'read';
+
+                        mappedMessages.push({
+                            whatsappId: msg.id?._serialized || null,
+                            from: msg.fromMe ? 'me' : cleanNumber,
+                            to: msg.fromMe ? cleanNumber : 'me',
+                            text: msg.body || '',
+                            timestamp: msg.timestamp || Math.floor(Date.now() / 1000),
+                            fromMe: !!msg.fromMe,
+                            type: msg.fromMe ? 'sent' : 'received',
+                            status,
+                            ack: msg.ack !== undefined ? msg.ack : (msg.fromMe ? (status === 'read' ? 3 : (status === 'delivered' ? 2 : 1)) : 3),
+                            hasMedia: !!msg.hasMedia
+                        });
+                    }
+                }
+            } catch (fetchErr) {
+                console.warn('[WA-Service] chat.fetchMessages warning, falling back to direct browser store:', fetchErr.message);
+            }
+        }
+
+        // Method 2: Fallback to direct browser evaluation if Method 1 returned no messages
+        if (mappedMessages.length === 0 && client?.pupPage) {
+            console.log('[WA-Service] Querying WhatsApp Web browser store directly for history...');
+            const browserResult = await client.pupPage.evaluate(async (targetJid, phoneNum, lastMsgId, reqLimit) => {
                 try {
                     if (!window.Store?.Chat) return { success: false, reason: 'Store not ready' };
-                    const clean = targetId.split('@')[0].replace(/[^\d]/g, '');
-                    let canonical = clean;
-                    if (clean.length === 11 && clean.startsWith('01')) {
-                        canonical = '88' + clean;
+
+                    // 1. Locate Chat across all candidate identifiers
+                    let c = null;
+                    const candidates = [
+                        targetJid,
+                        phoneNum ? `${phoneNum}@c.us` : null,
+                        phoneNum ? `${phoneNum}@lid` : null
+                    ].filter(Boolean);
+
+                    for (const cand of candidates) {
+                        try {
+                            const wid = window.Store.WidFactory.createWid(cand);
+                            c = window.Store.Chat.get(wid);
+                            if (c) break;
+                            if (window.Store.LidUtils) {
+                                const alt = window.Store.LidUtils.getCurrentLid(wid);
+                                if (alt) {
+                                    c = window.Store.Chat.get(alt);
+                                    if (c) break;
+                                }
+                            }
+                        } catch (e) {}
                     }
 
-                    const cUsWid = window.Store.WidFactory.createWid(`${canonical}@c.us`);
-                    const rawWid = window.Store.WidFactory.createWid(`${clean}@c.us`);
-                    let lidWid = null;
-                    if (targetId.endsWith('@lid')) {
-                        lidWid = window.Store.WidFactory.createWid(targetId);
-                    } else if (window.Store.LidUtils) {
-                        try { lidWid = window.Store.LidUtils.getCurrentLid(cUsWid) || window.Store.LidUtils.getCurrentLid(rawWid); } catch (e) {}
-                    }
-
-                    let chat = window.Store.Chat.get(cUsWid) || window.Store.Chat.get(rawWid) || (lidWid ? window.Store.Chat.get(lidWid) : null);
-
-                    // Scan models array if not directly matched by wid
-                    if (!chat && window.Store?.Chat?.getModelsArray) {
+                    // Scan models array if still not found
+                    if (!c && window.Store?.Chat?.getModelsArray) {
                         const models = window.Store.Chat.getModelsArray();
-                        chat = models.find(c => {
-                            if (!c || c.isGroup) return false;
-                            const u = c.id?.user;
-                            if (u === clean || u === canonical) return true;
-                            if (c.id?._serialized?.endsWith('@lid') && window.Store?.LidUtils) {
+                        c = models.find(m => {
+                            if (!m || m.isGroup) return false;
+                            const widStr = m.id?._serialized || '';
+                            if (widStr === targetJid) return true;
+                            const u = m.id?.user;
+                            if (u && (u === phoneNum || targetJid.includes(u))) return true;
+                            if (widStr.endsWith('@lid') && window.Store?.LidUtils) {
                                 try {
-                                    const pn = window.Store.LidUtils.getPhoneNumber(c.id);
-                                    if (pn?.user === clean || pn?.user === canonical) return true;
+                                    const pn = window.Store.LidUtils.getPhoneNumber(m.id);
+                                    if (pn?.user && (pn.user === phoneNum || targetJid.includes(pn.user))) return true;
                                 } catch (e) {}
                             }
                             return false;
                         });
                     }
 
-                    if (!chat && window.Store.FindOrCreateChat) {
-                        try { chat = (await window.Store.FindOrCreateChat.findOrCreateLatestChat(cUsWid))?.chat; } catch (e) {}
-                        if (!chat && lidWid) {
-                            try { chat = (await window.Store.FindOrCreateChat.findOrCreateLatestChat(lidWid))?.chat; } catch (e) {}
-                        }
+                    // As a last resort, try findOrCreateLatestChat
+                    if (!c && window.Store.FindOrCreateChat) {
+                        try {
+                            const wid = window.Store.WidFactory.createWid(targetJid);
+                            c = (await window.Store.FindOrCreateChat.findOrCreateLatestChat(wid))?.chat;
+                        } catch (e) {}
                     }
 
-                    if (!chat) return { success: true, messages: [] };
+                    if (!c) return { success: true, messages: [] };
 
-                    // Load earlier messages if needed
-                    if (chat.msgs && window.Store.ConversationMsgs) {
-                        let attempts = 0;
-                        while (chat.msgs.length < limit && attempts < 4) {
-                            attempts++;
-                            const earlier = await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs);
-                            if (!earlier || !earlier.length) break;
-                        }
-                    }
-
+                    // 2. Load earlier messages
                     const msgFilter = (m) => !m.isNotification;
-                    let msgs = chat.msgs ? chat.msgs.getModelsArray().filter(msgFilter) : [];
+                    let msgs = c.msgs ? c.msgs.getModelsArray().filter(msgFilter) : [];
+
+                    if (msgs.length < reqLimit && window.Store.ConversationMsgs) {
+                        let attempts = 0;
+                        while (msgs.length < reqLimit && attempts < 5) {
+                            attempts++;
+                            const loaded = await window.Store.ConversationMsgs.loadEarlierMsgs(c, c.msgs);
+                            if (!loaded || !loaded.length) break;
+                            msgs = [...loaded.filter(msgFilter), ...msgs];
+                        }
+                    }
+
                     if (lastMsgId) {
-                        const targetStanza = String(lastMsgId).includes('_') ? String(lastMsgId).split('_').pop() : String(lastMsgId);
+                        const stanza = String(lastMsgId).includes('_') ? String(lastMsgId).split('_').pop() : String(lastMsgId);
                         const idx = msgs.findIndex(m => 
                             m.id?._serialized === lastMsgId || 
                             m.id?.id === lastMsgId || 
-                            m.id?.id === targetStanza ||
-                            (m.id?._serialized && m.id._serialized.includes(targetStanza))
+                            m.id?.id === stanza ||
+                            (m.id?._serialized && m.id._serialized.includes(stanza))
                         );
                         if (idx > 0) msgs = msgs.slice(0, idx);
                     }
-                    if (msgs.length > limit) {
-                        msgs = msgs.slice(msgs.length - limit);
+
+                    if (msgs.length > reqLimit) {
+                        msgs = msgs.slice(msgs.length - reqLimit);
                     }
 
                     const results = msgs.map(m => {
@@ -1780,11 +1865,12 @@ socket.on('service_fetch_more_history', async (data) => {
                         else if (m.ack === 1) status = 'sent';
                         else if (m.ack === 2) status = 'delivered';
                         else if (m.ack >= 3) status = 'read';
+                        if (!m.id?.fromMe) status = 'read';
 
                         return {
                             whatsappId: m.id?._serialized || null,
-                            from: m.from?._serialized?.split('@')[0] || (m.id?.fromMe ? 'me' : canonical),
-                            to: m.to?._serialized?.split('@')[0] || (m.id?.fromMe ? canonical : 'me'),
+                            from: m.id?.fromMe ? 'me' : phoneNum,
+                            to: m.id?.fromMe ? phoneNum : 'me',
                             text: m.body || '',
                             timestamp: m.t || Math.floor(Date.now() / 1000),
                             fromMe: !!m.id?.fromMe,
@@ -1799,12 +1885,15 @@ socket.on('service_fetch_more_history', async (data) => {
                 } catch (err) {
                     return { success: false, reason: err.message || String(err) };
                 }
-            }, finalChatId, lastMsgId, limit);
+            }, finalChatId, cleanNumber, lastMsgId, limit);
 
-            if (historyResult?.success && Array.isArray(historyResult.messages)) {
-                mappedMessages = historyResult.messages;
+            if (browserResult?.success && Array.isArray(browserResult.messages)) {
+                console.log(`[WA-Service] ✅ Successfully fetched ${browserResult.messages.length} messages via browser store fallback`);
+                mappedMessages = browserResult.messages;
             }
         }
+
+        console.log(`[WA-Service] Emitting ${mappedMessages.length} messages for chat ${chatId}`);
 
         socket.emit('service_history_result', {
             success: true,
@@ -1812,9 +1901,8 @@ socket.on('service_fetch_more_history', async (data) => {
             rawChatId: rawChatId || chatId,
             messages: mappedMessages
         });
-        // Start Enterprise Watchdog
+
         startWatchdog();
-        
         flushQueue();
     } catch (err) {
         console.error('[WA-Service] History fetch error:', err);
