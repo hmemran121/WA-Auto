@@ -635,9 +635,20 @@ client.on('auth_failure', (msg) => {
 });
 
 client.on('message', async (msg) => {
-    console.log('[WA-Service] Message received');
-    const from = msg.from.replace('@c.us', '');
+    console.log('[WA-Service] Message received from:', msg.from);
+    let from = await resolveRealPhoneNumber(msg.from, msg);
     const text = msg.body;
+
+    let notifyName = msg._data?.notifyName || null;
+    try {
+        const contact = await msg.getContact();
+        if (contact) {
+            if (!notifyName) notifyName = contact.name || contact.pushname;
+            if ((!from || phoneFormatter.isLid(from)) && contact.number) {
+                from = contact.number;
+            }
+        }
+    } catch (cErr) { }
     let mediaData = null;
     let quotedMsgBody = null;
 
@@ -690,7 +701,7 @@ client.on('message', async (msg) => {
         text,
         whatsappId: msg.id._serialized,
         media: mediaData,
-        notifyName: msg._data.notifyName,
+        notifyName: notifyName || msg._data?.notifyName || 'Customer',
         quotedMsg: quotedMsgBody,
         quotedMsgId: quotedMsgId,
         metadata: metadata
@@ -773,6 +784,55 @@ socket.on('service_restart', async (data = {}) => {
     console.log('[WA-Service] Reinitializing client...');
     robustInitialize().catch(err => console.error('[WA-Service] Init error:', err));
 });
+
+// --- REAL PHONE NUMBER RESOLUTION (LID -> Phone) ---
+const resolveRealPhoneNumber = async (rawJid, msgObj = null) => {
+    if (!rawJid || typeof rawJid !== 'string') return '';
+    if (rawJid.includes('@g.us')) return rawJid.replace('@g.us', '');
+
+    const pure = rawJid.split('@')[0].replace(/[^\d]/g, '');
+    // If it is standard international phone number and not a LID
+    if (!rawJid.includes('@lid') && !phoneFormatter.isLid(pure)) {
+        return pure;
+    }
+
+    // It is a LID or has @lid suffix. Resolve underlying phone number.
+    try {
+        if (msgObj && typeof msgObj.getContact === 'function') {
+            const contact = await msgObj.getContact();
+            if (contact?.number && !phoneFormatter.isLid(contact.number)) {
+                console.log(`[WA-PRO] LID Resolved via msg.getContact: ${rawJid} -> ${contact.number}`);
+                return contact.number;
+            }
+        }
+
+        if (client?.pupPage) {
+            const resolved = await client.pupPage.evaluate(async (jid) => {
+                try {
+                    const wid = window.Store?.WidFactory?.createWid(jid);
+                    if (wid && window.Store?.LidUtils) {
+                        const pnWid = window.Store.LidUtils.getPhoneNumber(wid);
+                        if (pnWid?.user) return pnWid.user;
+                    }
+                    if (window.WWebJS?.enforceLidAndPnRetrieval) {
+                        const res = await window.WWebJS.enforceLidAndPnRetrieval(jid);
+                        if (res?.phone?.user) return res.phone.user;
+                    }
+                } catch (e) { }
+                return null;
+            }, rawJid.includes('@') ? rawJid : `${pure}@lid`);
+
+            if (resolved) {
+                console.log(`[WA-PRO] LID Resolved via Browser Store: ${rawJid} -> ${resolved}`);
+                return resolved;
+            }
+        }
+    } catch (e) {
+        console.warn(`[WA-PRO] LID resolution warning for ${rawJid}:`, e.message);
+    }
+
+    return pure;
+};
 
 // --- INTELLIGENT JID RESOLUTION (GLOBAL) ---
 const resolveChatId = async (id) => {
@@ -1185,7 +1245,21 @@ const handleSendMessage = async (data) => {
                             notifyName = contact.pushname || contact.name;
                         }
                     } catch (cErr) { }
-                    const safeWaId = textMsg?.id?._serialized || textMsg?.id?.id || (`WA_SENT_${Date.now()}`);
+                    let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : (textMsg?.id?._serialized || textMsg?.id?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
+                    if (!safeWaId && client?.pupPage) {
+                        try {
+                            safeWaId = await client.pupPage.evaluate((targetJid) => {
+                                const chatWid = window.Store?.WidFactory?.createWid(targetJid);
+                                const c = window.Store?.Chat?.get(chatWid);
+                                if (c?.msgs?.length) {
+                                    const last = c.msgs.last();
+                                    if (last?.id?.fromMe) return last.id._serialized || last.id.id || null;
+                                }
+                                return null;
+                            }, targetChatId);
+                        } catch (e) { }
+                    }
+                    if (!safeWaId) safeWaId = `WA_SENT_${Date.now()}`;
                     socket.emit('service_message_result', {
                         success: true,
                         whatsappId: safeWaId,
@@ -1474,38 +1548,83 @@ socket.on('service_get_inbox_chats', async (data = {}) => {
     }
 
     try {
-        console.log(`[WA-Service] 📥 Fetching top ${limit} active inbox chats from WhatsApp...`);
-        const chats = await client.getChats();
+        console.log(`[WA-Service] 📥 Fetching top ${limit} active inbox chats directly from WhatsApp Web...`);
+        let rawChats = [];
+        if (client?.pupPage) {
+            rawChats = await client.pupPage.evaluate((maxLimit) => {
+                try {
+                    if (!window.Store?.Chat) return [];
+                    const models = window.Store.Chat.getModelsArray();
+                    const results = [];
+                    for (const c of models) {
+                        if (!c || c.isGroup) continue;
+                        const wid = c.id?._serialized || '';
+                        if (wid.includes('broadcast') || wid.includes('newsletter')) continue;
+
+                        let lastMsg = null;
+                        if (c.lastReceivedKey) {
+                            const m = window.Store.Msg.get(c.lastReceivedKey) || (c.msgs && c.msgs.last());
+                            if (m) {
+                                lastMsg = {
+                                    whatsappId: m.id?._serialized || null,
+                                    body: m.body || (m.type !== 'chat' ? `[${m.type}]` : ''),
+                                    timestamp: m.t ? new Date(m.t * 1000).toISOString() : new Date().toISOString(),
+                                    fromMe: !!m.id?.fromMe,
+                                    type: m.type || 'chat'
+                                };
+                            }
+                        } else if (c.msgs && c.msgs.length > 0) {
+                            const m = c.msgs.last();
+                            if (m) {
+                                lastMsg = {
+                                    whatsappId: m.id?._serialized || null,
+                                    body: m.body || (m.type !== 'chat' ? `[${m.type}]` : ''),
+                                    timestamp: m.t ? new Date(m.t * 1000).toISOString() : new Date().toISOString(),
+                                    fromMe: !!m.id?.fromMe,
+                                    type: m.type || 'chat'
+                                };
+                            }
+                        }
+
+                        let phone = c.id?.user;
+                        if (wid.endsWith('@lid') && window.Store?.LidUtils) {
+                            try {
+                                const pn = window.Store.LidUtils.getPhoneNumber(c.id);
+                                if (pn?.user) phone = pn.user;
+                            } catch (e) { }
+                        }
+
+                        results.push({
+                            chatId: wid,
+                            phone: phone || c.id?.user,
+                            name: c.formattedTitle || c.name || phone || c.id?.user,
+                            unreadCount: c.unreadCount || 0,
+                            timestamp: lastMsg?.timestamp || (c.t ? new Date(c.t * 1000).toISOString() : new Date().toISOString()),
+                            lastMessage: lastMsg
+                        });
+
+                        if (results.length >= maxLimit) break;
+                    }
+                    return results;
+                } catch (e) {
+                    return [];
+                }
+            }, limit);
+        }
+
         const inboxChats = [];
-
-        for (const chat of chats) {
-            if (chat.isGroup) continue; // Focus on 1-on-1 customer conversations
-
-            const rawId = chat.id?.user || chat.id?._serialized;
-            const pureNumber = phoneFormatter.formatNumber(rawId);
+        for (const item of rawChats) {
+            const pureNumber = phoneFormatter.formatNumber(item.phone || item.chatId);
             if (!pureNumber || pureNumber.length < 7) continue;
-
-            let lastMsgData = null;
-            if (chat.lastMessage) {
-                lastMsgData = {
-                    whatsappId: chat.lastMessage.id?._serialized || null,
-                    body: chat.lastMessage.body || (chat.lastMessage.hasMedia ? '📷 Media' : ''),
-                    timestamp: chat.lastMessage.timestamp ? new Date(chat.lastMessage.timestamp * 1000).toISOString() : new Date().toISOString(),
-                    fromMe: !!chat.lastMessage.fromMe,
-                    type: chat.lastMessage.type || 'chat'
-                };
-            }
 
             inboxChats.push({
                 chatId: `${pureNumber}@c.us`,
                 phone: pureNumber,
-                name: chat.name || chat.pushname || pureNumber,
-                unreadCount: chat.unreadCount || 0,
-                timestamp: lastMsgData?.timestamp || (chat.timestamp ? new Date(chat.timestamp * 1000).toISOString() : new Date().toISOString()),
-                lastMessage: lastMsgData
+                name: item.name || pureNumber,
+                unreadCount: item.unreadCount || 0,
+                timestamp: item.timestamp,
+                lastMessage: item.lastMessage
             });
-
-            if (inboxChats.length >= limit) break;
         }
 
         console.log(`[WA-Service] ✅ Successfully fetched ${inboxChats.length} active inbox threads.`);
@@ -1538,50 +1657,80 @@ socket.on('service_fetch_more_history', async (data) => {
         const finalChatId = await resolveChatId(chatId);
         if (!finalChatId) throw new Error(`Invalid chatId: ${chatId}`);
 
-        let chat;
-        try {
-            chat = await client.getChatById(finalChatId);
-            if (!chat) {
-                socket.emit('service_history_result', { success: true, chatId, messages: [] });
-                return;
-            }
-        } catch (e) {
-            const errMsg = (e && e.message) ? e.message : String(e);
-            console.warn(`[WA-Service] History resolution error for ${finalChatId}: ${errMsg}. Returning empty cloud result.`);
-            socket.emit('service_history_result', { success: true, chatId, messages: [] });
-            return;
-        }
-        // If no lastMsgId, fetch the latest messages without a 'before' filter
-        const fetchOptions = lastMsgId ? { limit, before: lastMsgId } : { limit };
-        const messages = await chat.fetchMessages(fetchOptions);
-
-        const mappedMessages = [];
-        for (let i = 0; i < messages.length; i++) {
-            const msg = messages[i];
-            let mediaData = null;
-            if (msg.hasMedia) {
+        let mappedMessages = [];
+        if (client?.pupPage) {
+            const historyResult = await client.pupPage.evaluate(async (targetId, lastMsgId, limit) => {
                 try {
-                    const media = await msg.downloadMedia();
-                    if (media) {
-                        mediaData = {
-                            mimetype: media.mimetype,
-                            data: media.data,
-                            filename: `${Date.now()}-${msg.id.id}.${media.mimetype.split('/')[1]}`
-                        };
+                    if (!window.Store?.Chat) return { success: false, reason: 'Store not ready' };
+                    const clean = targetId.split('@')[0].replace(/[^\d]/g, '');
+                    const cUsWid = window.Store.WidFactory.createWid(`${clean}@c.us`);
+                    let lidWid = null;
+                    if (targetId.endsWith('@lid')) {
+                        lidWid = window.Store.WidFactory.createWid(targetId);
+                    } else if (window.Store.LidUtils) {
+                        try { lidWid = window.Store.LidUtils.getCurrentLid(cUsWid); } catch (e) {}
                     }
-                } catch (e) { }
-            }
 
-            mappedMessages.push({
-                whatsappId: msg.id._serialized,
-                from: msg.from.replace('@c.us', ''),
-                to: msg.to.replace('@c.us', ''),
-                text: msg.body,
-                timestamp: msg.timestamp,
-                type: msg.fromMe ? 'sent' : 'received',
-                media: mediaData,
-                ack: msg.ack
-            });
+                    let chat = window.Store.Chat.get(cUsWid) || (lidWid ? window.Store.Chat.get(lidWid) : null);
+                    if (!chat && window.Store.FindOrCreateChat) {
+                        try { chat = (await window.Store.FindOrCreateChat.findOrCreateLatestChat(cUsWid))?.chat; } catch (e) {}
+                        if (!chat && lidWid) {
+                            try { chat = (await window.Store.FindOrCreateChat.findOrCreateLatestChat(lidWid))?.chat; } catch (e) {}
+                        }
+                    }
+
+                    if (!chat) return { success: true, messages: [] };
+
+                    // Load earlier messages if needed
+                    if (chat.msgs && window.Store.ConversationMsgs) {
+                        let attempts = 0;
+                        while (chat.msgs.length < limit && attempts < 3) {
+                            attempts++;
+                            const earlier = await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs);
+                            if (!earlier || !earlier.length) break;
+                        }
+                    }
+
+                    const msgFilter = (m) => !m.isNotification;
+                    let msgs = chat.msgs ? chat.msgs.getModelsArray().filter(msgFilter) : [];
+                    if (lastMsgId) {
+                        const idx = msgs.findIndex(m => m.id?._serialized === lastMsgId);
+                        if (idx > 0) msgs = msgs.slice(0, idx);
+                    }
+                    if (msgs.length > limit) {
+                        msgs = msgs.slice(msgs.length - limit);
+                    }
+
+                    const results = msgs.map(m => {
+                        let status = 'sent';
+                        if (m.ack === -1) status = 'failed';
+                        else if (m.ack === 1) status = 'sent';
+                        else if (m.ack === 2) status = 'delivered';
+                        else if (m.ack >= 3) status = 'read';
+
+                        return {
+                            whatsappId: m.id?._serialized || null,
+                            from: m.from?._serialized?.split('@')[0] || (m.id?.fromMe ? 'me' : clean),
+                            to: m.to?._serialized?.split('@')[0] || (m.id?.fromMe ? clean : 'me'),
+                            text: m.body || '',
+                            timestamp: m.t || Math.floor(Date.now() / 1000),
+                            fromMe: !!m.id?.fromMe,
+                            type: m.id?.fromMe ? 'sent' : 'received',
+                            status,
+                            ack: m.ack,
+                            hasMedia: !!m.hasMedia
+                        };
+                    });
+
+                    return { success: true, messages: results };
+                } catch (err) {
+                    return { success: false, reason: err.message || String(err) };
+                }
+            }, finalChatId, lastMsgId, limit);
+
+            if (historyResult?.success && Array.isArray(historyResult.messages)) {
+                mappedMessages = historyResult.messages;
+            }
         }
 
         socket.emit('service_history_result', {

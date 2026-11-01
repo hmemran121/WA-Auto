@@ -93,11 +93,15 @@ export const useSocketHandlers = ({
 
             socket.on('message_status_update', (data: any) => {
                 const wId = data.whatsappId || data.whatsapp_id;
-                setMessageLogs(prev => prev.map(log =>
-                    log.whatsappId === wId
+                const shortId = wId && String(wId).includes('_') ? String(wId).split('_').pop() : wId;
+                setMessageLogs(prev => prev.map(log => {
+                    const matches = log.whatsappId === wId ||
+                        (shortId && log.whatsappId && log.whatsappId.includes(shortId)) ||
+                        (wId && log.whatsappId && String(wId).includes(log.whatsappId));
+                    return matches
                         ? { ...log, status: data.status, ack: data.ack }
-                        : log
-                ));
+                        : log;
+                }));
             });
 
             socket.on('new_message', (data: any) => {
@@ -153,24 +157,29 @@ export const useSocketHandlers = ({
             });
 
             socket.on('history_loaded', (data: { chatId: string, messages: any[] }) => {
+                const cleanChatId = data.chatId?.replace(/\D/g, '') || data.chatId;
                 setMessageLogs(prev => {
-                    const newMessages = data.messages.map((m: any) => ({
-                        id: m.id?.toString() || Date.now().toString() + Math.random(),
-                        whatsappId: m.whatsappId || m.whatsapp_id,
-                        contactId: '0',
-                        contactName: prev.find(p => p.phone === data.chatId)?.contactName || data.chatId,
-                        phone: data.chatId,
-                        content: m.text || m.content,
-                        timestamp: m.timestamp,
-                        status: 'read',
-                        type: m.type as any,
-                        mediaPath: m.media_path || m.mediaPath,
-                        mediaType: m.media_type || m.mediaType,
-                        quotedMsg: m.quotedMsg || m.quoted_msg_body,
-                        metadata: m.metadata
-                    }));
+                    const newMessages = data.messages.map((m: any) => {
+                        const mPhone = (m.phone || m.number || cleanChatId || '').replace(/\D/g, '');
+                        return {
+                            id: m.id?.toString() || Date.now().toString() + Math.random(),
+                            whatsappId: m.whatsappId || m.whatsapp_id,
+                            contactId: '0',
+                            contactName: prev.find(p => p.phone?.replace(/\D/g, '') === cleanChatId)?.contactName || cleanChatId,
+                            phone: mPhone || cleanChatId,
+                            content: m.text || m.content,
+                            timestamp: m.timestamp,
+                            status: m.status || 'read',
+                            ack: m.ack,
+                            type: m.type as any,
+                            mediaPath: m.media_path || m.mediaPath,
+                            mediaType: m.media_type || m.mediaType,
+                            quotedMsg: m.quotedMsg || m.quoted_msg_body,
+                            metadata: m.metadata
+                        };
+                    });
 
-                    const filteredNew = newMessages.filter(nm => !prev.some(p => p.id === nm.id || (p.whatsappId && p.whatsappId === nm.whatsappId) || (p.phone === nm.phone && p.content === nm.content && Math.abs(new Date(p.timestamp).getTime() - new Date(nm.timestamp).getTime()) < 3000)));
+                    const filteredNew = newMessages.filter(nm => !prev.some(p => p.id === nm.id || (p.whatsappId && p.whatsappId === nm.whatsappId) || (p.phone?.replace(/\D/g, '') === nm.phone?.replace(/\D/g, '') && p.content === nm.content && Math.abs(new Date(p.timestamp).getTime() - new Date(nm.timestamp).getTime()) < 3000)));
                     return [...prev, ...filteredNew].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
                 });
             });

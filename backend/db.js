@@ -881,8 +881,11 @@ const dbUtils = {
     },
     updateMessageStatus: (whatsappId, status) => {
         return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE messages SET status = ? WHERE whatsapp_id = ?');
-            stmt.run(status, whatsappId, function (err) {
+            if (!whatsappId) return resolve({ changes: 0 });
+            const stanzaId = String(whatsappId).includes('_') ? String(whatsappId).split('_').pop() : String(whatsappId);
+            const query = 'UPDATE messages SET status = ? WHERE whatsapp_id = ? OR whatsapp_id = ? OR whatsapp_id LIKE ?';
+            const stmt = db.prepare(query);
+            stmt.run(status, whatsappId, stanzaId, `%${stanzaId}%`, function (err) {
                 if (err) reject(err);
                 else resolve({ changes: this.changes });
             });
@@ -1198,8 +1201,9 @@ const dbUtils = {
                     // Ensure we don't overwrite detailed data with "Unknown"
                     const currentName = row.name || 'Unknown';
                     const newName = name || 'Unknown';
+                    const isGeneric = (n) => !n || n === 'Unknown' || n === 'Guest' || n === 'Customer';
 
-                    if (newName !== 'Unknown' && (currentName === 'Unknown' || !currentName)) {
+                    if (!isGeneric(newName) && isGeneric(currentName)) {
                         db.run('UPDATE customers SET name = ? WHERE id = ?', [newName, row.id], (upErr) => {
                             if (upErr) reject(upErr);
                             else resolve({ id: row.id, action: 'updated_name' });

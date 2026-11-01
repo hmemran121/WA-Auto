@@ -144,6 +144,16 @@ const VoiceMessage: React.FC<{ url: string; isSystem: boolean }> = ({ url, isSys
     );
 };
 
+const normalizePhone = (num?: string | null): string => {
+    if (!num) return '';
+    let clean = String(num).replace(/\D/g, '');
+    if (clean.startsWith('00')) clean = clean.substring(2);
+    if (clean.length === 11 && clean.startsWith('01')) {
+        clean = '88' + clean;
+    }
+    return clean;
+};
+
 const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSendReaction, isConnected, socket, selectedChat, setSelectedChat }) => {
     const { confirm: showConfirm, alert: showAlert } = useModal();
     const [messageText, setMessageText] = useState('');
@@ -219,10 +229,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     };
 
 
-    // Group logs by phone number to create "chats"
+    // Group logs by canonical phone number to create "chats"
     const chats = logs.reduce((acc: Record<string, MessageLog[]>, log) => {
-        if (!acc[log.phone]) acc[log.phone] = [];
-        acc[log.phone].push(log);
+        const key = normalizePhone(log.phone) || log.phone;
+        if (!key) return acc;
+        if (!acc[key]) acc[key] = [];
+        acc[key].push(log);
         return acc;
     }, {});
 
@@ -518,8 +530,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     useEffect(() => {
         if (!socket) return;
 
-        const handleHistoryLoaded = (data: { chatId: string, messages: any[] }) => {
-            if (data.chatId === selectedChat) {
+        const handleHistoryLoaded = (data: { chatId: string, rawChatId?: string, messages: any[] }) => {
+            const incomingKey = normalizePhone(data.chatId);
+            const currentSelectedKey = normalizePhone(selectedChat);
+            if (incomingKey === currentSelectedKey || data.chatId === selectedChat || data.rawChatId === selectedChat) {
                 console.log(`[ChatBox] History loaded for ${data.chatId}, received ${data.messages.length} messages`);
                 // Ensure we reset too fast to avoid scroll jitter
                 setTimeout(() => setLoadingHistory(false), 300);
@@ -859,12 +873,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     };
 
-    const activeMessages = selectedChat ? [...(chats[selectedChat] || [])] : [];
-    const activeChat = chatList.find(c => c.phone === selectedChat) || (() => {
-        const foundContact = contacts.find(c => c.phone === selectedChat || c.phone?.replace(/\D/g, '') === selectedChat?.replace(/\D/g, ''));
+    const selectedKey = normalizePhone(selectedChat);
+    const activeMessages = selectedChat ? [...(chats[selectedKey] || chats[selectedChat] || [])] : [];
+    const activeChat = chatList.find(c => normalizePhone(c.phone) === selectedKey || c.phone === selectedChat) || (() => {
+        const foundContact = contacts.find(c => normalizePhone(c.phone) === selectedKey);
         if (foundContact) {
             return {
-                phone: foundContact.phone?.replace(/\D/g, '') || foundContact.phone,
+                phone: normalizePhone(foundContact.phone) || foundContact.phone,
                 name: foundContact.name || foundContact.phone,
                 lastMessage: '',
                 time: '',
@@ -1332,9 +1347,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                         </span>
                                                         {isSystem && (
                                                             <div className="flex items-center -ml-0.5">
-                                                                {msg.status === 'read' ? (
+                                                                {(msg.status === 'read' || (msg.ack && msg.ack >= 3)) ? (
                                                                     <CheckCheck size={13} className="text-[#34B7F1] drop-shadow-sm" />
-                                                                ) : msg.status === 'delivered' ? (
+                                                                ) : (msg.status === 'delivered' || msg.ack === 2) ? (
                                                                     <CheckCheck size={13} className="text-gray-400 opacity-80" />
                                                                 ) : (
                                                                     <Check size={13} className="text-gray-400 opacity-80" />

@@ -760,9 +760,20 @@ io.on('connection', async (socket) => {
             return; // Silently ignore non-customer senders
         }
 
+        // Preserve existing contact name if current notifyName is generic or Guest
+        let finalContactName = notifyName;
+        try {
+            const existingCustomer = await new Promise((resolve) => {
+                db.getCustomerByPhone(cleanFrom, (err, row) => resolve(row));
+            });
+            if (existingCustomer?.name && existingCustomer.name !== 'Unknown' && existingCustomer.name !== 'Guest') {
+                finalContactName = existingCustomer.name;
+            }
+        } catch (e) { }
+
         // Smart Sync: Automagically save/update customer
         try {
-            await db.syncCustomer(notifyName, cleanFrom);
+            await db.syncCustomer(finalContactName, cleanFrom);
         } catch (syncErr) {
             console.error('[Hub] Sync Error:', syncErr.message);
         }
@@ -784,7 +795,7 @@ io.on('connection', async (socket) => {
             timestamp,
             status: 'received',
             type: 'received',
-            contactName: notifyName || 'Unknown',
+            contactName: finalContactName || 'Unknown',
             whatsapp_id: whatsappId,
             media_path: mediaPath,
             media_type: mediaType,
@@ -1071,7 +1082,7 @@ io.on('connection', async (socket) => {
             await db.updateMessageStatus(whatsappId, status);
             // Also update analytics if this message is linked to a template
             await db.updateTemplateAnalyticStatus(whatsappId, status);
-            io.emit('message_status_update', { whatsapp_id: whatsappId, status, ack });
+            io.emit('message_status_update', { whatsapp_id: whatsappId, whatsappId, status, ack });
             io.emit('analytics_update', { type: 'status', whatsapp_id: whatsappId, status });
         } catch (err) {
             console.error('Error updating ack status:', err);
@@ -1329,9 +1340,10 @@ io.on('connection', async (socket) => {
 
     socket.on('service_history_result', async (data) => {
         const { success, chatId, messages, error } = data;
-        if (!success) return io.emit('history_error', { chatId, error });
+        const cleanNumber = phoneFormatter.formatNumber(chatId) || chatId;
+        if (!success) return io.emit('history_error', { chatId: cleanNumber, error });
 
-        console.log(`[Hub] Received ${messages.length} messages for chat ${chatId}`);
+        console.log(`[Hub] Received ${messages.length} messages for chat ${cleanNumber}`);
 
         try {
             const savedMessages = [];
@@ -1344,31 +1356,37 @@ io.on('connection', async (socket) => {
                     mediaPath = `/uploads/${filename}`;
                 }
 
-                const timestamp = new Date(msg.timestamp * 1000).toISOString();
+                const timestamp = typeof msg.timestamp === 'number' 
+                    ? new Date(msg.timestamp * 1000).toISOString() 
+                    : (msg.timestamp || new Date().toISOString());
                 const msgType = msg.type || (msg.fromMe ? 'sent' : 'received');
+                const status = msg.status || (msgType === 'sent' ? 'sent' : 'read');
+
                 const result = await db.addMessage(
-                    chatId,
+                    cleanNumber,
                     msg.text,
                     timestamp,
-                    'read',
+                    status,
                     msgType,
                     msg.whatsappId,
                     mediaPath,
                     msg.media ? msg.media.mimetype : null
                 );
 
-                // result may be an existing row (duplicate) or a new insert
                 const savedId = result?.id || null;
                 savedMessages.push({
                     ...msg,
                     id: savedId,
+                    number: cleanNumber,
+                    phone: cleanNumber,
                     timestamp,
+                    status,
                     media_path: mediaPath,
                     media_type: msg.media ? msg.media.mimetype : null
                 });
             }
 
-            io.emit('history_loaded', { chatId, messages: savedMessages });
+            io.emit('history_loaded', { chatId: cleanNumber, rawChatId: chatId, messages: savedMessages });
         } catch (err) {
             console.error('[Hub] History DB sync error:', err);
         }
