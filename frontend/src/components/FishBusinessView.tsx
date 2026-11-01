@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Fish, 
   Scale, 
@@ -116,7 +116,36 @@ const parseRate = (priceStr: string | null | undefined): { wholesale: string; re
 };
 
 export const FishBusinessView: React.FC = () => {
-  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'broadcast' | 'orders' | 'dues'>('catalog');
+  type SubTabKey = 'catalog' | 'broadcast' | 'orders' | 'dues';
+  const [activeSubTab, setActiveSubTab] = useState<SubTabKey>('catalog');
+
+  // Auto-scroll tab container refs to smoothly center the selected tab in view
+  const tabContainerRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<{ [key in SubTabKey]?: HTMLButtonElement | null }>({});
+
+  // Smoothly center the active tab inside the horizontal tab bar viewport on change
+  useEffect(() => {
+    const scrollToActiveTab = () => {
+      const container = tabContainerRef.current;
+      const targetTab = tabButtonRefs.current[activeSubTab];
+      if (container && targetTab) {
+        const containerRect = container.getBoundingClientRect();
+        const targetRect = targetTab.getBoundingClientRect();
+
+        const currentScrollLeft = container.scrollLeft;
+        const relativeLeft = targetRect.left - containerRect.left;
+        const scrollLeftTarget = currentScrollLeft + relativeLeft - (containerRect.width / 2) + (targetRect.width / 2);
+
+        container.scrollTo({
+          left: Math.max(0, scrollLeftTarget),
+          behavior: 'smooth'
+        });
+      }
+    };
+
+    const rafId = requestAnimationFrame(scrollToActiveTab);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeSubTab]);
 
   // Floating Toast Notification
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -910,8 +939,12 @@ export const FishBusinessView: React.FC = () => {
 
       {/* 3. Dedicated Primary Navigation Section (Separated & Prominent) */}
       <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-gray-200/90 shadow-sm flex-shrink-0">
-        <div className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto modern-scrollbar pt-1 pb-2.5 px-1">
+        <div 
+          ref={tabContainerRef}
+          className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto modern-scrollbar pt-1 pb-2.5 px-1 scroll-smooth"
+        >
           <button
+            ref={(el) => { tabButtonRefs.current['catalog'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('catalog')}
             className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
@@ -930,6 +963,7 @@ export const FishBusinessView: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabButtonRefs.current['broadcast'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('broadcast')}
             className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
@@ -948,6 +982,7 @@ export const FishBusinessView: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabButtonRefs.current['orders'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('orders')}
             className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
@@ -968,6 +1003,7 @@ export const FishBusinessView: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabButtonRefs.current['dues'] = el; }}
             type="button"
             onClick={() => setActiveSubTab('dues')}
             className={`flex items-center gap-2.5 sm:gap-3 px-5 py-2.5 sm:py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
