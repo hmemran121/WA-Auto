@@ -426,17 +426,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     useEffect(() => {
         if (!selectedChat || !socket) return;
         const selectedKey = normalizePhone(selectedChat);
-        const currentMessages = chats[selectedKey] || chats[selectedChat] || [];
         
-        // If we have very few messages for this chat (e.g. < 20),
-        // proactively fetch the latest history from the database to fill the gap.
-        // This solves the issue where old messages aren't visible unless you scroll.
-        if (currentMessages.length < 20) {
-            console.log(`[ChatBox] Proactively fetching history for ${selectedChat} (Current: ${currentMessages.length})`);
-            setLoadingHistory(true);
-            scrollAnchoringRef.current = null;
-            socket.emit('fetch-more-history', { chatId: selectedKey || selectedChat, rawChatId: selectedChat, lastMsgId: undefined, limit: 40 });
-        }
+        // Proactively fetch latest history directly whenever a chat is opened or selected
+        console.log(`[ChatBox] Proactively requesting latest history for ${selectedChat}`);
+        setLoadingHistory(true);
+        scrollAnchoringRef.current = null;
+        socket.emit('fetch-more-history', { chatId: selectedKey || selectedChat, rawChatId: selectedChat, lastMsgId: undefined, limit: 50 });
     }, [selectedChat, socket]);
 
     useEffect(() => {
@@ -879,7 +874,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     };
 
     const selectedKey = normalizePhone(selectedChat);
-    const activeMessages = selectedChat ? [...(chats[selectedKey] || chats[selectedChat] || [])] : [];
+    const rawMessages = selectedChat ? [...(chats[selectedKey] || chats[selectedChat] || [])] : [];
+    // Strict phantom filter: reject empty bubbles with neither text content nor media
+    const activeMessages = rawMessages.filter(m => (m.content && m.content.trim()) || m.mediaPath);
     const activeChat = chatList.find(c => normalizePhone(c.phone) === selectedKey || c.phone === selectedChat) || (() => {
         const foundContact = contacts.find(c => normalizePhone(c.phone) === selectedKey);
         if (foundContact) {

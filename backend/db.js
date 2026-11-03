@@ -855,6 +855,14 @@ const dbUtils = {
     // Messages
     addMessage: async (number, text, timestamp, status, type = 'sent', whatsappId = null, mediaPath = null, mediaType = null, reaction = null, quotedMsg = null, metadata = null, campaignId = null) => {
         const cleanNumber = formatNumber(number);
+
+        // Discard phantom empty messages with no content and no media to prevent blank bubbles
+        const hasText = text && String(text).trim() !== '';
+        const hasMedia = mediaPath && String(mediaPath).trim() !== '';
+        if (!hasText && !hasMedia) {
+            return { id: null, skipped: true };
+        }
+
         try { await dbUtils.syncCustomer(null, cleanNumber); } catch (e) { }
 
         // Prevent duplicates but update status if it has advanced (e.g. from sent to read/delivered)
@@ -1042,6 +1050,7 @@ const dbUtils = {
                 FROM messages m 
                 LEFT JOIN customers c ON m.number = c.number 
                 WHERE m.number = ?
+                  AND ((m.text IS NOT NULL AND TRIM(m.text) != '') OR (m.media_path IS NOT NULL AND TRIM(m.media_path) != ''))
         `;
             const params = [cleanNumber];
 

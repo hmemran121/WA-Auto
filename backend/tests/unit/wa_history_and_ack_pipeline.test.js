@@ -2,10 +2,18 @@ const db = require('../../db');
 const phoneFormatter = require('../../utils/phoneFormatter');
 
 describe('WhatsApp Real-Time ACK & History Loading Pipeline', () => {
-    const testNumber = '01747631986';
-    const canonicalNumber = '8801747631986';
+    const testNumber = '01999999999';
+    const canonicalNumber = '8801999999999';
     const tempWaId = `WA_SENT_${Date.now()}`;
     const realWaId = `true_${canonicalNumber}@c.us_3EB0TEST_${Date.now()}`;
+
+    afterAll(async () => {
+        try {
+            const { query } = require('../../core/database/db-pg');
+            await query("DELETE FROM messages WHERE number = '8801999999999'");
+            await query("DELETE FROM customers WHERE number = '8801999999999'");
+        } catch (e) {}
+    });
 
     test('1. phoneFormatter canonicalizes local Bangladeshi number to international format', () => {
         const formatted = phoneFormatter.formatNumber(testNumber);

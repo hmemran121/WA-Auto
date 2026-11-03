@@ -1294,14 +1294,15 @@ io.on('connection', async (socket) => {
             if (localHistory && localHistory.length > 0) {
                 console.log(`[Hub] Found ${localHistory.length} messages in local DB for ${cleanNumber}`);
                 socket.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: localHistory });
-
-                // If we found enough messages, we don't necessarily need to hit WA service immediately
-                // unless it's a small amount and we want to ensure we have everything.
-                if (localHistory.length >= limit) return;
             }
 
-            // Priority 2: Request from WhatsApp Service if local is empty or insufficient
-            console.log(`[Hub] Local history insufficient, requesting from WA service for ${cleanNumber}`);
+            // When scrolling up (lastMsgId provided), if local DB already has sufficient older messages, no need to query WA Service yet
+            if (lastMsgId && localHistory && localHistory.length >= limit) {
+                return;
+            }
+
+            // Priority 2: Request from WhatsApp Service (to sync latest messages or fetch older WhatsApp backlog)
+            console.log(`[Hub] Syncing history with WA service for ${cleanNumber}${lastMsgId ? ' before ' + lastMsgId : ' (latest)'}`);
             let waLastMsgId = lastMsgId;
             if (lastMsgId && (!isNaN(Number(lastMsgId)) || typeof lastMsgId === 'number')) {
                 try {
@@ -1313,7 +1314,7 @@ io.on('connection', async (socket) => {
                     // Fallback to original
                 }
             }
-            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId, lastMsgId: waLastMsgId });
+            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId, lastMsgId: waLastMsgId, limit: Math.max(limit, 40) });
         } catch (err) {
             console.error('[Hub] Local history fetch error:', err);
             // Fallback to service on error
@@ -1415,6 +1416,8 @@ io.on('connection', async (socket) => {
                 const msgType = msg.type || (msg.fromMe ? 'sent' : 'received');
                 const status = msg.status || (msgType === 'sent' ? 'sent' : 'read');
 
+                if (!msg.text && !msg.media && !mediaPath) continue;
+
                 const result = await db.addMessage(
                     cleanNumber,
                     msg.text,
@@ -1423,8 +1426,10 @@ io.on('connection', async (socket) => {
                     msgType,
                     msg.whatsappId,
                     mediaPath,
-                    msg.media ? msg.media.mimetype : null
+                    msg.media ? msg.media.mimetype : (msg.mediaType || null)
                 );
+
+                if (!result || result.skipped) continue;
 
                 const savedId = result?.id || null;
                 const msgAck = msg.ack !== undefined ? msg.ack : (msg.fromMe ? (status === 'read' ? 3 : (status === 'delivered' ? 2 : 1)) : 3);
@@ -1437,7 +1442,7 @@ io.on('connection', async (socket) => {
                     status,
                     ack: msgAck,
                     media_path: mediaPath,
-                    media_type: msg.media ? msg.media.mimetype : null
+                    media_type: msg.media ? msg.media.mimetype : (msg.mediaType || null)
                 });
             }
 

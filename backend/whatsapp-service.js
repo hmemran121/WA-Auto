@@ -1782,21 +1782,42 @@ socket.on('service_fetch_more_history', async (data) => {
                     if (c && window.Store.Cmd?.openChatBottom) {
                         try {
                             await window.Store.Cmd.openChatBottom({ chat: c });
-                            await new Promise(r => setTimeout(r, 600));
+                            await new Promise(r => setTimeout(r, 400));
                         } catch (e) {}
                     }
 
-                    // 3. Attempt to load earlier messages via WAWebChatLoadMessages
-                    if (c && window.Store.ConversationMsgs?.loadEarlierMsgs) {
+                    // 3. Robust Adaptive Historical Loading via WhatsApp Web Stores
+                    if (c) {
                         let attempts = 0;
-                        while (attempts < 3) {
+                        const maxAttempts = reqBeforeId ? 8 : (reqLimit > 40 ? 6 : 4);
+                        while (attempts < maxAttempts) {
                             attempts++;
+                            let loadedCount = 0;
                             try {
-                                const earlier = await window.Store.ConversationMsgs.loadEarlierMsgs({ chat: c });
-                                if (!earlier || !earlier.length) break;
+                                if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
+                                    const res = await window.Store.ConversationMsgs.loadEarlierMsgs({ chat: c });
+                                    if (Array.isArray(res)) loadedCount = res.length;
+                                    else if (res && Array.isArray(res.msgs)) loadedCount = res.msgs.length;
+                                } else if (typeof c.loadEarlierMsgs === 'function') {
+                                    const res = await c.loadEarlierMsgs();
+                                    if (Array.isArray(res)) loadedCount = res.length;
+                                }
                             } catch (e) {
-                                break;
+                                try {
+                                    // Fallback signature
+                                    const res = await window.Store.ConversationMsgs.loadEarlierMsgs(c, c.msgs);
+                                    if (Array.isArray(res)) loadedCount = res.length;
+                                } catch (e2) {
+                                    break;
+                                }
                             }
+
+                            // Allow browser IndexedDB cursor & socket stanzas to resolve
+                            await new Promise(r => setTimeout(r, 200));
+
+                            const currentCount = c.msgs?.length || 0;
+                            if (currentCount >= reqLimit * 2) break;
+                            if (loadedCount === 0 && attempts >= 3) break;
                         }
                     }
 
@@ -1817,11 +1838,28 @@ socket.on('service_fetch_more_history', async (data) => {
                         return m.id?.id || null;
                     };
 
+                    const IGNORED_TYPES = new Set([
+                        'e2e_notification',
+                        'protocol',
+                        'reaction',
+                        'ciphertext',
+                        'call_log',
+                        'gp2',
+                        'broadcast_notification',
+                        'notification_template'
+                    ]);
+
+                    const isValidMessage = (m) => {
+                        if (!m || m.isNotification) return false;
+                        if (m.type && IGNORED_TYPES.has(m.type)) return false;
+                        return true;
+                    };
+
                     // Ingest c.msgs
                     if (c && c.msgs) {
                         const list = c.msgs.getModelsArray ? c.msgs.getModelsArray() : (Array.isArray(c.msgs) ? c.msgs : []);
                         for (const m of list) {
-                            if (!m || m.isNotification) continue;
+                            if (!isValidMessage(m)) continue;
                             const sId = getSerializedId(m);
                             if (sId) msgMap.set(sId, m);
                         }
@@ -1832,7 +1870,7 @@ socket.on('service_fetch_more_history', async (data) => {
                         const allStoreMsgs = window.Store.Msg.getModelsArray();
                         const chatJidStr = c?.id?._serialized || (typeof c?.id?.toString === 'function' ? c.id.toString() : '');
                         for (const m of allStoreMsgs) {
-                            if (!m || !m.id || m.isNotification) continue;
+                            if (!isValidMessage(m) || !m.id) continue;
                             const rem = m.id.remote?._serialized || (typeof m.id.remote?.toString === 'function' ? m.id.remote.toString() : m.id.remote) || '';
                             const remUser = m.id.remote?.user || '';
                             if (
@@ -1859,14 +1897,20 @@ socket.on('service_fetch_more_history', async (data) => {
                             const sId = getSerializedId(m);
                             return sId === reqBeforeId || m.id?.id === reqBeforeId || m.id?.id === stanza || (sId && sId.includes(stanza));
                         });
-                        if (idx > 0) msgs = msgs.slice(0, idx);
+                        if (idx > 0) {
+                            msgs = msgs.slice(0, idx);
+                        } else if (idx === 0) {
+                            // Anchor is the oldest message in memory; no earlier messages exist
+                            msgs = [];
+                        }
                     }
 
                     if (msgs.length > reqLimit) {
                         msgs = msgs.slice(msgs.length - reqLimit);
                     }
 
-                    const results = msgs.map(m => {
+                    const results = [];
+                    for (const m of msgs) {
                         let status = 'sent';
                         if (m.ack === -1) status = 'failed';
                         else if (m.ack === 1) status = 'sent';
@@ -1876,19 +1920,62 @@ socket.on('service_fetch_more_history', async (data) => {
 
                         const sId = getSerializedId(m);
 
-                        return {
+                        // Comprehensive text extraction: covers chat, captions, and fallback labels
+                        let text = m.body || m.caption || m.text || '';
+                        if (typeof text !== 'string') text = String(text || '');
+                        text = text.trim();
+
+                        const mType = m.type || (m.hasMedia ? 'media' : 'chat');
+                        if (!text) {
+                            switch (mType) {
+                                case 'image':
+                                    text = '📷 Photo';
+                                    break;
+                                case 'video':
+                                    text = '🎥 Video';
+                                    break;
+                                case 'audio':
+                                case 'ptt':
+                                    text = '🎵 Voice message';
+                                    break;
+                                case 'document':
+                                    text = m.filename ? `📄 ${m.filename}` : '📄 Document';
+                                    break;
+                                case 'sticker':
+                                    text = '🏷️ Sticker';
+                                    break;
+                                case 'location':
+                                    text = '📍 Location';
+                                    break;
+                                case 'vcard':
+                                case 'multi_vcard':
+                                    text = m.vcardFormattedName ? `👤 Contact: ${m.vcardFormattedName}` : '👤 Contact';
+                                    break;
+                                default:
+                                    break;
+                            }
+                        }
+
+                        // Strictly reject empty phantom bubbles
+                        if (!text && !m.hasMedia) {
+                            continue;
+                        }
+
+                        results.push({
                             whatsappId: sId,
                             from: m.id?.fromMe ? 'me' : phoneNum,
                             to: m.id?.fromMe ? phoneNum : 'me',
-                            text: m.body || '',
+                            text: text || '💬 Message',
                             timestamp: m.t || Math.floor(Date.now() / 1000),
                             fromMe: !!m.id?.fromMe,
                             type: m.id?.fromMe ? 'sent' : 'received',
                             status,
                             ack: m.ack !== undefined ? m.ack : (m.id?.fromMe ? (status === 'read' ? 3 : (status === 'delivered' ? 2 : 1)) : 3),
-                            hasMedia: !!m.hasMedia
-                        };
-                    });
+                            hasMedia: !!m.hasMedia,
+                            mediaType: m.mimetype || null,
+                            filename: m.filename || null
+                        });
+                    }
 
                     return { success: true, messages: results };
                 } catch (err) {
