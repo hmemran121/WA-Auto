@@ -1117,7 +1117,21 @@ const dbUtils = {
                             media_type: row.media_type
                         };
                     }).reverse();
-                    resolve(mapped);
+
+                    // In-memory deduplication guard: ensure no phantom duplicate bubbles
+                    const seen = new Set();
+                    const deduped = [];
+                    for (const m of mapped) {
+                        const timeSec = m.timestamp ? Math.floor(new Date(m.timestamp).getTime() / 3000) : m.id;
+                        const key = m.whatsappId && !m.whatsappId.startsWith('WA_SENT_') 
+                            ? m.whatsappId 
+                            : `${m.number}_${m.type}_${m.text}_${timeSec}`;
+                        if (!seen.has(key)) {
+                            seen.add(key);
+                            deduped.push(m);
+                        }
+                    }
+                    resolve(deduped);
                 });
             } catch (err) {
                 reject(err);

@@ -1354,6 +1354,10 @@ io.on('connection', async (socket) => {
         }
     });
 
+    // --- Direct Chat Inspector Relay ---
+    socket.on('direct_inspect_chat', (data) => io.emit('service_direct_inspect_chat', data));
+    socket.on('service_direct_inspect_chat_result', (data) => io.emit('direct_inspect_chat_result', data));
+
     // --- Process Relay ---
     socket.on('process_start', (data) => io.emit('process_start', data));
     socket.on('process_update', (data) => io.emit('process_update', data));

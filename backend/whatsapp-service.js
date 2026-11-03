@@ -1842,7 +1842,7 @@ socket.on('service_fetch_more_history', async (data) => {
                     if (c && window.Store.Cmd?.openChatBottom) {
                         try {
                             await window.Store.Cmd.openChatBottom({ chat: c });
-                            await new Promise(r => setTimeout(r, 300));
+                            await new Promise(r => setTimeout(r, 600));
                         } catch (e) {}
                     }
 
@@ -1904,11 +1904,11 @@ socket.on('service_fetch_more_history', async (data) => {
                             const loaded = await loadEarlier(c);
                             if (loaded === 0) {
                                 consecutiveZero++;
-                                if (consecutiveZero >= 2) break; // Reached beginning of chat on WA
+                                if (consecutiveZero >= 4) break; // Reached beginning of chat on WA
                             } else {
                                 consecutiveZero = 0;
                             }
-                            await new Promise(r => setTimeout(r, 200));
+                            await new Promise(r => setTimeout(r, 250));
                         }
                     }
 
@@ -2075,6 +2075,170 @@ socket.on('service_fetch_more_history', async (data) => {
     } catch (err) {
         console.error('[WA-Service] History fetch error:', err);
         socket.emit('service_history_result', { success: false, error: err.message, chatId });
+    }
+});
+
+socket.on('service_direct_inspect_chat', async (data) => {
+    if (!client?.pupPage) {
+        socket.emit('service_direct_inspect_chat_result', { error: 'No pupPage' });
+        return;
+    }
+    const { targetNumber } = data;
+    try {
+        const info = await client.pupPage.evaluate(async (num) => {
+            const clean = num.replace(/\D/g, '');
+            const chats = window.Store.Chat?.getModelsArray ? window.Store.Chat.getModelsArray() : [];
+            const matches = chats.filter(c => {
+                const sId = c.id?._serialized || '';
+                const u = c.id?.user || '';
+                return sId.includes(clean) || u.includes(clean);
+            }).map(c => ({
+                id: c.id?._serialized,
+                name: c.name || c.formattedTitle,
+                msgsCount: c.msgs?.length,
+                unreadCount: c.unreadCount
+            }));
+
+            let lidMatch = null;
+            if (window.Store.LidUtils) {
+                for (const c of chats) {
+                    if (c.id?._serialized?.endsWith('@lid')) {
+                        try {
+                            const pn = window.Store.LidUtils.getPhoneNumber(c.id);
+                            if (pn?.user?.includes(clean)) {
+                                lidMatch = {
+                                    id: c.id._serialized,
+                                    pn: pn.user,
+                                    msgsCount: c.msgs?.length
+                                };
+                                break;
+                            }
+                        } catch (e) {}
+                    }
+                }
+            }
+
+            let foundChat = null;
+            for (const c of chats) {
+                const sId = c.id?._serialized || '';
+                if (sId.includes(clean) || (lidMatch && sId === lidMatch.id)) {
+                    foundChat = c;
+                    break;
+                }
+            }
+
+            let msgsDetails = [];
+            let loadResults = [];
+            if (foundChat) {
+                // Open chat bottom to wake up lazy loader
+                if (window.Store.Cmd?.openChatBottom) {
+                    try { await window.Store.Cmd.openChatBottom({ chat: foundChat }); } catch (e) {}
+                    await new Promise(r => setTimeout(r, 300));
+                }
+
+                for (let i = 0; i < 8; i++) {
+                    let loaded = null;
+                    try {
+                        if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
+                            loaded = await window.Store.ConversationMsgs.loadEarlierMsgs(foundChat, foundChat.msgs);
+                        } else if (typeof foundChat.loadEarlierMsgs === 'function') {
+                            loaded = await foundChat.loadEarlierMsgs();
+                        }
+                    } catch (err) {
+                        loaded = { err: err.message };
+                    }
+                    const count = Array.isArray(loaded) ? loaded.length : (loaded?.msgs?.length || 0);
+                    loadResults.push({ attempt: i + 1, loadedCount: count, totalMsgs: foundChat.msgs?.length });
+                    if (count === 0 && i >= 2) break;
+                    await new Promise(r => setTimeout(r, 200));
+                }
+
+                const rawMsgs = foundChat.msgs?.getModelsArray ? foundChat.msgs.getModelsArray() : (Array.isArray(foundChat.msgs) ? foundChat.msgs : []);
+                msgsDetails = rawMsgs.map(m => ({
+                    id: m.id?._serialized || m.id?.id,
+                    fromMe: !!m.id?.fromMe,
+                    text: m.body || m.caption || m.text || '',
+                    body: m.body,
+                    caption: m.caption,
+                    type: m.type,
+                    t: m.t,
+                    iso: m.t ? new Date(m.t * 1000).toISOString() : null,
+                    ack: m.ack,
+                    hasMedia: !!m.hasMedia,
+                    isRevoked: !!m.isRevoked,
+                    mimetype: m.mimetype,
+                    subtype: m.subtype,
+                    isNotification: !!m.isNotification
+                }));
+            }
+
+            // Check all messages in Store.Msg
+            const allStoreMsgs = window.Store.Msg?.getModelsArray ? window.Store.Msg.getModelsArray() : [];
+            const matchingStoreMsgs = allStoreMsgs.filter(m => {
+                const rem = m.id?.remote?._serialized || (typeof m.id?.remote?.toString === 'function' ? m.id.remote.toString() : m.id?.remote) || '';
+                return rem.includes(clean) || (foundChat && rem === foundChat.id?._serialized);
+            }).map(m => ({
+                id: m.id?._serialized,
+                t: m.t,
+                iso: m.t ? new Date(m.t * 1000).toISOString() : null,
+                body: (m.body || m.caption || m.text || '').substring(0, 50),
+                fromMe: !!m.id?.fromMe
+            }));
+
+            // Also check IndexedDB for messages matching this remote
+            let idbMsgs = [];
+            try {
+                if (window.indexedDB) {
+                    const dbReq = await new Promise((res, rej) => {
+                        const req = indexedDB.open('model-storage');
+                        req.onsuccess = () => res(req.result);
+                        req.onerror = () => res(null);
+                    });
+                    if (dbReq && dbReq.objectStoreNames.contains('message')) {
+                        idbMsgs = await new Promise((res) => {
+                            try {
+                                const tx = dbReq.transaction('message', 'readonly');
+                                const store = tx.objectStore('message');
+                                const getAllReq = store.getAll();
+                                getAllReq.onsuccess = () => {
+                                    const all = getAllReq.result || [];
+                                    const filtered = all.filter(item => {
+                                        const r = item.remote || item.id?.remote || '';
+                                        return String(r).includes(clean) || (foundChat && String(r) === foundChat.id?._serialized);
+                                    }).map(item => ({
+                                        id: item.id?._serialized || item.id,
+                                        t: item.t,
+                                        iso: item.t ? new Date(item.t * 1000).toISOString() : null,
+                                        body: (item.body || item.caption || item.text || '').substring(0, 50),
+                                        fromMe: !!(item.fromMe || item.id?.fromMe)
+                                    }));
+                                    res(filtered);
+                                };
+                                getAllReq.onerror = () => res([]);
+                            } catch (e) {
+                                res([]);
+                            }
+                        });
+                    }
+                }
+            } catch (e) {}
+
+            return {
+                clean,
+                allMatches: matches,
+                lidMatch,
+                foundChatId: foundChat?.id?._serialized,
+                loadResults,
+                totalMsgsInWA: msgsDetails.length,
+                messages: msgsDetails,
+                storeMsgsMatching: matchingStoreMsgs,
+                indexedDbMsgs: idbMsgs
+            };
+        }, targetNumber);
+
+        socket.emit('service_direct_inspect_chat_result', info);
+    } catch (e) {
+        socket.emit('service_direct_inspect_chat_result', { error: e.message });
     }
 });
 
