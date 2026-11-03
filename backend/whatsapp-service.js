@@ -1713,8 +1713,8 @@ socket.on('service_fetch_more_history', async (data) => {
         return;
     }
 
-    const { chatId, rawChatId, lastMsgId, limit = 40 } = data;
-    console.log(`[WA-Service] Fetching ${limit} messages for ${chatId}${lastMsgId ? ' before ' + lastMsgId : ' (latest)'}`);
+    const { chatId, rawChatId, lastMsgId, beforeTimestamp, limit = 40 } = data;
+    console.log(`[WA-Service] Fetching ${limit} messages for ${chatId}${lastMsgId ? ' before ' + lastMsgId : (beforeTimestamp ? ' before ' + beforeTimestamp : ' (latest)')}`);
 
     try {
         const cleanNumber = phoneFormatter.formatNumber(chatId) || String(chatId).replace(/[^\d]/g, '');
@@ -1723,9 +1723,10 @@ socket.on('service_fetch_more_history', async (data) => {
         console.log(`[WA-Service] History resolution: raw=${chatId}, clean=${cleanNumber}, finalJid=${finalChatId}`);
 
         let mappedMessages = [];
+        let browserResult = null;
 
         if (client?.pupPage) {
-            const browserResult = await client.pupPage.evaluate(async (targetJid, phoneNum, reqBeforeId, reqLimit) => {
+            browserResult = await client.pupPage.evaluate(async (targetJid, phoneNum, reqBeforeId, reqBeforeTimestamp, reqLimit) => {
                 try {
                     if (!window.Store?.Chat) return { success: false, reason: 'Store not ready' };
 
@@ -1778,51 +1779,7 @@ socket.on('service_fetch_more_history', async (data) => {
                         } catch (e) {}
                     }
 
-                    // 2. Open chat bottom to trigger lazy load in WhatsApp Web
-                    if (c && window.Store.Cmd?.openChatBottom) {
-                        try {
-                            await window.Store.Cmd.openChatBottom({ chat: c });
-                            await new Promise(r => setTimeout(r, 400));
-                        } catch (e) {}
-                    }
-
-                    // 3. Robust Adaptive Historical Loading via WhatsApp Web Stores
-                    if (c) {
-                        let attempts = 0;
-                        const maxAttempts = reqBeforeId ? 8 : (reqLimit > 40 ? 6 : 4);
-                        while (attempts < maxAttempts) {
-                            attempts++;
-                            let loadedCount = 0;
-                            try {
-                                if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
-                                    const res = await window.Store.ConversationMsgs.loadEarlierMsgs({ chat: c });
-                                    if (Array.isArray(res)) loadedCount = res.length;
-                                    else if (res && Array.isArray(res.msgs)) loadedCount = res.msgs.length;
-                                } else if (typeof c.loadEarlierMsgs === 'function') {
-                                    const res = await c.loadEarlierMsgs();
-                                    if (Array.isArray(res)) loadedCount = res.length;
-                                }
-                            } catch (e) {
-                                try {
-                                    // Fallback signature
-                                    const res = await window.Store.ConversationMsgs.loadEarlierMsgs(c, c.msgs);
-                                    if (Array.isArray(res)) loadedCount = res.length;
-                                } catch (e2) {
-                                    break;
-                                }
-                            }
-
-                            // Allow browser IndexedDB cursor & socket stanzas to resolve
-                            await new Promise(r => setTimeout(r, 200));
-
-                            const currentCount = c.msgs?.length || 0;
-                            if (currentCount >= reqLimit * 2) break;
-                            if (loadedCount === 0 && attempts >= 3) break;
-                        }
-                    }
-
-                    // 4. Gather messages from c.msgs and Store.Msg cache
-                    const msgMap = new Map();
+                    // Helper to serialize message ID consistently
                     const getSerializedId = (m) => {
                         if (!m) return null;
                         if (typeof m.id?.toString === 'function') {
@@ -1854,6 +1811,109 @@ socket.on('service_fetch_more_history', async (data) => {
                         if (m.type && IGNORED_TYPES.has(m.type)) return false;
                         return true;
                     };
+
+                    // Compute target timestamp in seconds (if provided)
+                    let targetSec = null;
+                    if (reqBeforeTimestamp) {
+                        targetSec = typeof reqBeforeTimestamp === 'number'
+                            ? (reqBeforeTimestamp > 1e11 ? Math.floor(reqBeforeTimestamp / 1000) : reqBeforeTimestamp)
+                            : Math.floor(new Date(reqBeforeTimestamp).getTime() / 1000);
+                        if (isNaN(targetSec)) targetSec = null;
+                    }
+
+                    const findAnchorIndex = (list) => {
+                        if (!reqBeforeId && targetSec === null) return -1;
+                        if (reqBeforeId) {
+                            const stanza = String(reqBeforeId).includes('_') ? String(reqBeforeId).split('_').pop() : String(reqBeforeId);
+                            const idx = list.findIndex(m => {
+                                const sId = getSerializedId(m);
+                                return sId === reqBeforeId || m.id?.id === reqBeforeId || m.id?.id === stanza || (sId && sId.includes(stanza));
+                            });
+                            if (idx !== -1) return idx;
+                        }
+                        if (targetSec !== null) {
+                            const idx = list.findIndex(m => (m.t || 0) >= targetSec);
+                            if (idx !== -1) return idx;
+                        }
+                        return -1;
+                    };
+
+                    // 2. Open chat bottom to trigger lazy load in WhatsApp Web if not loaded
+                    if (c && window.Store.Cmd?.openChatBottom) {
+                        try {
+                            await window.Store.Cmd.openChatBottom({ chat: c });
+                            await new Promise(r => setTimeout(r, 300));
+                        } catch (e) {}
+                    }
+
+                    // 3. Robust Adaptive Historical Loading via WhatsApp Web Stores
+                    if (c) {
+                        const loadEarlier = async (chat) => {
+                            try {
+                                if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
+                                    // Official whatsapp-web.js signature: (chat, chat.msgs)
+                                    const res = await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs);
+                                    if (Array.isArray(res)) return res.length;
+                                    if (res && Array.isArray(res.msgs)) return res.msgs.length;
+                                    if (res && typeof res === 'object') return 1;
+                                }
+                            } catch (e) {}
+                            try {
+                                if (typeof chat.loadEarlierMsgs === 'function') {
+                                    const res = await chat.loadEarlierMsgs();
+                                    if (Array.isArray(res)) return res.length;
+                                    if (res && Array.isArray(res.msgs)) return res.msgs.length;
+                                    return 1;
+                                }
+                            } catch (e) {}
+                            try {
+                                if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
+                                    const res = await window.Store.ConversationMsgs.loadEarlierMsgs({ chat });
+                                    if (Array.isArray(res)) return res.length;
+                                    if (res && Array.isArray(res.msgs)) return res.msgs.length;
+                                }
+                            } catch (e) {}
+                            return 0;
+                        };
+
+                        const shouldLoadMore = () => {
+                            const rawList = c.msgs?.getModelsArray ? c.msgs.getModelsArray() : (Array.isArray(c.msgs) ? c.msgs : []);
+                            const filteredList = rawList.filter(isValidMessage);
+                            filteredList.sort((a, b) => (a.t || 0) - (b.t || 0));
+
+                            if (reqBeforeId || targetSec !== null) {
+                                const anchorIdx = findAnchorIndex(filteredList);
+                                if (anchorIdx === -1) {
+                                    // Anchor not in memory yet (older than memory); need to load earlier
+                                    return true;
+                                }
+                                // Anchor found; need to load until we have enough messages before anchor
+                                return anchorIdx < reqLimit;
+                            }
+
+                            // No anchor: load until we have sufficient messages in memory
+                            return filteredList.length < reqLimit;
+                        };
+
+                        let attempts = 0;
+                        const maxAttempts = (reqBeforeId || targetSec !== null) ? 12 : 6;
+                        let consecutiveZero = 0;
+
+                        while (attempts < maxAttempts && shouldLoadMore()) {
+                            attempts++;
+                            const loaded = await loadEarlier(c);
+                            if (loaded === 0) {
+                                consecutiveZero++;
+                                if (consecutiveZero >= 2) break; // Reached beginning of chat on WA
+                            } else {
+                                consecutiveZero = 0;
+                            }
+                            await new Promise(r => setTimeout(r, 200));
+                        }
+                    }
+
+                    // 4. Gather messages from c.msgs and Store.Msg cache
+                    const msgMap = new Map();
 
                     // Ingest c.msgs
                     if (c && c.msgs) {
@@ -1887,21 +1947,19 @@ socket.on('service_fetch_more_history', async (data) => {
                     }
 
                     let msgs = Array.from(msgMap.values());
-                    // Sort ASC by timestamp
+                    // Sort ASC chronologically by timestamp
                     msgs.sort((a, b) => (a.t || 0) - (b.t || 0));
 
-                    // Filter before reqBeforeId if provided
-                    if (reqBeforeId) {
-                        const stanza = String(reqBeforeId).includes('_') ? String(reqBeforeId).split('_').pop() : String(reqBeforeId);
-                        const idx = msgs.findIndex(m => {
-                            const sId = getSerializedId(m);
-                            return sId === reqBeforeId || m.id?.id === reqBeforeId || m.id?.id === stanza || (sId && sId.includes(stanza));
-                        });
-                        if (idx > 0) {
-                            msgs = msgs.slice(0, idx);
-                        } else if (idx === 0) {
-                            // Anchor is the oldest message in memory; no earlier messages exist
+                    // Filter before anchor if scrolling up
+                    if (reqBeforeId || targetSec !== null) {
+                        const anchorIdx = findAnchorIndex(msgs);
+                        if (anchorIdx > 0) {
+                            msgs = msgs.slice(0, anchorIdx);
+                        } else if (anchorIdx === 0) {
+                            // Anchor is the earliest message in chat
                             msgs = [];
+                        } else if (targetSec !== null) {
+                            msgs = msgs.filter(m => (m.t || 0) < targetSec);
                         }
                     }
 
@@ -1977,11 +2035,22 @@ socket.on('service_fetch_more_history', async (data) => {
                         });
                     }
 
-                    return { success: true, messages: results };
+                    const debugMeta = {
+                        cFound: !!c,
+                        cId: c?.id?._serialized,
+                        cMsgsCount: c?.msgs?.length,
+                        returnedCount: results.length
+                    };
+
+                    return { success: true, messages: results, debug: debugMeta };
                 } catch (err) {
                     return { success: false, reason: err.message || String(err) };
                 }
-            }, finalChatId, cleanNumber, lastMsgId, limit);
+            }, finalChatId, cleanNumber, lastMsgId, beforeTimestamp, limit);
+
+            if (browserResult?.debug) {
+                console.log('[WA-Service] 🔬 Store Debug Meta:', JSON.stringify(browserResult.debug));
+            }
 
             if (browserResult?.success && Array.isArray(browserResult.messages)) {
                 console.log(`[WA-Service] ✅ Successfully fetched ${browserResult.messages.length} messages directly from WhatsApp Web`);
@@ -1997,7 +2066,8 @@ socket.on('service_fetch_more_history', async (data) => {
             success: true,
             chatId,
             rawChatId: rawChatId || chatId,
-            messages: mappedMessages
+            messages: mappedMessages,
+            debug: browserResult?.debug
         });
 
         startWatchdog();

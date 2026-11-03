@@ -1288,6 +1288,42 @@ io.on('connection', async (socket) => {
         console.log(`[Hub] Requesting more history for ${cleanNumber} (Last ID: ${lastMsgId})`);
 
         try {
+            let beforeTimestamp = data.beforeTimestamp || null;
+            let waLastMsgId = lastMsgId;
+
+            if (lastMsgId) {
+                try {
+                    let msgRow = null;
+                    const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
+                    if (isNumeric) {
+                        msgRow = await db.getMessageById(Number(lastMsgId));
+                    } else {
+                        msgRow = await new Promise(r => {
+                            db.get('SELECT * FROM messages WHERE whatsapp_id = ? LIMIT 1', [String(lastMsgId)], (e, row) => r(row));
+                        });
+                    }
+
+                    if (msgRow) {
+                        if (msgRow.timestamp) beforeTimestamp = msgRow.timestamp;
+                        if (msgRow.whatsapp_id && !msgRow.whatsapp_id.startsWith('WA_SENT_')) {
+                            waLastMsgId = msgRow.whatsapp_id;
+                        } else {
+                            // Find closest real whatsapp_id before or at this timestamp
+                            const realRow = await new Promise(r => {
+                                db.get(`
+                                    SELECT whatsapp_id, timestamp FROM messages 
+                                    WHERE number = ? AND whatsapp_id IS NOT NULL AND whatsapp_id NOT LIKE 'WA_SENT_%' AND timestamp <= ?
+                                    ORDER BY timestamp DESC, id DESC LIMIT 1
+                                `, [cleanNumber, msgRow.timestamp || new Date().toISOString()], (e, row) => r(row));
+                            });
+                            if (realRow?.whatsapp_id) {
+                                waLastMsgId = realRow.whatsapp_id;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            }
+
             // Priority 1: Check Local Database for fast response
             const localHistory = await db.getChatHistory(cleanNumber, lastMsgId, limit);
 
@@ -1302,19 +1338,15 @@ io.on('connection', async (socket) => {
             }
 
             // Priority 2: Request from WhatsApp Service (to sync latest messages or fetch older WhatsApp backlog)
-            console.log(`[Hub] Syncing history with WA service for ${cleanNumber}${lastMsgId ? ' before ' + lastMsgId : ' (latest)'}`);
-            let waLastMsgId = lastMsgId;
-            if (lastMsgId && (!isNaN(Number(lastMsgId)) || typeof lastMsgId === 'number')) {
-                try {
-                    const msgRow = await db.getMessageById(Number(lastMsgId));
-                    if (msgRow?.whatsapp_id) {
-                        waLastMsgId = msgRow.whatsapp_id;
-                    }
-                } catch (e) {
-                    // Fallback to original
-                }
-            }
-            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId, lastMsgId: waLastMsgId, limit: Math.max(limit, 40) });
+            console.log(`[Hub] Syncing history with WA service for ${cleanNumber}${waLastMsgId ? ' before ' + waLastMsgId : (beforeTimestamp ? ' before ' + beforeTimestamp : ' (latest)')}`);
+            io.emit('service_fetch_more_history', { 
+                ...data, 
+                chatId: cleanNumber, 
+                rawChatId: data.rawChatId || chatId, 
+                lastMsgId: waLastMsgId, 
+                beforeTimestamp, 
+                limit: Math.max(limit, 40) 
+            });
         } catch (err) {
             console.error('[Hub] Local history fetch error:', err);
             // Fallback to service on error

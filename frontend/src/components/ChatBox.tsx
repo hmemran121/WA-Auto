@@ -513,6 +513,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 chatId: normalizePhone(selectedChat) || selectedChat,
                 rawChatId: selectedChat,
                 lastMsgId: firstMsgId,
+                beforeTimestamp: firstMsg.timestamp,
                 limit: 30
             });
         }

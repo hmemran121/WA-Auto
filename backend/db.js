@@ -878,6 +878,23 @@ const dbUtils = {
                 }
                 return existing;
             }
+
+            // Link temporary offline sent messages (WA_SENT_...) to their real WhatsApp ID
+            if (!whatsappId.startsWith('WA_SENT_') && type === 'sent' && hasText) {
+                const tempMatch = await new Promise((resolve) => {
+                    db.get(`
+                        SELECT id, status FROM messages 
+                        WHERE number = ? AND type = 'sent' AND text = ? AND (whatsapp_id LIKE 'WA_SENT_%' OR whatsapp_id IS NULL)
+                        ORDER BY id DESC LIMIT 1
+                    `, [cleanNumber, text], (err, row) => resolve(row));
+                });
+                if (tempMatch) {
+                    await new Promise((res) => {
+                        db.run('UPDATE messages SET whatsapp_id = ?, status = ? WHERE id = ?', [whatsappId, status || tempMatch.status, tempMatch.id], () => res());
+                    });
+                    return { id: tempMatch.id, status: status || tempMatch.status };
+                }
+            }
         }
 
         try {
@@ -1044,38 +1061,50 @@ const dbUtils = {
     },
     getChatHistory: (number, lastMsgId = null, limit = 30) => {
         const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            let query = `
-                SELECT m.*, m.quoted_msg_body as quotedMsg, c.name as contactName 
-                FROM messages m 
-                LEFT JOIN customers c ON m.number = c.number 
-                WHERE m.number = ?
-                  AND ((m.text IS NOT NULL AND TRIM(m.text) != '') OR (m.media_path IS NOT NULL AND TRIM(m.media_path) != ''))
-        `;
-            const params = [cleanNumber];
-
-            if (lastMsgId) {
-                // Fetch messages with ID less than the anchor message to go back in history.
-                // Prevent PostgreSQL integer cast error if lastMsgId is a WhatsApp stanza string.
-                const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
-                if (isNumeric) {
-                    query += ` AND m.id < (SELECT id FROM messages WHERE id = ? OR whatsapp_id = ? LIMIT 1)`;
-                    params.push(Number(lastMsgId), String(lastMsgId));
-                } else {
-                    query += ` AND m.id < (SELECT id FROM messages WHERE whatsapp_id = ? LIMIT 1)`;
-                    params.push(String(lastMsgId));
+        return new Promise(async (resolve, reject) => {
+            try {
+                let anchorRow = null;
+                if (lastMsgId) {
+                    const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
+                    if (isNumeric) {
+                        anchorRow = await new Promise(r => {
+                            db.get('SELECT id, timestamp FROM messages WHERE id = ? OR whatsapp_id = ? LIMIT 1', [Number(lastMsgId), String(lastMsgId)], (e, row) => r(row));
+                        });
+                    } else {
+                        anchorRow = await new Promise(r => {
+                            db.get('SELECT id, timestamp FROM messages WHERE whatsapp_id = ? LIMIT 1', [String(lastMsgId)], (e, row) => r(row));
+                        });
+                    }
                 }
-            }
 
-            query += ` ORDER BY m.id DESC LIMIT ? `;
-            params.push(limit);
+                let query = `
+                    SELECT m.*, m.quoted_msg_body as quotedMsg, c.name as contactName 
+                    FROM messages m 
+                    LEFT JOIN customers c ON m.number = c.number 
+                    WHERE m.number = ?
+                      AND ((m.text IS NOT NULL AND TRIM(m.text) != '') OR (m.media_path IS NOT NULL AND TRIM(m.media_path) != ''))
+                `;
+                const params = [cleanNumber];
 
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else {
+                if (anchorRow && anchorRow.timestamp) {
+                    // Strict chronological pagination: fetch messages before the anchor message
+                    query += ` AND (m.timestamp < ? OR (m.timestamp = ? AND m.id < ?)) `;
+                    params.push(anchorRow.timestamp, anchorRow.timestamp, anchorRow.id);
+                } else if (lastMsgId) {
+                    const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
+                    if (isNumeric) {
+                        query += ` AND m.id < ? `;
+                        params.push(Number(lastMsgId));
+                    }
+                }
+
+                query += ` ORDER BY m.timestamp DESC, m.id DESC LIMIT ? `;
+                params.push(limit);
+
+                db.all(query, params, (err, rows) => {
+                    if (err) return reject(err);
                     // Map database results and ensure they are Old-to-New (ASC)
-                    // Rows are fetched DESC, so we reverse them
-                    const mapped = rows.map(row => {
+                    const mapped = (rows || []).map(row => {
                         let ack = 1;
                         if (row.status === 'read') ack = 3;
                         else if (row.status === 'delivered') ack = 2;
@@ -1089,8 +1118,10 @@ const dbUtils = {
                         };
                     }).reverse();
                     resolve(mapped);
-                }
-            });
+                });
+            } catch (err) {
+                reject(err);
+            }
         });
     },
     bulkDeleteMessages: (ids) => {
