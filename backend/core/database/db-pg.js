@@ -11,7 +11,7 @@ const pgConfig = {
     password: process.env.PG_PASSWORD || 'postgres',
     max: parseInt(process.env.PG_MAX_POOL || '20', 10), // Max concurrent connections in pool
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000, // Resilient timeout for cold start / wake-up
 };
 
 // If DATABASE_URL is provided, prefer it (e.g., standard cloud URI)
@@ -21,27 +21,37 @@ const pool = process.env.DATABASE_URL
 
 // Pool-level error catcher
 pool.on('error', (err) => {
-    console.error('[CRITICAL] 💥 Unexpected error on idle PostgreSQL client:', err);
+    console.error('[CRITICAL] 💥 Unexpected error on idle PostgreSQL client:', err.message || err);
 });
 
 /**
- * Execute a query with automatic connection checkout and timing
+ * Execute a query with automatic connection checkout, timing, and transient retry
  * @param {string} text - SQL statement
  * @param {Array} params - Query parameters
+ * @param {number} retries - Number of retry attempts on transient disconnects
  * @returns {Promise<any>}
  */
-const query = async (text, params = []) => {
+const query = async (text, params = [], retries = 2) => {
     const start = Date.now();
-    try {
-        const res = await pool.query(text, params);
-        const duration = Date.now() - start;
-        if (process.env.DEBUG_SQL === 'true') {
-            console.log(`[PG-DEBUG] executed query: { duration: ${duration}ms, rows: ${res.rowCount} }`);
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+            const res = await pool.query(text, params);
+            const duration = Date.now() - start;
+            if (process.env.DEBUG_SQL === 'true') {
+                console.log(`[PG-DEBUG] executed query: { duration: ${duration}ms, rows: ${res.rowCount} }`);
+            }
+            return res;
+        } catch (err) {
+            const isTransient = /connection terminated|timeout|ECONNREFUSED|ECONNRESET/i.test(err.message || '');
+            if (isTransient && attempt < retries) {
+                const backoff = (attempt + 1) * 1000;
+                console.warn(`[PG-RETRY] Transient connection error ("${err.message}"). Retrying query in ${backoff}ms (Attempt ${attempt + 1}/${retries})...`);
+                await new Promise(r => setTimeout(r, backoff));
+                continue;
+            }
+            console.error(`[PG-ERROR] Query failed: "${text.substring(0, 100)}..."`, err.message);
+            throw err;
         }
-        return res;
-    } catch (err) {
-        console.error(`[PG-ERROR] Query failed: "${text.substring(0, 100)}..."`, err.message);
-        throw err;
     }
 };
 
