@@ -12,7 +12,8 @@
         "start": "node --max-old-space-size=512 --expose-gc backend/server.js",
         "whatsapp": "cd backend && npm run service",
         "dev:full": "concurrently \"npm run start\" \"npm run whatsapp\" \"npm run frontend\" \"npm run watchdog\"",
-        "test": "npm --prefix backend run test -- tests/unit/ tests/integration/enterprise_api.test.js"
+        "test": "npm --prefix backend test",
+        "typecheck": "npm --prefix frontend run typecheck:ratchet"
     },
     "devDependencies": {
         "concurrently": "^8.2.2"

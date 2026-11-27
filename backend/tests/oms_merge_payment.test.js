@@ -3,6 +3,7 @@ process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../server');
 const db = require('../db');
+const { truncateTables } = require('./helpers/test-db');
 
 describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
     const testCustomer = '8801712345678';
@@ -12,10 +13,7 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
     });
 
     beforeEach(async () => {
-        const tables = ['orders', 'customers', 'order_payments', 'order_logs'];
-        for (const table of tables) {
-            await new Promise((resolve) => db.run(`DELETE FROM ${table}`, () => resolve()));
-        }
+        await truncateTables(['orders', 'customers', 'order_payments', 'order_logs']);
     });
 
     test('Should NOT lose existing payments when orders are merged', async () => {

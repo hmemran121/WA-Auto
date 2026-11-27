@@ -1,6 +1,7 @@
 const { Pool } = require('pg');
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '../../.env') });
+const { assertSafeTestDatabase } = require('./test-db-guard');
+require('dotenv').config({ path: path.join(__dirname, '../../.env'), quiet: true });
 
 // PostgreSQL Configuration
 const pgConfig = {
@@ -13,6 +14,11 @@ const pgConfig = {
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000, // Resilient timeout for cold start / wake-up
 };
+
+// Hard stop: in a test context only *_test databases are allowed (see test-db-guard.js)
+assertSafeTestDatabase(
+    process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL } : pgConfig
+);
 
 // If DATABASE_URL is provided, prefer it (e.g., standard cloud URI)
 const pool = process.env.DATABASE_URL

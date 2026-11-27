@@ -3,6 +3,7 @@ process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../server');
 const db = require('../db');
+const { truncateTables } = require('./helpers/test-db');
 const fs = require('fs');
 const path = require('path');
 
@@ -23,10 +24,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
 
     beforeEach(async () => {
         // Clean up tables for fresh test
-        const tables = ['orders', 'customers', 'order_payments', 'outgoing_queue'];
-        for (const table of tables) {
-            await new Promise((resolve) => db.run(`DELETE FROM ${table}`, () => resolve()));
-        }
+        await truncateTables(['orders', 'customers', 'order_payments', 'outgoing_queue']);
     });
 
     /**

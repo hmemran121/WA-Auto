@@ -13,6 +13,17 @@ process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../server');
 const db = require('../db');
+const { truncateTables, testQuery } = require('./helpers/test-db');
+
+// PostgreSQL ports of the old SQLite helpers (ai_products became intelligent_product_catalog)
+const insertProduct = async ([name, price, stock, variants]) =>
+    (await testQuery(
+        "INSERT INTO intelligent_product_catalog (name, price, stock_quantity, variants, source) VALUES ($1, $2, $3, $4, 'manual') RETURNING id",
+        [name, String(price), stock, variants]
+    )).rows[0].id;
+const getProductColumn = async (column, id) =>
+    (await testQuery(`SELECT ${column} FROM intelligent_product_catalog WHERE id = $1`, [id])).rows[0];
+const parseJson = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 const fs = require('fs');
 const path = require('path');
 
@@ -22,7 +33,8 @@ jest.mock('../whatsapp-service', () => ({
     getState: jest.fn().mockReturnValue('ready')
 }));
 
-const REPORT_PATH = path.join(__dirname, 'oms_integrity_report.md');
+// Written to the OS temp dir so test runs never modify tracked files (override with OMS_REPORT_PATH)
+const REPORT_PATH = process.env.OMS_REPORT_PATH || path.join(require('os').tmpdir(), 'oms_integrity_report.md');
 const testResults = [];
 
 function logResult(scenario, check, status, details = '') {
@@ -71,24 +83,15 @@ describe('OMS Production-Grade Integrity Suite', () => {
         await new Promise(r => setTimeout(r, 500));
         
         // Setup initial products
-        await new Promise((resolve) => db.run(`DELETE FROM ai_products`, () => resolve()));
-        await new Promise((resolve) => db.run(`DELETE FROM orders`, () => resolve()));
-        await new Promise((resolve) => db.run(`DELETE FROM customers`, () => resolve()));
-        await new Promise((resolve) => db.run(`DELETE FROM order_payments`, () => resolve()));
+        await truncateTables(['intelligent_product_catalog', 'orders', 'customers', 'order_payments']);
 
         // Insert test products
-        simpleProductId = await new Promise((resolve) => {
-            db.run(`INSERT INTO ai_products (name, price, stock_quantity, variants, category_id, source) VALUES (?, ?, ?, ?, ?, ?)`,
-            ['Simple Gadget', 1000, 50, '[]', 1, 'manual'], function() { resolve(this.lastID); });
-        });
+        simpleProductId = await insertProduct(['Simple Gadget', 1000, 50, '[]']);
 
-        variantProductId = await new Promise((resolve) => {
-            db.run(`INSERT INTO ai_products (name, price, stock_quantity, variants, category_id, source) VALUES (?, ?, ?, ?, ?, ?)`,
-            ['Premium T-Shirt', 1500, 100, JSON.stringify([
+        variantProductId = await insertProduct(['Premium T-Shirt', 1500, 100, JSON.stringify([
                 { name: 'Red', price: 1500, stock: 40 },
                 { name: 'Blue', price: 1500, stock: 60 }
-            ]), 1, 'manual'], function() { resolve(this.lastID); });
-        });
+            ])]);
     });
 
     afterAll(async () => {
@@ -119,9 +122,9 @@ describe('OMS Production-Grade Integrity Suite', () => {
         logResult('Lifecycle', 'Order Creation', 'PASS', `Order #${orderId} created.`);
 
         // 2. Verify Stock Deduction
-        const simpleProd = await new Promise(r => db.get(`SELECT stock_quantity FROM ai_products WHERE id = ?`, [simpleProductId], (err, row) => r(row)));
-        const variantProd = await new Promise(r => db.get(`SELECT variants FROM ai_products WHERE id = ?`, [variantProductId], (err, row) => r(row)));
-        const variants = JSON.parse(variantProd.variants);
+        const simpleProd = await getProductColumn('stock_quantity', simpleProductId);
+        const variantProd = await getProductColumn('variants', variantProductId);
+        const variants = parseJson(variantProd.variants);
         const redStock = variants.find(v => v.name === 'Red').stock;
 
         if (simpleProd.stock_quantity === 48 && redStock === 39) {
@@ -134,9 +137,9 @@ describe('OMS Production-Grade Integrity Suite', () => {
         await request(app).patch(`/api/oms/orders/${orderId}/status`).send({ status: 'cancelled' });
         
         // 4. Verify Stock Reversion
-        const simpleProdRev = await new Promise(r => db.get(`SELECT stock_quantity FROM ai_products WHERE id = ?`, [simpleProductId], (err, row) => r(row)));
-        const variantProdRev = await new Promise(r => db.get(`SELECT variants FROM ai_products WHERE id = ?`, [variantProductId], (err, row) => r(row)));
-        const variantsRev = JSON.parse(variantProdRev.variants);
+        const simpleProdRev = await getProductColumn('stock_quantity', simpleProductId);
+        const variantProdRev = await getProductColumn('variants', variantProductId);
+        const variantsRev = parseJson(variantProdRev.variants);
         const redStockRev = variantsRev.find(v => v.name === 'Red').stock;
 
         if (simpleProdRev.stock_quantity === 50 && redStockRev === 40) {
@@ -226,7 +229,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         }
 
         // Check if stock is exactly 50 - 10 = 40 (assuming previous tests restored stock)
-        const finalProd = await new Promise(r => db.get(`SELECT stock_quantity FROM ai_products WHERE id = ?`, [simpleProductId], (err, row) => r(row)));
+        const finalProd = await getProductColumn('stock_quantity', simpleProductId);
         if (finalProd.stock_quantity <= 40) { // Might be less if other tests ran, but let's check relative to known start
             logResult('Load Test', 'Stock Consistency', 'PASS', `Final stock quantity: ${finalProd.stock_quantity}`);
         } else {

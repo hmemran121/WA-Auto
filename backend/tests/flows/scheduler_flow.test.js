@@ -28,6 +28,11 @@ describe('Scheduler Flow Integration Tests (Set Countdown)', () => {
     let mockIo;
     let mockDb;
 
+    // Tests that switch to fake timers must never leak them into the next test, even on failure
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
     beforeEach(() => {
         mockIo = {
             emit: jest.fn((event, data) => {
@@ -144,15 +149,12 @@ describe('Scheduler Flow Integration Tests (Set Countdown)', () => {
 
         const p = scheduler.runCampaign(mockIo, { id: 407, _recoveredTargets: [{ phone: '1' }] }, mockDb);
 
-        // Let it start and hit sendWithAck
-        await Promise.resolve();
-
-        // Fast-forward past 30s timeout
-        jest.advanceTimersByTime(31000);
+        // Fast-forward past the 30s ACK timeout. The async variant also flushes the promise
+        // chain between timers, so the timer created inside sendWithAck is actually reached.
+        await jest.advanceTimersByTimeAsync(31000);
 
         await p;
         expect(mockIo.emit).toHaveBeenCalledWith('service_send_message', expect.any(Object));
-        jest.useRealTimers();
     });
 
     it('should cover retry logic logic', async () => {
@@ -164,15 +166,11 @@ describe('Scheduler Flow Integration Tests (Set Countdown)', () => {
 
         const p = scheduler.runCampaign(mockIo, { id: 415, _recoveredTargets: [{ phone: '1' }] }, mockDb);
 
-        // Trigger first fail
-        await Promise.resolve();
-        jest.advanceTimersByTime(100);
-
-        // Fast-forward 5 mins to trigger retry
-        jest.advanceTimersByTime(300001);
+        // Trigger first fail, then fast-forward 5 mins to trigger the retry
+        await jest.advanceTimersByTimeAsync(100);
+        await jest.advanceTimersByTimeAsync(300001);
 
         await p;
-        jest.useRealTimers();
     });
 
     it('should cover target resolution branches', async () => {
@@ -260,10 +258,11 @@ describe('Scheduler Flow Integration Tests (Set Countdown)', () => {
     it('should cover sendWithAck settled branches', async () => {
         // Trigger late ack after settled (for coverage of 'if (settled) return')
         let capturedReqId;
-        mockIo.emit = jest.fn((e, d) => { capturedReqId = d.reqId; });
+        mockIo.emit = jest.fn((e, d) => { if (e === 'service_send_message') capturedReqId = d.reqId; });
 
         const p = scheduler.runCampaign(mockIo, { id: 530, _recoveredTargets: [{ phone: '1' }] }, mockDb);
-        await Promise.resolve();
+        // Wait until the campaign has actually emitted the send (several awaits happen first)
+        for (let i = 0; i < 200 && !capturedReqId; i++) await new Promise((r) => setImmediate(r));
 
         // Success
         schedulerBus.emit('scheduler_msg_sent', { reqId: capturedReqId });
