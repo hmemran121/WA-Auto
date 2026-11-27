@@ -611,7 +611,7 @@ export default function OMSView() {
                 setIsEditingManifest(false);
                 if (data.order) {
                     setSelectedOrder(data.order);
-                    fetchDebtChain(id);
+                    fetchDebtChain(selectedOrder.id);
                 }
                 fetchOrders();
             }

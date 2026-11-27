@@ -10,7 +10,7 @@
     "watchdog": "node resource-watchdog.js",
     "test": "cross-env NODE_ENV=test jest --runInBand --forceExit",
     "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand --forceExit",
-    "test:quarantine": "cross-env NODE_ENV=test RUN_QUARANTINED=1 jest --runInBand --forceExit tests/oms_ tests/flows/real_data",
+    "test:quarantine": "cross-env NODE_ENV=test RUN_QUARANTINED=1 jest --runInBand --forceExit tests/flows/real_data",
     "test:db:reset": "cross-env NODE_ENV=test node scripts/db/reset-test-db.js",
     "db:migrate": "node scripts/db/migrate.js"
   },

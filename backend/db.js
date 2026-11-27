@@ -1,6 +1,8 @@
 const path = require('path');
 const { formatNumber } = require('./utils/phoneFormatter');
-const { PostgresAdapter } = require('./core/database/db-adapter');
+const { toMoney } = require('./utils/money');
+const { parseJson } = require('./utils/json');
+const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 
 const DB_DRIVER = process.env.DB_DRIVER || 'postgres';
 let db;
@@ -27,7 +29,9 @@ const processQueue = async () => {
     dbProcessing = true;
     const { task, resolve, reject } = dbQueue.shift();
     try {
-        const result = await task();
+        // Each queued task starts with no transaction scope, so it can never join (or be committed
+        // with) a transaction opened by whatever code happened to trigger processQueue().
+        const result = await runOutsideTransaction(() => task());
         resolve(result);
     } catch (err) {
         reject(err);
@@ -41,6 +45,13 @@ const enqueue = (task) => new Promise((resolve, reject) => {
     dbQueue.push({ task, resolve, reject });
     processQueue();
 });
+
+/**
+ * COMMIT the current db.serialize() transaction and continue only if it really committed.
+ * (A bare db.run('COMMIT') followed by resolve() reported success even when PostgreSQL had rolled
+ * the transaction back because an earlier statement failed.)
+ */
+const commitThen = (onCommitted, onFailed) => db.run('COMMIT', (err) => (err ? onFailed(err) : onCommitted()));
 
 // [ENTERPRISE STOCK ENGINE] - Standalone helper for robust inventory sync
 const _adjustStockInternal = async (items, type = 'deduct') => {
@@ -56,7 +67,7 @@ const _adjustStockInternal = async (items, type = 'deduct') => {
                 if ((item.variant || item.variantName) && product.variants) {
                     try {
                         const vName = (item.variantName || item.variant).toString().trim();
-                        let vObj = JSON.parse(product.variants);
+                        let vObj = parseJson(product.variants);
                         let vItems = Array.isArray(vObj) ? vObj : (vObj.items || []);
                         let matchFound = false;
                         vItems = vItems.map((v, i) => {
@@ -1228,7 +1239,7 @@ const dbUtils = {
             db.get('SELECT saved_addresses FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
                 if (err) return reject(err);
                 let addresses = [];
-                try { addresses = JSON.parse(row?.saved_addresses || '[]'); } catch (e) { }
+                try { addresses = parseJson(row?.saved_addresses, []); } catch (e) { }
 
                 if (action === 'add') {
                     // Check if address already exists
@@ -1394,7 +1405,7 @@ const dbUtils = {
                     db.get('SELECT tags FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
                         if (row) {
                             let currentTags = [];
-                            try { currentTags = JSON.parse(row.tags || '[]'); } catch (e) {}
+                            try { currentTags = parseJson(row.tags, []); } catch (e) {}
                             const newTags = Array.from(new Set([...currentTags, ...mergedData.tags]));
                             db.run('UPDATE customers SET tags = ? WHERE number = ?', [JSON.stringify(newTags), cleanNumber]);
                         }
@@ -1889,7 +1900,7 @@ c.tags,
                     const tagMap = {};
                     rows.forEach(row => {
                         let tags = [];
-                        try { tags = JSON.parse(row.tags || '[]'); } catch (e) { }
+                        try { tags = parseJson(row.tags, []); } catch (e) { }
                         if (!Array.isArray(tags)) tags = [];
 
                         if (tags.length === 0) tags = ['Untagged'];
@@ -2498,8 +2509,8 @@ ta.template_id,
                         db.run("ROLLBACK");
                         reject(err);
                     } else {
-                        db.run("COMMIT");
-                        resolve({ success: this.changes > 0 });
+                        const ok = this.changes > 0;
+                        commitThen(() => resolve({ success: ok }), reject);
                     }
                 });
             });
@@ -2642,7 +2653,7 @@ ta.template_id,
 
     setSetting: (key, value) => {
         return new Promise((resolve, reject) => {
-            db.run(`INSERT OR REPLACE INTO app_settings(key, value) VALUES(?, ?)`, [key, String(value)], function (err) {
+            db.run(`INSERT INTO app_settings(key, value) VALUES(?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [key, String(value)], function (err) {
                 if (err) reject(err);
                 else resolve({ success: true });
             });
@@ -2667,9 +2678,13 @@ ta.template_id,
         const { id, type, current_index, total_count, status, target_data, payload, respect_execution_windows = 1 } = data;
         return new Promise((resolve, reject) => {
             const stmt = db.prepare(`
-                INSERT OR REPLACE INTO active_executions(
+                INSERT INTO active_executions(
             id, type, current_index, total_count, status, target_data, payload, respect_execution_windows, updated_at
         ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT (id) DO UPDATE SET type = EXCLUDED.type, current_index = EXCLUDED.current_index,
+                total_count = EXCLUDED.total_count, status = EXCLUDED.status, target_data = EXCLUDED.target_data,
+                payload = EXCLUDED.payload, respect_execution_windows = EXCLUDED.respect_execution_windows,
+                updated_at = CURRENT_TIMESTAMP
             `);
             stmt.run(id, type, current_index, total_count, status, JSON.stringify(target_data), JSON.stringify(payload), respect_execution_windows, function (err) {
                 if (err) reject(err);
@@ -2686,8 +2701,8 @@ ta.template_id,
                 else {
                     const parsed = rows.map(r => ({
                         ...r,
-                        target_data: JSON.parse(r.target_data),
-                        payload: JSON.parse(r.payload)
+                        target_data: parseJson(r.target_data),
+                        payload: parseJson(r.payload)
                     }));
                     resolve(parsed);
                 }
@@ -2738,7 +2753,8 @@ ta.template_id,
         return new Promise((resolve, reject) => {
             const { hash, url, type, filename, is_protected = 0 } = asset;
             db.run(
-                `INSERT OR REPLACE INTO media_assets(hash, url, type, filename, is_protected, created_at) VALUES(?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+                `INSERT INTO media_assets(hash, url, type, filename, is_protected, created_at) VALUES(?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                 ON CONFLICT (hash) DO UPDATE SET url = EXCLUDED.url, type = EXCLUDED.type, filename = EXCLUDED.filename, is_protected = EXCLUDED.is_protected`,
                 [hash, url, type, filename, is_protected],
                 function (err) {
                     if (err) reject(err);
@@ -3268,7 +3284,7 @@ ta.template_id,
                 db.run('UPDATE intelligent_product_catalog SET category_id = NULL WHERE category_id = ?', [id]);
                 db.run('DELETE FROM product_categories WHERE id = ?', [id], function (err) {
                     if (err) { db.run('ROLLBACK'); reject(err); }
-                    else { db.run('COMMIT'); resolve({ success: true }); }
+                    else { commitThen(() => resolve({ success: true }), reject); }
                 });
             });
         });
@@ -3287,6 +3303,8 @@ ta.template_id,
     addToFrontier: (processId, url, status = 'pending') => {
         const urlHash = require('crypto').createHash('md5').update(url).digest('hex');
         return new Promise((resolve, reject) => {
+            // NOTE: crawler_frontier has no UNIQUE(process_id, url_hash) on PostgreSQL, so this cannot upsert;
+            // the adapter turns it into a plain insert (ON CONFLICT DO NOTHING on the id PK). Tracked for Phase B.
             const stmt = db.prepare(`INSERT OR REPLACE INTO crawler_frontier(process_id, url_hash, url, status) VALUES(?, ?, ?, ?)`);
             stmt.run(processId, urlHash, url, status, function (err) {
                 if (err) reject(err);
@@ -3618,7 +3636,7 @@ ta.template_id,
                 if (err) reject(err);
                 else {
                     if (!row) return resolve({ name: 'Guest', engagement: 'new', history: null, last_order: null });
-                    const tags = JSON.parse(row.tags || '[]');
+                    const tags = parseJson(row.tags, []);
                     const engagement = row.engagement_score > 50 ? 'VIP' : (row.engagement_score > 10 ? 'Regular' : 'New');
                     resolve({
                         name: row.name || 'Friend',
@@ -3665,7 +3683,7 @@ ta.template_id,
                     )
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `, [
-                    customer_number, status || 'pending', total_amount, JSON.stringify(items || []),
+                    customer_number, status || 'pending', toMoney(total_amount, 0), JSON.stringify(items || []),
                     delivery_charge || 0, discount || 0, order_notes || null, shipping_address || null,
                     tracking_id, scheduled_delivery
                 ], function(err) {
@@ -3685,7 +3703,7 @@ ta.template_id,
                                 db.get("SELECT stock_quantity, variants FROM intelligent_product_catalog WHERE id = ?", [item.id], (err, product) => {
                                     if (err || !product) {
                                         completed++;
-                                        if (completed === items.length) { db.run("COMMIT"); resolve({ id: orderId }); }
+                                        if (completed === items.length) { commitThen(() => resolve({ id: orderId }), reject); }
                                         return;
                                     }
 
@@ -3717,8 +3735,7 @@ ta.template_id,
                                         () => {
                                             completed++;
                                             if (completed === items.length) {
-                                                db.run("COMMIT");
-                                                resolve({ id: orderId });
+                                                commitThen(() => resolve({ id: orderId }), reject);
                                             }
                                         }
                                     );
@@ -3726,14 +3743,12 @@ ta.template_id,
                             } else {
                                 completed++;
                                 if (completed === items.length) {
-                                    db.run("COMMIT");
-                                    resolve({ id: orderId });
+                                    commitThen(() => resolve({ id: orderId }), reject);
                                 }
                             }
                         });
                     } else {
-                        db.run("COMMIT");
-                        resolve({ id: orderId });
+                        commitThen(() => resolve({ id: orderId }), reject);
                     }
                 });
             });
@@ -3761,7 +3776,7 @@ ta.template_id,
                     if ((item.variant || item.variantName) && product.variants) {
                         try {
                             const vName = (item.variantName || item.variant).toString().trim();
-                            let vObj = JSON.parse(product.variants);
+                            let vObj = parseJson(product.variants);
                             let vItems = Array.isArray(vObj) ? vObj : (vObj.items || []);
                             
                             let matchFound = false;
@@ -3797,7 +3812,7 @@ ta.template_id,
                 db.get("SELECT status, items, customer_number, total_amount, amount_paid FROM orders WHERE id = ?", [id], async (err, order) => {
                     if (err || !order) { db.run("ROLLBACK"); return reject(err || new Error("Order not found")); }
                     const oldStatus = order.status;
-                    const items = JSON.parse(order.items || '[]');
+                    const items = parseJson(order.items, []);
                     const isNowInactive = ['cancelled', 'returned'].includes(status);
                     const wasActive = !['cancelled', 'returned', 'merged'].includes(oldStatus);
                     
@@ -3822,10 +3837,11 @@ ta.template_id,
 
                         db.run(`UPDATE orders SET ${fields.join(', ')} WHERE id = ?`, params, function(uErr) {
                             if (uErr) { db.run("ROLLBACK"); return reject(uErr); }
-                            db.run("COMMIT");
-                            const socketIo = global.io;
-                            if (socketIo) socketIo.emit('intelligent_products_changed');
-                            resolve({ success: true, changes: this.changes });
+                            const changes = this.changes;
+                            commitThen(() => {
+                                if (global.io) global.io.emit('intelligent_products_changed');
+                                resolve({ success: true, changes });
+                            }, reject);
                         });
                     } catch (e) {
                         db.run("ROLLBACK");
@@ -3851,17 +3867,17 @@ ta.template_id,
                 db.run("BEGIN TRANSACTION");
                 db.get("SELECT items FROM orders WHERE id = ?", [id], async (err, order) => {
                     if (err || !order) { db.run("ROLLBACK"); return reject(err || new Error("Order not found")); }
-                    const currentItems = JSON.parse(order.items || '[]');
+                    const currentItems = parseJson(order.items, []);
                     try {
                         await _adjustStockInternal(currentItems, 'return');
                         await _adjustStockInternal(newItems, 'deduct');
                         db.run(`UPDATE orders SET items = ?, total_amount = ?, delivery_charge = ?, discount = ? WHERE id = ?`,
-                            [JSON.stringify(newItems), totalAmount, deliveryCharge, discount, id], function(uErr) {
+                            [JSON.stringify(newItems), toMoney(totalAmount, 0), deliveryCharge, discount, id], function(uErr) {
                             if (uErr) { db.run("ROLLBACK"); return reject(uErr); }
-                            db.run("COMMIT");
-                            const socketIo = global.io;
-                            if (socketIo) socketIo.emit('intelligent_products_changed');
-                            resolve({ success: true });
+                            commitThen(() => {
+                                if (global.io) global.io.emit('intelligent_products_changed');
+                                resolve({ success: true });
+                            }, reject);
                         });
                     } catch (e) { db.run("ROLLBACK"); reject(e); }
                 });
@@ -3890,20 +3906,22 @@ ta.template_id,
                 const stmt = db.prepare(`INSERT INTO orders
                     (customer_number, items, total_amount, delivery_charge, discount, order_notes, shipping_address, due_added, amount_paid, payment_status)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-                stmt.run(data.customer_number, data.items, data.total_amount, data.delivery_charge, data.discount, data.order_notes, data.shipping_address, data.due_added, data.amount_paid || 0, data.payment_status || 'pending',
+                stmt.run(data.customer_number, data.items, toMoney(data.total_amount, 0), data.delivery_charge, data.discount, data.order_notes, data.shipping_address, data.due_added, data.amount_paid || 0, data.payment_status || 'pending',
                     async function (err) {
                         if (err) { db.run("ROLLBACK"); return reject(err); }
                         const orderId = this.lastID;
-                        const items = JSON.parse(data.items || '[]');
+                        const items = parseJson(data.items, []);
                         try {
                             const freshItems = items.filter(it => !it.mergedFrom);
                             await _adjustStockInternal(freshItems, 'deduct');
-                            db.run("COMMIT");
-                            const socketIo = global.io;
-                            if (socketIo) socketIo.emit('intelligent_products_changed');
-                            db.get('SELECT * FROM orders WHERE id = ?', [orderId], (e, row) => {
-                                if (e) reject(e); else resolve(row);
-                            });
+                            commitThen(() => {
+                                if (global.io) global.io.emit('intelligent_products_changed');
+                                db.get('SELECT * FROM orders WHERE id = ?', [orderId], (e, row) => {
+                                    if (e) reject(e);
+                                    else if (!row) reject(new Error(`Order ${orderId} not found after commit`));
+                                    else resolve(row);
+                                });
+                            }, reject);
                         } catch (e) { db.run("ROLLBACK"); reject(e); }
                     }
                 );
@@ -3955,7 +3973,7 @@ ta.template_id,
 
                         let masterItems = [];
                         try {
-                            masterItems = JSON.parse(master.items || '[]');
+                            masterItems = parseJson(master.items, []);
                             if (typeof masterItems === 'string') masterItems = JSON.parse(masterItems);
                             if (!Array.isArray(masterItems)) masterItems = [];
                         } catch (e) { masterItems = []; }
@@ -3979,7 +3997,7 @@ ta.template_id,
                                     const newIntDue = Math.max(0, (parseFloat(intMaster.due_added) || 0) - contributionToDue);
                                     const newIntPaid = Math.max(0, (parseFloat(intMaster.amount_paid) || 0) - oldPaid);
                                     
-                                    const intItems = JSON.parse(intMaster.items || '[]');
+                                    const intItems = parseJson(intMaster.items, []);
                                     const intItemsTotal = intItems.reduce((sum, it) => {
                                         const p = parseFloat(it.price?.toString().replace(/[^0-9.]/g, '')) || 0;
                                         return sum + (p * (it.qty || 1));
@@ -3990,7 +4008,7 @@ ta.template_id,
 
                                     await new Promise(res => db.run(
                                         "UPDATE orders SET due_added = ?, amount_paid = ?, total_amount = ?, payment_status = ?, order_notes = order_notes || ? WHERE id = ?",
-                                        [newIntDue, newIntPaid, `৳${newIntTotal}`, newIntStatus, `\n⚠️ Reclaimed by Master #${master.id}`, intMasterId],
+                                        [newIntDue, newIntPaid, toMoney(newIntTotal, 0), newIntStatus, `\n⚠️ Reclaimed by Master #${master.id}`, intMasterId],
                                         () => res()
                                     ));
                                     console.log(`[RE-BALANCING] Cleaned #${intMasterId}. New Paid: ${newIntPaid}`);
@@ -4000,7 +4018,7 @@ ta.template_id,
                             // Item Merge
                             let oldItems = [];
                             try {
-                                oldItems = JSON.parse(old.items || '[]');
+                                oldItems = parseJson(old.items, []);
                                 if (typeof oldItems === 'string') oldItems = JSON.parse(oldItems);
                                 if (!Array.isArray(oldItems)) oldItems = [];
                             } catch (e) { oldItems = []; }
@@ -4067,7 +4085,7 @@ ta.template_id,
 
                         await new Promise(res => db.run(
                             "UPDATE orders SET items = ?, due_added = ?, total_amount = ?, amount_paid = ?, payment_status = ?, order_notes = ? WHERE id = ?",
-                            [JSON.stringify(masterItems), masterDue, `৳${finalTotal}`, masterPaid, finalStatus, masterNotes, master.id],
+                            [JSON.stringify(masterItems), masterDue, toMoney(finalTotal, 0), masterPaid, finalStatus, masterNotes, master.id],
                             () => res()
                         ));
 
@@ -4124,8 +4142,8 @@ ta.template_id,
         const query = `
             SELECT 
                 COUNT(id) as total_orders,
-                SUM(CASE WHEN status = 'delivered' THEN CAST(REPLACE(REPLACE(REPLACE(total_amount, '৳', ''), ',', ''), 'Tk', '') AS FLOAT) ELSE 0 END) as ltv,
-                SUM(CASE WHEN status IN ('pending', 'processed', 'shipped', 'delivered') THEN (CAST(REPLACE(REPLACE(REPLACE(total_amount, '৳', ''), ',', ''), 'Tk', '') AS FLOAT) - COALESCE(amount_paid, 0)) ELSE 0 END) as total_due,
+                SUM(CASE WHEN status = 'delivered' THEN COALESCE(total_amount, 0) ELSE 0 END) as ltv,
+                SUM(CASE WHEN status IN ('pending', 'processed', 'shipped', 'delivered') THEN (COALESCE(total_amount, 0) - COALESCE(amount_paid, 0)) ELSE 0 END) as total_due,
                 SUM(CASE WHEN status = 'cancelled' OR status = 'returned' THEN 1 ELSE 0 END) as total_returns
             FROM orders 
             WHERE customer_number = ? AND is_debt_transferred = 0
@@ -4275,7 +4293,7 @@ ta.template_id,
             AND (is_debt_transferred = 0 OR debt_source_order_id = ?)
             AND status IN ('delivered', 'shipped', 'processing', 'pending')
             AND (
-                CAST(REPLACE(REPLACE(REPLACE(total_amount, '৳', ''), ',', ''), 'Tk', '') AS FLOAT) 
+                COALESCE(total_amount, 0) 
                 - COALESCE(amount_paid, 0)
             ) > 0.01
             ORDER BY created_at ASC
@@ -4459,7 +4477,7 @@ ta.template_id,
             const newDue = currentDue + amountToAdjust;
             
             const query = `UPDATE orders SET total_amount = ?, due_added = ? WHERE id = ?`;
-            db.run(query, [`৳${newTotal}`, newDue, orderId], (uErr) => {
+            db.run(query, [toMoney(newTotal, 0), newDue, orderId], (uErr) => {
                 if (uErr) reject(uErr); else resolve({ newTotal, newDue });
             });
         });
@@ -4918,7 +4936,7 @@ ta.template_id,
                         let params = [];
 
                         if (data.variant_name && product.variants) {
-                            let variantsObj = JSON.parse(product.variants);
+                            let variantsObj = parseJson(product.variants);
                             let items = variantsObj.items || [];
                             let updated = false;
                             
@@ -4964,8 +4982,7 @@ ta.template_id,
                                 db.run('ROLLBACK');
                                 return reject(err);
                             }
-                            db.run('COMMIT');
-                            resolve({ id: procurementId });
+                            commitThen(() => resolve({ id: procurementId }), reject);
                         });
                     });
                 });
@@ -5036,10 +5053,11 @@ ta.template_id,
                                 // 3. Process Individual Items
                                 const processItem = (index) => {
                                     if (index === items.length) {
-                                        db.run('COMMIT');
-                                        console.log(`[BatchProcurement] TRANSACTION COMMITTED. Total items processed: ${items.length}`);
-                                        if (global.io) global.io.emit('intelligent_products_changed');
-                                        return resolve({ success: true, count: items.length, batchId });
+                                        return commitThen(() => {
+                                            console.log(`[BatchProcurement] TRANSACTION COMMITTED. Total items processed: ${items.length}`);
+                                            if (global.io) global.io.emit('intelligent_products_changed');
+                                            resolve({ success: true, count: items.length, batchId });
+                                        }, reject);
                                     }
 
                                     const data = items[index];
@@ -5070,7 +5088,7 @@ ta.template_id,
 
                                             if (data.variant_name && product.variants) {
                                                 try {
-                                                    let variantsObj = JSON.parse(product.variants);
+                                                    let variantsObj = parseJson(product.variants);
                                                     let vItems = Array.isArray(variantsObj) ? variantsObj : (variantsObj.items || []);
                                                     let matched = false;
 
@@ -5266,7 +5284,7 @@ ta.template_id,
                                         realizedCash += paid;
 
                                         try {
-                                            const items = JSON.parse(order.items || '[]');
+                                            const items = parseJson(order.items, []);
                                             items.forEach(item => {
                                                 const variantKey = item.variant ? `${item.product_id}:${item.variant}` : `${item.product_id}:base`;
                                                 const avgCost = costMap[variantKey] || costMap[`${item.product_id}:base`] || 0;
@@ -5418,7 +5436,7 @@ ta.template_id,
         return new Promise((resolve, reject) => {
             // Sum all non-cancelled orders for this customer
             db.get(`
-                SELECT SUM(CAST(REPLACE(REPLACE(REPLACE(total_amount, '৳', ''), ',', ''), 'Tk', '') AS FLOAT)) as ltv 
+                SELECT SUM(COALESCE(total_amount, 0)) as ltv 
                 FROM orders 
                 WHERE customer_number = ? AND status NOT IN ('cancelled', 'merged') AND is_debt_transferred = 0
             `, [number], (err, row) => {
@@ -5491,7 +5509,10 @@ ta.template_id,
 
     saveCachedAIResponse: (data) => {
         return new Promise((resolve) => {
-            const query = 'INSERT OR REPLACE INTO ai_response_cache (query_hash, pure_query, product_id, response_text, vector, metadata, intent_key, tenant_id, catalog_version_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+            const query = 'INSERT INTO ai_response_cache (query_hash, pure_query, product_id, response_text, vector, metadata, intent_key, tenant_id, catalog_version_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+                'ON CONFLICT (query_hash) DO UPDATE SET pure_query = EXCLUDED.pure_query, product_id = EXCLUDED.product_id, response_text = EXCLUDED.response_text, ' +
+                'vector = EXCLUDED.vector, metadata = EXCLUDED.metadata, intent_key = EXCLUDED.intent_key, tenant_id = EXCLUDED.tenant_id, ' +
+                'catalog_version_hash = EXCLUDED.catalog_version_hash, expires_at = EXCLUDED.expires_at';
             db.run(query, [
                 data.queryHash,
                 data.pureQuery,
@@ -5506,7 +5527,9 @@ ta.template_id,
             ], function(err) {
                 if (err) {
                     // Fallback to legacy schema if columns not added yet
-                    db.run('INSERT OR REPLACE INTO ai_response_cache (query_hash, pure_query, product_id, response_text, vector, metadata, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+                    db.run('INSERT INTO ai_response_cache (query_hash, pure_query, product_id, response_text, vector, metadata, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+                        'ON CONFLICT (query_hash) DO UPDATE SET pure_query = EXCLUDED.pure_query, product_id = EXCLUDED.product_id, response_text = EXCLUDED.response_text, ' +
+                        'vector = EXCLUDED.vector, metadata = EXCLUDED.metadata, expires_at = EXCLUDED.expires_at', [
                         data.queryHash, data.pureQuery, data.productId || null, data.responseText, data.vector || null, data.metadata ? JSON.stringify(data.metadata) : null, data.expiresAt || null
                     ], () => resolve({ id: 0 }));
                 } else {

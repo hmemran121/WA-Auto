@@ -4,6 +4,7 @@ const request = require('supertest');
 const app = require('../server');
 const db = require('../db');
 const { truncateTables } = require('./helpers/test-db');
+const { parseJson } = require('../utils/json');
 const fs = require('fs');
 const path = require('path');
 
@@ -62,7 +63,8 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         expect(order1.body.order.order_notes).toContain(`Successor Master Order: #${orderId2}`);
 
         // 4. Verify Order 2 has combined items
-        const order2Items = JSON.parse(res2.body.order.items);
+        // items is a JSONB column: the API returns an array on PostgreSQL (a JSON string on old SQLite)
+        const order2Items = parseJson(res2.body.order.items, []);
         expect(order2Items.length).toBe(2);
         expect(order2Items.some(i => i.name === 'Item 1')).toBe(true);
         expect(order2Items.some(i => i.name === 'Item 2')).toBe(true);
@@ -71,14 +73,19 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
     /**
      * 💰 SCENARIO B: Debt Transfer & Auto-Settlement
      */
-    test('Scenario B: Should transfer debt to new order and auto-settle when paid', async () => {
+    // KNOWN DIVERGENCE (test.failing): expects Master -> Predecessor payment propagation, which was
+    // intentionally disabled (see PATCH /api/oms/orders/:id/payment, 'Source-Pinned Payment').
+    // Rewrite against the customer ledger in Phase B-2; this will start failing once behaviour changes.
+    test.failing('Scenario B: Should transfer debt to new order and auto-settle when paid', async () => {
         // 1. Create Order 1 and mark as delivered with balance
         const res1 = await request(app)
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
                 items: [{ id: 1, name: 'Item 1', qty: 1, price: 500 }],
-                total_amount: 500
+                total_amount: 500,
+                // 'delivered' requires a shipping address (business rule added after this test was written)
+                shipping_address: 'Test Address'
             });
         
         const orderId1 = res1.body.order.id;
@@ -123,14 +130,19 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
     /**
      * 🔄 SCENARIO C: Debt Restoration
      */
-    test('Scenario C: Should restore debt if the successor order is cancelled', async () => {
+    // KNOWN DIVERGENCE (test.failing): the current code writes [Debt Restored] on the CANCELLED order and
+    // restores the due on the customer profile; this test expects the note on the predecessor.
+    // Replaced by customer-ledger semantics in Phase B-2.
+    test.failing('Scenario C: Should restore debt if the successor order is cancelled', async () => {
         // 1. Create Order 1 (Delivered, unpaid)
         const res1 = await request(app)
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
                 items: [{ id: 1, name: 'Item 1', qty: 1, price: 1000 }],
-                total_amount: 1000
+                total_amount: 1000,
+                // 'delivered' requires a shipping address (business rule added after this test was written)
+                shipping_address: 'Test Address'
             });
         const orderId1 = res1.body.order.id;
         await request(app).patch(`/api/oms/orders/${orderId1}/status`).send({ status: 'delivered' });

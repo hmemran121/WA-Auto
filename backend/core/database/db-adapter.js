@@ -5,6 +5,7 @@
  * ==============================================================================
  */
 
+const { AsyncLocalStorage } = require('async_hooks');
 const { pool, query } = require('./db-pg');
 
 /**
@@ -17,6 +18,16 @@ const { pool, query } = require('./db-pg');
  * @param {string} sql 
  * @returns {string}
  */
+/** Maps SQLite strftime tokens to PostgreSQL TO_CHAR patterns (the subset this codebase uses). */
+const sqliteToPgDateFormat = (fmt) => fmt
+    .replace(/%Y/g, 'YYYY')
+    .replace(/%m/g, 'MM')
+    .replace(/%d/g, 'DD')
+    .replace(/%H/g, 'HH24')
+    .replace(/%M/g, 'MI')
+    .replace(/%S/g, 'SS')
+    .replace(/%w/g, 'D');
+
 const transformSqliteQuery = (sql) => {
     if (!sql || typeof sql !== 'string') return sql;
 
@@ -46,8 +57,15 @@ const transformSqliteQuery = (sql) => {
         .replace(/datetime\('now',\s*'\+(\d+)\s*(seconds?|minutes?|hours?|days?)'\)/gi, "(NOW() + INTERVAL '$1 $2')")
         .replace(/date\('now',\s*'-?(\d+)\s*(days?|months?|years?)'\)/gi, "(CURRENT_DATE - INTERVAL '$1 $2')")
         .replace(/date\('now',\s*'\+(\d+)\s*(days?|months?|years?)'\)/gi, "(CURRENT_DATE + INTERVAL '$1 $2')")
+        // date('now', ?) / datetime('now', ?) with a bound modifier such as '-7 days'
+        .replace(/date\('now',\s*\?\)/gi, '(CURRENT_DATE + CAST(? AS INTERVAL))')
+        .replace(/datetime\('now',\s*\?\)/gi, '(NOW() + CAST(? AS INTERVAL))')
         .replace(/datetime\('now'\)/gi, 'CURRENT_TIMESTAMP')
-        .replace(/strftime\('%Y-%m-%dT%H:%M:%fZ',\s*'now'\)/gi, "TO_CHAR(NOW(), 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
+        // "now" as an ISO string: on PostgreSQL these columns are TIMESTAMPTZ, so use a real timestamp
+        // (TO_CHAR text cannot be assigned to a timestamptz column).
+        .replace(/strftime\('%Y-%m-%dT%H:%M:%fZ',\s*'now'\)/gi, 'CURRENT_TIMESTAMP')
+        // strftime('<fmt>', column) -> TO_CHAR(column, '<pg fmt>') (e.g. peak-hour / per-day grouping)
+        .replace(/strftime\('([^']+)',\s*([A-Za-z_][\w.]*)\)/gi, (m, fmt, col) => `TO_CHAR(${col}, '${sqliteToPgDateFormat(fmt)}')`)
         .replace(/strftime\([^)]+\)/gi, 'CURRENT_TIMESTAMP');
 
     // 5. Replace '?' with '$1', '$2'... taking care of string literals
@@ -124,11 +142,140 @@ const normalizeArgs = (args) => {
         params = paramArgs;
     }
 
-    // Sanitize parameters: convert undefined to null
-    params = params.map(p => (p === undefined ? null : p));
+    // Sanitize parameters:
+    //  - undefined -> null
+    //  - arrays / plain objects -> JSON text. node-pg would send a JS array as a PostgreSQL ARRAY
+    //    literal ('{...}'), which is invalid for the JSONB columns this legacy code writes (e.g.
+    //    unchanged `variants` read back from the DB). The legacy SQLite-style code never passes
+    //    real SQL array parameters, so this is safe here (native db-pg queries are unaffected).
+    params = params.map((p) => {
+        if (p === undefined) return null;
+        if (Array.isArray(p)) return JSON.stringify(p);
+        if (p && typeof p === 'object' && Object.getPrototypeOf(p) === Object.prototype) return JSON.stringify(p);
+        return p;
+    });
 
     return { sql, params, callback };
 };
+
+/**
+ * ------------------------------------------------------------------------------
+ * Transaction routing (fix for audit finding C-9)
+ * ------------------------------------------------------------------------------
+ * SQLite code wraps transactions as:
+ *     db.serialize(() => { db.run('BEGIN TRANSACTION'); ...callbacks...; db.run('COMMIT'); })
+ * On a connection pool every statement used to go to an arbitrary connection, so BEGIN, the work
+ * and COMMIT landed on different sessions: nothing was atomic and connections were left
+ * "idle in transaction" holding locks.
+ *
+ * Now each serialize() call opens an AsyncLocalStorage scope. A BEGIN inside that scope checks out
+ * ONE dedicated client; every statement issued from the same callback chain runs on it until
+ * COMMIT/ROLLBACK, which closes the scope immediately (later statements go back to the pool) and
+ * releases the client once the server answers. A COMMIT of a transaction that had a failed
+ * statement reports an error instead of silently rolling back.
+ */
+const TX_MAX_OPEN_MS = parseInt(process.env.PG_TX_MAX_OPEN_MS || '30000', 10);
+
+const txStorage = new AsyncLocalStorage();
+
+const isBegin = (sql) => /^\s*BEGIN(\s+(TRANSACTION|WORK))?\s*;?\s*$/i.test(sql);
+const isCommit = (sql) => /^\s*(COMMIT|END)(\s+(TRANSACTION|WORK))?\s*;?\s*$/i.test(sql);
+const isRollback = (sql) => /^\s*ROLLBACK(\s+(TRANSACTION|WORK))?\s*;?\s*$/i.test(sql);
+
+const finishTransaction = (tx, sqlVerb) => {
+    tx.open = false; // synchronous: anything issued after this point uses the pool
+    clearTimeout(tx.watchdog);
+    tx.finished = tx.clientPromise.then(async (client) => {
+        try {
+            const res = await client.query(sqlVerb);
+            client.release();
+            return res;
+        } catch (err) {
+            client.release(err); // destroy a broken connection instead of returning it to the pool
+            throw err;
+        }
+    });
+    return tx.finished;
+};
+
+const beginTransaction = (scope) => {
+    const tx = { open: true, firstError: null, clientPromise: null, watchdog: null };
+    tx.clientPromise = pool.connect().then(async (client) => {
+        try {
+            await client.query('BEGIN');
+            return client;
+        } catch (err) {
+            client.release(err);
+            throw err;
+        }
+    });
+    tx.clientPromise.catch(() => { tx.open = false; });
+    tx.watchdog = setTimeout(() => {
+        if (!tx.open) return;
+        console.error(`[PG-ADAPTER] Transaction left open for ${TX_MAX_OPEN_MS}ms without COMMIT/ROLLBACK. Rolling back to free locks.`);
+        finishTransaction(tx, 'ROLLBACK').catch(() => {});
+    }, TX_MAX_OPEN_MS);
+    if (typeof tx.watchdog.unref === 'function') tx.watchdog.unref();
+    scope.tx = tx;
+    return tx.clientPromise.then(() => ({ command: 'BEGIN', rowCount: 0, rows: [] }));
+};
+
+/**
+ * Executes one statement, routing it to the current transaction's client when one is open.
+ * @returns {Promise<import('pg').QueryResult>}
+ */
+const execute = (pgSql, params) => {
+    const scope = txStorage.getStore();
+    const tx = scope && scope.tx && scope.tx.open ? scope.tx : null;
+
+    if (isBegin(pgSql)) {
+        if (!scope) {
+            return Promise.reject(new Error('[PG-ADAPTER] BEGIN outside db.serialize() is not supported; use withTransaction() from db-pg.js.'));
+        }
+        if (tx) return Promise.reject(new Error('[PG-ADAPTER] Nested BEGIN: a transaction is already open in this scope.'));
+        return beginTransaction(scope);
+    }
+
+    if (isCommit(pgSql) || isRollback(pgSql)) {
+        if (!tx) {
+            // Same as PostgreSQL's "no transaction in progress" warning: harmless no-op.
+            return Promise.resolve({ command: isCommit(pgSql) ? 'COMMIT' : 'ROLLBACK', rowCount: 0, rows: [] });
+        }
+        if (isRollback(pgSql)) return finishTransaction(tx, 'ROLLBACK');
+        return finishTransaction(tx, 'COMMIT').then((res) => {
+            if (tx.firstError || (res && res.command === 'ROLLBACK')) {
+                const cause = tx.firstError ? tx.firstError.message : 'a statement failed';
+                const err = new Error(`[PG-ADAPTER] Transaction rolled back because ${cause}`);
+                err.cause = tx.firstError;
+                throw err;
+            }
+            return res;
+        });
+    }
+
+    if (tx) {
+        return tx.clientPromise
+            .then((client) => client.query(pgSql, params))
+            .catch((err) => {
+                if (!tx.firstError) tx.firstError = err;
+                console.error('[PG-ADAPTER-ERROR] (in transaction)', err.message, 'Query:', pgSql.substring(0, 120));
+                throw err;
+            });
+    }
+
+    // Read-your-writes: code such as `db.run('COMMIT'); db.get('SELECT ...')` issues the read before
+    // the COMMIT has finished. Make statements from the same scope wait for it, so they see the data.
+    const finishing = scope && scope.tx && !scope.tx.open ? scope.tx.finished : null;
+    if (finishing) {
+        const after = () => query(pgSql, params);
+        return finishing.then(after, after);
+    }
+
+    return query(pgSql, params);
+};
+
+/** Runs fn with no transaction scope (used by the db.js mutex so queued tasks never inherit one). */
+const runOutsideTransaction = (fn) => txStorage.run(undefined, fn);
 
 class PostgresAdapter {
     constructor() {
@@ -149,42 +296,33 @@ class PostgresAdapter {
         let appendedReturningId = false;
 
         if (isInsert && !hasReturning) {
-            // Strip trailing semicolon
             pgSql = pgSql.replace(/;\s*$/, '') + ' RETURNING id';
             appendedReturningId = true;
         }
 
-        query(pgSql, params)
-            .then((res) => {
-                const context = {
-                    lastID: (res.rows && res.rows.length > 0 && res.rows[0].id) ? res.rows[0].id : null,
-                    changes: res.rowCount || 0
-                };
-                if (typeof callback === 'function') {
-                    callback.call(context, null);
-                }
-            })
+        const report = (err, res) => {
+            const context = err ? {} : {
+                lastID: (res && res.rows && res.rows.length > 0 && res.rows[0].id) ? res.rows[0].id : null,
+                changes: (res && res.rowCount) || 0,
+            };
+            if (typeof callback === 'function') callback.call(context, err || null);
+            else if (err) console.error('[PG-ADAPTER-ERROR]', err.message, 'Query:', pgSql);
+        };
+
+        execute(pgSql, params)
+            .then((res) => report(null, res))
             .catch((err) => {
-                // If RETURNING id failed because table has no 'id' column, retry without it
-                if (appendedReturningId && err.message && err.message.includes('column "id" does not exist')) {
-                    const fallbackSql = transformSqliteQuery(sql);
-                    query(fallbackSql, params)
-                        .then((res) => {
-                            const context = { lastID: null, changes: res.rowCount || 0 };
-                            if (typeof callback === 'function') callback.call(context, null);
-                        })
-                        .catch((retryErr) => {
-                            if (typeof callback === 'function') callback.call({}, retryErr);
-                            else console.error('[PG-ADAPTER-ERROR]', retryErr);
-                        });
+                // If RETURNING id failed because the table has no 'id' column, retry without it.
+                // (Not possible inside a transaction: the failed statement already aborted it.)
+                const scope = txStorage.getStore();
+                const inTx = scope && scope.tx && scope.tx.open;
+                if (appendedReturningId && !inTx && err.message && err.message.includes('column "id" does not exist')) {
+                    execute(transformSqliteQuery(sql), params)
+                        .then((res) => report(null, { rows: [], rowCount: res.rowCount }))
+                        .catch((retryErr) => report(retryErr));
                     return;
                 }
-
-                if (typeof callback === 'function') {
-                    callback.call({}, err);
-                } else {
-                    console.error('[PG-ADAPTER-ERROR]', err.message, 'Query:', pgSql);
-                }
+                report(err);
             });
 
         return this;
@@ -198,19 +336,14 @@ class PostgresAdapter {
         const { sql, params, callback } = normalizeArgs(args);
         const pgSql = transformSqliteQuery(sql);
 
-        query(pgSql, params)
+        execute(pgSql, params)
             .then((res) => {
                 const row = (res.rows && res.rows.length > 0) ? res.rows[0] : undefined;
-                if (typeof callback === 'function') {
-                    callback(null, row);
-                }
+                if (typeof callback === 'function') callback(null, row);
             })
             .catch((err) => {
-                if (typeof callback === 'function') {
-                    callback(err, null);
-                } else {
-                    console.error('[PG-ADAPTER-ERROR]', err.message, 'Query:', pgSql);
-                }
+                if (typeof callback === 'function') callback(err, null);
+                else console.error('[PG-ADAPTER-ERROR]', err.message, 'Query:', pgSql);
             });
 
         return this;
@@ -224,19 +357,13 @@ class PostgresAdapter {
         const { sql, params, callback } = normalizeArgs(args);
         const pgSql = transformSqliteQuery(sql);
 
-        query(pgSql, params)
+        execute(pgSql, params)
             .then((res) => {
-                const rows = res.rows || [];
-                if (typeof callback === 'function') {
-                    callback(null, rows);
-                }
+                if (typeof callback === 'function') callback(null, res.rows || []);
             })
             .catch((err) => {
-                if (typeof callback === 'function') {
-                    callback(err, []);
-                } else {
-                    console.error('[PG-ADAPTER-ERROR]', err.message, 'Query:', pgSql);
-                }
+                if (typeof callback === 'function') callback(err, []);
+                else console.error('[PG-ADAPTER-ERROR]', err.message, 'Query:', pgSql);
             });
 
         return this;
@@ -270,7 +397,7 @@ class PostgresAdapter {
      * Emulates db.exec(sql, callback)
      */
     exec(sql, callback) {
-        query(sql)
+        execute(sql, [])
             .then(() => {
                 if (typeof callback === 'function') callback(null);
             })
@@ -280,10 +407,10 @@ class PostgresAdapter {
     }
 
     /**
-     * Emulates db.serialize(callback)
+     * Emulates db.serialize(callback): opens a fresh transaction scope for the callback chain.
      */
     serialize(callback) {
-        if (typeof callback === 'function') callback();
+        if (typeof callback === 'function') txStorage.run({ tx: null }, callback);
     }
 
     /**
@@ -304,6 +431,6 @@ class PostgresAdapter {
 
 module.exports = {
     PostgresAdapter,
-    transformSqliteQuery
+    transformSqliteQuery,
+    runOutsideTransaction,
 };
-

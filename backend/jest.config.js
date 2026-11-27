@@ -17,10 +17,8 @@ const NEVER_RUN = [
 ];
 
 const QUARANTINED = [
-    // C-9 (transactions leak on pooled connections) + OMS merge ReferenceError (`oldItems`)
-    '<rootDir>/tests/oms_integrity.test.js',
-    '<rootDir>/tests/oms_merge_payment.test.js',
-    '<rootDir>/tests/oms_production_integrity.test.js',
+    // (OMS suites left quarantine in Phase A slice 1: C-9 + merge fix. Remaining debt-chain
+    //  divergences are marked test.failing inside the files, see tests/QUARANTINE.md.)
     // Needs a *_test clone of real data (hardcoded group/template ids), see QA_STRICT_MODE §3.2
     '<rootDir>/tests/flows/real_data_campaign.test.js',
 ];

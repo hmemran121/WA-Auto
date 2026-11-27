@@ -1,4 +1,10 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// NUMERIC (OID 1700) -> JS number. node-pg returns NUMERIC as a string by default, but the OMS /
+// finance code was written for SQLite (REAL -> number) and does arithmetic like `paid + x`, which
+// silently concatenates strings. All money/qty values here are far below 2^53, so this is exact
+// enough for 2-3 decimal places. (BIGINT/COUNT(*) stay strings on purpose.)
+types.setTypeParser(1700, (value) => (value === null ? null : parseFloat(value)));
 const path = require('path');
 const { assertSafeTestDatabase } = require('./test-db-guard');
 require('dotenv').config({ path: path.join(__dirname, '../../.env'), quiet: true });

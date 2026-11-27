@@ -6,12 +6,31 @@ A suite leaves this list only when the finding next to it is fixed and the suite
 
 | Suite | Why it fails today | Exit criteria |
 |---|---|---|
-| `tests/oms_integrity.test.js` | **C-9**: `BEGIN`/`COMMIT` in `db.js` go to different pooled connections. After a normal order creation a connection is left `idle in transaction` holding locks, so the next test's cleanup blocks (30 s timeouts). Also the **OMS merge bug**: `server.js:1996` uses `oldItems`, which only exists inside the `try` block at `:1944`, so every second order for a customer with a pending order returns HTTP 500 after the new order was already inserted. Scenario B's "delivered" step also needs a shipping address now (rule added after the test was written). | Phase A-6 (native `withTransaction`) + merge fix. |
-| `tests/oms_merge_payment.test.js` | Same merge bug (`oldItems is not defined`). | Same as above. |
-| `tests/oms_production_integrity.test.js` | Same C-9 hang. Its fixtures use array-format `variants`, which the stock code then writes back as a PostgreSQL array literal (`invalid input syntax for type json`). Live data uses the object format (`{ items: [...] }`), so this only affects that shape. | Phase A-6 + N-2 (stock/variant types). |
 | `tests/flows/real_data_campaign.test.js` | Expects real production rows (group id 3, specific template ids). By design (QA_STRICT_MODE §3.2) it needs a `*_test` **clone** of real data, which the empty test DB does not have. | A clone script (`*_test` target only) or fixtures for those ids. |
 
-Never run under Jest (excluded permanently, not quarantined):
+## Known divergences inside active suites (`test.failing`)
+
+These tests run on every `npm test`. `test.failing` means Jest *expects* them to fail; as soon as the
+behaviour changes they turn red and must be rewritten or un-marked. They all concern the
+order-to-order debt-chain model that Phase B-1/B-2 replaces with `customer_ledger_entries`.
+
+| Test | What it expects vs. what the code does |
+|---|---|
+| `oms_integrity` › Scenario B | Expects Master → Predecessor payment propagation ("auto-settle"); that was intentionally disabled ("Source-Pinned Payment" in `PATCH /api/oms/orders/:id/payment`). |
+| `oms_integrity` › Scenario C | Expects `[Debt Restored]` on the predecessor; the code writes it on the cancelled order and restores the due on the customer profile. |
+| `oms_merge_payment` | **Real bug:** a payment on the merged-away order is not carried to the master (paid 0 instead of 200). |
+
+Also note: `oms_production_integrity` records several results in a report (OS temp dir) instead of
+asserting them. Its "Debt Chain › Reversion Traversal" row currently logs FAIL without failing the
+test. Strengthen it into real assertions in Phase B-6.
+
+## History
+
+- **Phase A slice 1:** `oms_integrity`, `oms_merge_payment`, `oms_production_integrity` left quarantine
+  after C-9 (transaction routing), the OMS merge `oldItems` fix, JSONB parsing and NUMERIC stock.
+  They used to hang 30 s per test on locks held by leaked transactions; the three suites now run in ~15 s.
+
+## Never run under Jest (excluded permanently, not quarantined)
 
 | File | Why |
 |---|---|

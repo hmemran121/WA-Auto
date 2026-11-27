@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./db');
 const phoneFormatter = require('./utils/phoneFormatter');
+const { parseJson } = require('./utils/json');
 const multer = require('multer');
 const aiService = require('./ai-service');
 const { initScheduler, setCampaignPaused, setCampaignCancelled, getActiveExecutionState } = require('./scheduler');
@@ -191,9 +192,9 @@ const startOutboxWorker = () => {
                 // Atomic CAS: Mark as sending to prevent duplicate dispatch in next interval
                 await db.updateOutboxStatus(item.id, 'sending');
 
-                const mediaPayload = item.media_payload ? JSON.parse(item.media_payload) : null;
+                const mediaPayload = item.media_payload ? parseJson(item.media_payload) : null;
                 const options = item.options ? JSON.parse(item.options) : {};
-                const metadata = item.metadata ? JSON.parse(item.metadata) : {};
+                const metadata = item.metadata ? parseJson(item.metadata) : {};
 
                 let targetChatId = item.chat_id;
                 if (phoneFormatter.isLid(targetChatId)) {
@@ -326,7 +327,7 @@ const startAIRetryWorker = () => {
                     // Mark as processing to handle concurrent workers/restarts
                     await db.updateAIRetryStatus(task.id, 'processing');
 
-                    const payload = JSON.parse(task.payload);
+                    const payload = parseJson(task.payload);
                     const { context, history, userMessage, businessName, customerNumber, receivedAt } = payload;
 
                     // 🛡️ SUPER HYBRID GUARD: Check if human already replied manually
@@ -500,7 +501,7 @@ app.post('/api/campaigns/:id/resend', async (req, res) => {
             templateId: campaign.template_id,
             delayMin: campaign.delayMin,
             delayMax: campaign.delayMax,
-            executionWindows: campaign.execution_windows ? JSON.parse(campaign.execution_windows) : [],
+            executionWindows: campaign.execution_windows ? parseJson(campaign.execution_windows) : [],
             respectExecutionWindows: Boolean(campaign.respect_execution_windows),
             resyncCampaignId: campaign.id // Pass back the original campaign ID to append updates to the same campaign
         });
@@ -1869,7 +1870,7 @@ app.post('/api/oms/orders', async (req, res) => {
             // Smart Address List Management
             if (shipping_address) {
                 let saved = [];
-                try { saved = JSON.parse(cust.saved_addresses || '[]'); } catch (e) { saved = []; }
+                try { saved = parseJson(cust.saved_addresses, []); } catch (e) { saved = []; }
                 
                 // Add or update matching tag
                 const existingIndex = saved.findIndex(a => a.tag === address_tag);
@@ -1937,11 +1938,15 @@ app.post('/api/oms/orders', async (req, res) => {
         const combinedDue = Math.max(0, finalDueForNewOrder);
         let finalItems = [...items];
         let mergeNotes = '';
+        // Declared outside the try: the ledger/log step after createOrder() needs it. (It used to be
+        // a `const` inside the try, so every merge crashed with "oldItems is not defined" AFTER the new
+        // order was inserted and the old one was flagged as debt-transferred -> half-merged orders.)
+        let oldItems = [];
 
         if (mergeableOrder) {
             try {
                 // Enrich items with source reference (Smart Dynamic: Preserve original source if exists)
-                const oldItems = JSON.parse(mergeableOrder.items || '[]').map(it => ({ 
+                oldItems = parseJson(mergeableOrder.items, []).map(it => ({
                     ...it, 
                     mergedFrom: it.mergedFrom || mergeableOrder.id 
                 }));
@@ -1954,7 +1959,11 @@ app.post('/api/oms/orders', async (req, res) => {
                 mergeNotes = `\n📦 *Smart Merge:* Items from previous Order #${mergeableOrder.id} have been consolidated into this delivery.`;
                 console.log(`[OMS] Smart Merged items from Order ${mergeableOrder.id} to new order.`);
             } catch (err) {
+                // Fail fast: continuing would create the new order and transfer the old order's debt
+                // without its items (a half-merge). No order rows have been changed by this request yet
+                // (only the customer profile upsert above, which is safe to repeat).
                 console.error("Merge Engine Error:", err);
+                throw err;
             }
         }
 
@@ -1971,7 +1980,7 @@ app.post('/api/oms/orders', async (req, res) => {
 
         if (Math.abs(actualTotal - expectedTotal) > 1) {
             console.warn(`[OMS] Total Mismatch Detected! Expected: ${expectedTotal}, Received: ${actualTotal}. Forcing expected total for integrity.`);
-            total_amount = `৳${expectedTotal}`; // [FIX] Force correct total
+            total_amount = expectedTotal; // [FIX] Force correct total (numeric column)
         }
 
         // Create order directly with provided total amount
@@ -2175,7 +2184,7 @@ app.patch('/api/oms/orders/:id/status', async (req, res) => {
 
                     if (shouldReactivate) {
                         // 💉 SURGICAL FILTERING: Remove items from non-reactivated predecessors
-                        let items = JSON.parse(mOrder.items || '[]');
+                        let items = parseJson(mOrder.items, []);
                         const beforeCount = items.length;
                         items = items.filter(it => {
                             const sourceId = it.mergedFrom || mOrder.id;
@@ -2189,7 +2198,7 @@ app.patch('/api/oms/orders/:id/status', async (req, res) => {
                         const finalTotal = itemsTotal + (parseFloat(mOrder.delivery_charge) || 0) - (parseFloat(mOrder.discount) || 0) + (parseFloat(mOrder.due_added) || 0);
                         await new Promise((res) => {
                             db.db.run("UPDATE orders SET items = ?, total_amount = ?, debt_source_order_id = NULL, is_debt_transferred = 0 WHERE id = ?", 
-                                [JSON.stringify(items), `৳${finalTotal}`, mOrder.id], () => res());
+                                [JSON.stringify(items), finalTotal, mOrder.id], () => res());
                         });
                         await db.updateOrderStatus(mOrder.id, 'pending');
                         await db.addOrderLog(mOrder.id, 'unmerge', 'merged', 'pending', `🔄 Surgical Un-merge: Items filtered from ${beforeCount} to ${items.length} based on selection.`);
@@ -2360,7 +2369,7 @@ app.post('/api/oms/orders/:id/send-memo', async (req, res) => {
         const chatId = `${cleanNumber}@c.us`;
 
         let itemsList = '';
-        const itemsArray = JSON.parse(order.items || '[]');
+        const itemsArray = parseJson(order.items, []);
         itemsArray.forEach(it => {
             const variantStr = it.variant && it.variant !== 'None' ? ` [${it.variant}]` : '';
             const itemPrice = parseFloat(it.price?.toString().replace(/[^0-9.]/g, '') || 0);
