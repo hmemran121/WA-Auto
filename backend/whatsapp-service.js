@@ -76,6 +76,7 @@ const getChromePath = () => {
 // Phase A-4: the hub only accepts this worker with the shared service token (see
 // core/auth/service-token.js); without it the hub rejects the connection.
 const { getServiceToken } = require('./core/auth/service-token');
+const { resolveUploadPath } = require('./utils/uploads');
 const socket = io(process.env.WA_HUB_URL || 'http://localhost:3001', {
     auth: { serviceToken: getServiceToken() },
 });
@@ -1080,37 +1081,13 @@ const handleSendMessage = async (data) => {
                         currentSendOptions.parseVCards = true;
                         finalMediaType = 'vcard';
                     } else {
-                        // Robust path resolution: support absolute paths, relative paths, and local server URLs
-                        let effectiveUrl = attach.url;
-                        let fullPath = '';
-
-                        if (effectiveUrl.startsWith('http')) {
-                            try {
-                                const urlObj = new URL(effectiveUrl);
-                                // If it's on localhost, we treat it as a local file
-                                if (urlObj.hostname === 'localhost' || urlObj.hostname === '127.0.0.1') {
-                                    const uploadsIdx = urlObj.pathname.indexOf('/uploads/');
-                                    if (uploadsIdx !== -1) {
-                                        // Extract everything from 'uploads/' onwards
-                                        const relativePath = urlObj.pathname.slice(uploadsIdx + 1); // remove leading slash
-                                        fullPath = path.resolve(__dirname, relativePath);
-                                    }
-                                }
-                            } catch (e) {
-                                console.warn(`[WA-PRO] Failed to parse attachment URL: ${effectiveUrl}`);
-                            }
-                        }
-
-                        // Fallback to direct path joining if fullPath wasn't resolved from URL
+                        // Phase A-5 (C-3): attachments may only come from backend/uploads. This used to accept
+                        // absolute paths and "../" (path.resolve(__dirname, url)), which let a crafted URL read
+                        // and send any file on the host (.env, session files) over WhatsApp.
+                        let fullPath = resolveUploadPath(attach.url); // reassigned below to the converted .ogg
                         if (!fullPath) {
-                            if (effectiveUrl.startsWith('/uploads/')) {
-                                fullPath = path.resolve(__dirname, effectiveUrl.slice(1));
-                            } else if (path.isAbsolute(effectiveUrl) && effectiveUrl.match(/^[a-zA-Z]:\\/)) {
-                                fullPath = effectiveUrl;
-                            } else {
-                                const sanitizedUrl = effectiveUrl.startsWith('/') ? effectiveUrl.slice(1) : effectiveUrl;
-                                fullPath = path.resolve(__dirname, sanitizedUrl);
-                            }
+                            console.warn(`[WA-PRO] Refused attachment outside uploads/: ${String(attach.url).slice(0, 200)}`);
+                            continue;
                         }
 
                         if (!fs.existsSync(fullPath)) {

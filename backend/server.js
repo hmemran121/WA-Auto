@@ -25,12 +25,43 @@ process.on('unhandledRejection', (reason, promise) => {
     console.error('[CRITICAL] 💥 Unhandled Rejection in server.js:', reason);
 });
 
-// Configure Multer
+// Configure Multer (Phase A-5 / C-8): MIME allowlist, size limit, server-generated filenames.
+// The client's file name is kept only as display metadata, never as a path.
+const {
+    UPLOADS_DIR, ensureUploadsDir, resolveUploadPath, storedFilename, isAllowedUploadMime, isInlineSafe,
+} = require('./utils/uploads');
+const UPLOAD_MAX_BYTES = Math.max(1, parseInt(process.env.UPLOAD_MAX_MB || '25', 10)) * 1024 * 1024;
 const storage = multer.diskStorage({
-    destination: (req, file, cb) => cb(null, 'uploads/'),
-    filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname)
+    destination: (req, file, cb) => cb(null, ensureUploadsDir()),
+    filename: (req, file, cb) => cb(null, storedFilename(file.mimetype))
 });
-const upload = multer({ storage: storage });
+const upload = multer({
+    storage,
+    limits: { fileSize: UPLOAD_MAX_BYTES, files: 1, fields: 20 },
+    fileFilter: (req, file, cb) => {
+        if (isAllowedUploadMime(file.mimetype)) return cb(null, true);
+        const err = new Error(`File type "${file.mimetype}" is not allowed.`);
+        err.code = 'UNSUPPORTED_TYPE';
+        return cb(err);
+    },
+});
+
+/** True when a media_assets row points at a file that still exists inside uploads/. */
+const assetFileExists = (asset) => {
+    if (!asset || !asset.url) return false;
+    const p = resolveUploadPath(asset.url);
+    return !!p && fs.existsSync(p);
+};
+
+/** upload.single() with JSON errors instead of Express's HTML error page. */
+const singleUpload = (field) => (req, res, next) => upload.single(field)(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ error: `File is too large (max ${Math.round(UPLOAD_MAX_BYTES / 1024 / 1024)} MB).`, code: 'FILE_TOO_LARGE' });
+    }
+    if (err.code === 'UNSUPPORTED_TYPE') return res.status(415).json({ error: err.message, code: 'UNSUPPORTED_TYPE' });
+    return res.status(400).json({ error: 'Upload rejected.', code: err.code || 'UPLOAD_ERROR' });
+});
 
 const app = express();
 const server = http.createServer(app);
@@ -98,7 +129,31 @@ if (corsOrigins.length > 0) {
     app.use(cors({ origin: corsOrigins, credentials: true }));
 }
 app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Phase A-5: media (chat attachments, payment screenshots, catalog images) is no longer public.
+// Browsers send the HttpOnly session cookie automatically with <img>/<audio>/<video> requests.
+// Every file gets nosniff + a sandboxing CSP; only images/audio/video may render inline,
+// everything else is forced to download (an uploaded .html/.pdf can never run in our origin).
+app.use('/uploads',
+    (req, res, next) => (req.method === 'GET' || req.method === 'HEAD'
+        ? next()
+        : res.status(405).json({ error: 'Method not allowed' })),
+    require('./core/auth/auth-middleware').authenticateToken,
+    express.static(ensureUploadsDir(), {
+        index: false,
+        dotfiles: 'deny',
+        redirect: false,
+        setHeaders: (res, filePath) => {
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+            res.setHeader('Cache-Control', 'private, max-age=86400');
+            if (!isInlineSafe(filePath)) {
+                res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath).replace(/"/g, '')}"`);
+            }
+        },
+    }),
+    (req, res) => res.status(404).json({ error: 'File not found' })
+);
 
 // Phase A-3: every /api route (and legacy alias) is authenticated and permission-checked here.
 // See core/auth/route-permissions.js — unmatched routes are denied.
@@ -581,7 +636,7 @@ const getFileHash = (filePath) => {
 // Upload Endpoint with Single Instance Storage (SIS)
 // Legacy non-/api paths ('/upload', '/customers', '/messages', '/send-message') are kept as temporary
 // aliases; the frontend now uses the /api/* forms so they work behind the nginx /api proxy.
-app.post(['/api/upload', '/upload'], upload.single('file'), async (req, res) => {
+app.post(['/api/upload', '/upload'], singleUpload('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
     try {
@@ -589,14 +644,16 @@ app.post(['/api/upload', '/upload'], upload.single('file'), async (req, res) => 
         const fileHash = await getFileHash(filePath);
 
         // Check if file already exists in SIS
+        // Reuse only if the stored file still exists (a stale row used to return a broken URL)
         const existingAsset = await db.getAssetByHash(fileHash);
-        if (existingAsset) {
+        if (assetFileExists(existingAsset)) {
             console.log(`[SIS] Duplicate file detected (${fileHash}). Reusing existing asset: ${existingAsset.url}`);
             // Delete the duplicate file just uploaded
             fs.unlinkSync(filePath);
             return res.json({
                 url: existingAsset.url,
                 filename: existingAsset.filename,
+                originalName: req.file.originalname,
                 mimetype: existingAsset.type,
                 isDuplicate: true
             });
@@ -615,6 +672,7 @@ app.post(['/api/upload', '/upload'], upload.single('file'), async (req, res) => 
         res.json({
             url: fileUrl,
             filename: req.file.filename,
+            originalName: req.file.originalname,
             mimetype: req.file.mimetype,
             isDuplicate: false
         });
@@ -624,6 +682,7 @@ app.post(['/api/upload', '/upload'], upload.single('file'), async (req, res) => 
         res.json({
             url: `/uploads/${req.file.filename}`,
             filename: req.file.filename,
+            originalName: req.file.originalname,
             mimetype: req.file.mimetype
         });
     }
@@ -677,25 +736,30 @@ io.on('connection', async (socket) => {
     socket.emit('status_update', waStatus);
     if (waStatus.state === 'qr' && waStatus.data) socket.emit('qr', waStatus.data);
 
-    // Emit active persistent executions for Floating Controller
-    try {
-        const actives = await db.getActiveExecutions();
-        if (actives.length > 0) {
-            socket.emit('active_executions_sync', actives);
-        }
-    } catch (e) { }
-
-    // Professional Auto-Connect Sync: Fetch last known account from DB
-    try {
-        const account = await db.getConnectedAccount();
-        if (account) {
-            // Merge account info into status if it's missing but we have it in DB
-            if (!waStatus.accountInfo && (waStatus.state === 'ready' || waStatus.state === 'authenticated')) {
-                waStatus.accountInfo = account;
-                socket.emit('status_update', waStatus);
+    // Initial DB-backed sync runs in the BACKGROUND. It used to be awaited before any socket.on()
+    // below was registered, so events a client sent right after connecting (e.g. the worker's first
+    // service_status_update after a reconnect) were silently dropped while these queries ran.
+    (async () => {
+        // Emit active persistent executions for Floating Controller
+        try {
+            const actives = await db.getActiveExecutions();
+            if (actives.length > 0) {
+                socket.emit('active_executions_sync', actives);
             }
-        }
-    } catch (e) { }
+        } catch (e) { }
+
+        // Professional Auto-Connect Sync: Fetch last known account from DB
+        try {
+            const account = await db.getConnectedAccount();
+            if (account) {
+                // Merge account info into status if it's missing but we have it in DB
+                if (!waStatus.accountInfo && (waStatus.state === 'ready' || waStatus.state === 'authenticated')) {
+                    waStatus.accountInfo = account;
+                    socket.emit('status_update', waStatus);
+                }
+            }
+        } catch (e) { }
+    })();
 
     // Manual status request
     socket.on('get_status', () => {
@@ -779,27 +843,31 @@ io.on('connection', async (socket) => {
         let mediaType = null;
 
         if (media) {
-            const tempFileName = `temp_${Date.now()}_${media.filename}`;
-            const tempPath = path.join(__dirname, 'uploads', tempFileName);
+            // Phase A-5 (C-4): the stored name is generated here; media.filename from the payload is
+            // never used as a path (it used to be, which allowed writing "../server.js").
+            const storedName = storedFilename(media.mimetype);
+            const tempFileName = `temp_${storedName}`;
+            const tempPath = path.join(UPLOADS_DIR, tempFileName);
             fs.writeFileSync(tempPath, media.data, 'base64');
 
             try {
                 const fileHash = await getFileHash(tempPath);
+                // Reuse only if the stored file still exists (a stale row used to return a broken URL)
                 const existingAsset = await db.getAssetByHash(fileHash);
 
-                if (existingAsset) {
+                if (assetFileExists(existingAsset)) {
                     console.log(`[SIS] Incoming duplicate detected. Reusing: ${existingAsset.url}`);
                     fs.unlinkSync(tempPath);
                     mediaPath = existingAsset.url;
                 } else {
-                    const finalPath = path.join(__dirname, 'uploads', media.filename);
+                    const finalPath = path.join(UPLOADS_DIR, storedName);
                     fs.renameSync(tempPath, finalPath);
-                    mediaPath = `/uploads/${media.filename}`;
+                    mediaPath = `/uploads/${storedName}`;
                     await db.saveAsset({
                         hash: fileHash,
                         url: mediaPath,
                         type: media.mimetype,
-                        filename: media.filename
+                        filename: storedName
                     });
                 }
             } catch (e) {
@@ -1413,7 +1481,8 @@ io.on('connection', async (socket) => {
 
     // --- Direct Chat Inspector Relay ---
     socket.on('direct_inspect_chat', (data) => emitToService(io, 'service_direct_inspect_chat', data));
-    socket.on('service_direct_inspect_chat_result', (data) => io.emit('direct_inspect_chat_result', data));
+    // Debug inspection output only goes to SuperAdmins (the request side is superadmin-only too)
+    socket.on('service_direct_inspect_chat_result', (data) => io.to('role:superadmin').emit('direct_inspect_chat_result', data));
 
     // --- Process Relay ---
     socket.on('process_start', (data) => io.emit('process_start', data));
@@ -1497,8 +1566,9 @@ io.on('connection', async (socket) => {
             for (const msg of messages) {
                 let mediaPath = null;
                 if (msg.media) {
-                    const filename = msg.media.filename;
-                    const fullPath = path.join(__dirname, 'uploads', filename);
+                    // Phase A-5 (C-4): server-generated name, never the payload's filename
+                    const filename = storedFilename(msg.media.mimetype);
+                    const fullPath = path.join(UPLOADS_DIR, filename);
                     await fs.promises.writeFile(fullPath, msg.media.data, 'base64');
                     mediaPath = `/uploads/${filename}`;
                 }
@@ -4294,8 +4364,9 @@ if (process.env.NODE_ENV !== 'test') {
                             const maxAge = 30 * 24 * 60 * 60 * 1000;
 
                             for (const asset of assets) {
-                                const filePath = path.join(__dirname, asset.url.replace('/uploads/', 'uploads/'));
-                                if (fs.existsSync(filePath)) {
+                                // Only ever delete inside uploads/ (the URL comes from the DB)
+                                const filePath = resolveUploadPath(asset.url);
+                                if (filePath && fs.existsSync(filePath)) {
                                     const stats = fs.statSync(filePath);
                                     if (now - stats.mtimeMs > maxAge) {
                                         console.log(`[SIS] Deleting old unprotected asset: ${asset.url}`);
