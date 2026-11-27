@@ -1,12 +1,18 @@
 /**
- * Centralized API Client with JWT Bearer Token Injection
- * EAIOS Enterprise Frontend Standard
+ * Centralized API client (Phase A-2/A-3).
+ *
+ * Auth lives in HttpOnly cookies set by the backend (wa_at access token, wa_rt refresh token),
+ * so no token is ever stored in localStorage or readable by page JavaScript.
+ * - Every request to our own API is same-origin with credentials and `X-Requested-With`
+ *   (the backend requires that header on cookie-authenticated writes: CSRF protection).
+ * - Only a 401 triggers a token refresh; a 403 is a real permission denial and is returned as is.
+ * - Refresh is single-flight: parallel 401s share ONE refresh call (the refresh token rotates on
+ *   every use, and replaying an old one is treated as token theft by the server).
  */
 
 /**
  * API base URL. Empty string = same origin: in development the Vite dev server proxies /api,
  * /socket.io and /uploads to the backend (vite.config.ts); in production nginx does the same.
- * Same-origin requests are what lets the backend move to HttpOnly cookies later without CORS.
  * Set VITE_API_BASE_URL only for unusual setups (e.g. the API on another host).
  */
 const getApiBaseUrl = (): string => {
@@ -15,6 +21,17 @@ const getApiBaseUrl = (): string => {
 };
 
 export const API_BASE_URL = getApiBaseUrl();
+
+/** Event dispatched when the session cannot be refreshed (AuthContext logs the user out). */
+export const AUTH_EXPIRED_EVENT = 'wa_auth_expired';
+
+// Tokens from the pre-cookie version are no longer used; remove them so they cannot leak.
+try {
+    localStorage.removeItem('wa_access_token');
+    localStorage.removeItem('wa_refresh_token');
+} catch {
+    /* storage unavailable */
+}
 
 /** True when `url` points at our own API (relative, same origin, or the configured base URL). */
 const isOwnApiUrl = (url: string): boolean => {
@@ -27,76 +44,65 @@ const isOwnApiUrl = (url: string): boolean => {
     }
 };
 
+const AUTH_ENDPOINTS_WITHOUT_REFRESH = ['/api/v1/auth/login', '/api/v1/auth/refresh', '/api/v1/auth/logout'];
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** Rotates the session via the HttpOnly refresh cookie. Resolves true when a new session exists. */
+export const refreshSession = (): Promise<boolean> => {
+    if (!refreshInFlight) {
+        refreshInFlight = (async () => {
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                return res.ok;
+            } catch {
+                return false;
+            } finally {
+                // Let callers that arrive right after this one reuse the result briefly
+                setTimeout(() => { refreshInFlight = null; }, 0);
+            }
+        })();
+    }
+    return refreshInFlight;
+};
+
 /**
- * Enhanced fetch wrapper that automatically appends JWT tokens and handles auth errors.
- * Credentials (bearer token, cookies) are only ever sent to our own API, never to other hosts.
+ * fetch() for our API: cookies + CSRF header, transparent refresh-and-retry on 401.
+ * Credentials and the CSRF header are only ever sent to our own API, never to other hosts.
  */
 export const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<Response> => {
     const url = /^https?:\/\//i.test(endpoint) ? endpoint : `${API_BASE_URL}${endpoint}`;
     const ownApi = isOwnApiUrl(url);
-    const token = ownApi ? localStorage.getItem('wa_access_token') : null;
 
     const headers: Record<string, string> = {
         'Accept': 'application/json',
         ...(options.headers as Record<string, string> || {})
     };
-
-    if (token && !headers['Authorization']) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
-    if (ownApi && options.credentials === undefined) {
-        options = { ...options, credentials: 'same-origin' };
-    }
-
-    if (!(options.body instanceof FormData) && !headers['Content-Type']) {
+    if (!(options.body instanceof FormData) && options.body !== undefined && !headers['Content-Type']) {
         headers['Content-Type'] = 'application/json';
     }
+    if (ownApi) headers['X-Requested-With'] = 'XMLHttpRequest';
 
-    let response = await fetch(url, {
-        ...options,
-        headers
-    });
+    const init: RequestInit = { ...options, headers };
+    if (ownApi && init.credentials === undefined) init.credentials = 'same-origin';
 
-    // Handle token expiration or invalidation (401 or 403)
-    if (ownApi && (response.status === 401 || response.status === 403) && !endpoint.includes('/api/v1/auth/login')) {
-        const refreshToken = localStorage.getItem('wa_refresh_token');
-        if (refreshToken && !endpoint.includes('/api/v1/auth/refresh')) {
-            try {
-                const refreshRes = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ refreshToken })
-                });
-                const refreshData = await refreshRes.json();
-                if (refreshData.success && refreshData.data?.tokens?.accessToken) {
-                    const newAccess = refreshData.data.tokens.accessToken;
-                    localStorage.setItem('wa_access_token', newAccess);
-                    if (refreshData.data.tokens.refreshToken) {
-                        localStorage.setItem('wa_refresh_token', refreshData.data.tokens.refreshToken);
-                    }
-                    // Re-issue original request with fresh token
-                    headers['Authorization'] = `Bearer ${newAccess}`;
-                    response = await fetch(url, {
-                        ...options,
-                        headers
-                    });
-                    return response;
-                }
-            } catch (refErr) {
-                console.warn('[AUTH] Silent token refresh failed:', refErr);
-            }
+    let response = await fetch(url, init);
+
+    const isAuthEndpoint = AUTH_ENDPOINTS_WITHOUT_REFRESH.some((p) => endpoint.includes(p));
+    if (ownApi && response.status === 401 && !isAuthEndpoint) {
+        const refreshed = await refreshSession();
+        if (refreshed) {
+            response = await fetch(url, init);
         }
-
-        // If refresh failed or unavailable, dispatch expiry event
-        if (response.status === 401) {
-            console.warn('[AUTH] Session expired. Clearing credentials...');
-            localStorage.removeItem('wa_access_token');
-            localStorage.removeItem('wa_refresh_token');
-            localStorage.removeItem('wa_user');
-            window.dispatchEvent(new Event('wa_auth_expired'));
+        if (!refreshed || response.status === 401) {
+            console.warn('[AUTH] Session expired. Please sign in again.');
+            window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
         }
     }
 
     return response;
 };
-

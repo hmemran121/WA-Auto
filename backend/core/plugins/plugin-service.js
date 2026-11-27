@@ -290,6 +290,7 @@ class PluginService {
 
             // Invalidate cache
             this.cache.delete(tenantId);
+            this.invalidateTenantKey(tenantId);
 
             return {
                 success: true,
@@ -319,6 +320,27 @@ class PluginService {
         const set = new Set(activeList.map(p => p.id));
         this.cache.set(tenantId, set);
         return set.has(pluginId);
+    }
+
+    /**
+     * Which tenant_plugins key applies to an authenticated tenant. A tenant without rows of its own
+     * inherits the platform 'default' configuration (single-tenant go-live: Fresh Flow BD's plugins
+     * live under 'default'); once a SuperAdmin toggles a plugin for that tenant, it gets its own rows.
+     * @param {string|null|undefined} tenantId authenticated tenant (never a client-supplied value)
+     */
+    async resolveTenantKey(tenantId) {
+        if (!tenantId || tenantId === 'default') return 'default';
+        if (!this.tenantKeyCache) this.tenantKeyCache = new Map();
+        if (this.tenantKeyCache.has(tenantId)) return this.tenantKeyCache.get(tenantId);
+        await this.init();
+        const res = await query('SELECT 1 FROM tenant_plugins WHERE tenant_id = $1 LIMIT 1', [String(tenantId)]);
+        const key = res.rows.length > 0 ? String(tenantId) : 'default';
+        this.tenantKeyCache.set(tenantId, key);
+        return key;
+    }
+
+    invalidateTenantKey(tenantId) {
+        if (this.tenantKeyCache) this.tenantKeyCache.delete(tenantId);
     }
 }
 

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticateToken, requireRole } = require('../auth/auth-middleware');
 const { query } = require('../database/db-pg');
+const { invalidateAuthState } = require('../auth/auth-service');
 const os = require('os');
 
 // Protect all admin routes: Requires SuperAdmin
@@ -55,6 +56,9 @@ router.patch('/tenants/:id/status', async (req, res) => {
         if (result.rows.length === 0) {
             return res.status(404).json({ success: false, error: 'Tenant not found' });
         }
+
+        // Suspension takes effect on the very next request (not after the auth cache expires)
+        invalidateAuthState();
 
         res.json({
             success: true,

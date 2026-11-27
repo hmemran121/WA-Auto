@@ -1,38 +1,15 @@
 const express = require('express');
 const router = express.Router();
-const jwt = require('jsonwebtoken');
-const { JWT_SECRET } = require('../../core/auth/auth-service');
 const { query } = require('../../core/database/db-pg');
 const fishService = require('./fish-service');
 const phoneFormatter = require('../../utils/phoneFormatter');
+const { checkDiscountAllowed } = require('../../core/auth/permissions');
 
-/**
- * Enterprise Resilient Auth Middleware
- * Validates JWT if provided; falls back gracefully to default tenant/SuperAdmin context in local development.
- */
-const flexibleFishAuth = (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
-
-    if (!token) {
-        req.user = { userId: '00000000-0000-0000-0000-000000000001', role: 'superadmin', tenantId: '00000000-0000-0000-0000-000000000001', name: 'Platform SuperAdmin' };
-        req.tenantId = '00000000-0000-0000-0000-000000000001';
-        return next();
-    }
-
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
-        if (err) {
-            req.user = { userId: '00000000-0000-0000-0000-000000000001', role: 'superadmin', tenantId: '00000000-0000-0000-0000-000000000001', name: 'Platform SuperAdmin' };
-            req.tenantId = '00000000-0000-0000-0000-000000000001';
-            return next();
-        }
-        req.user = decoded;
-        req.tenantId = decoded.tenantId || '00000000-0000-0000-0000-000000000001';
-        next();
-    });
-};
-
-router.use(flexibleFishAuth);
+// Authentication + permissions are enforced by the global access gate (core/auth/access-gate.js)
+// before this router runs. (Removed: a fallback that treated a missing or INVALID token as
+// Platform SuperAdmin — audit finding C-5.)
+const requireUser = (req, res, next) => (req.user ? next() : res.status(401).json({ success: false, error: 'Authentication required' }));
+router.use(requireUser);
 
 /**
  * GET /api/v1/fish/catalog
@@ -40,7 +17,7 @@ router.use(flexibleFishAuth);
  */
 router.get('/catalog', async (req, res) => {
     try {
-        const catalog = await fishService.getFishCatalog(req.user.tenantId);
+        const catalog = await fishService.getFishCatalog(req.tenantId);
         res.json({
             success: true,
             data: { catalog }
@@ -66,7 +43,7 @@ router.post('/catalog/add', async (req, res) => {
             price: price || '500',
             stockQuantity: stockQuantity || 10,
             imageUrl: imageUrl || null,
-            tenantId: req.user.tenantId
+            tenantId: req.tenantId
         });
 
         res.json({
@@ -86,7 +63,7 @@ router.post('/catalog/add', async (req, res) => {
 router.delete('/catalog/:id', async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
-        await fishService.deleteFishProduct(id, req.user.tenantId);
+        await fishService.deleteFishProduct(id, req.tenantId);
         res.json({
             success: true,
             message: 'Fish product removed from catalog'
@@ -107,7 +84,7 @@ router.put('/catalog/rates', async (req, res) => {
             return res.status(400).json({ success: false, error: 'Rates array is required [{ id, price }]' });
         }
 
-        await fishService.updateCatalogRates(rates, req.user.tenantId);
+        await fishService.updateCatalogRates(rates, req.tenantId);
         res.json({
             success: true,
             message: 'Fish market rates updated successfully in catalog'
@@ -194,7 +171,7 @@ router.post('/rate-sheet/save-template', async (req, res) => {
         }
 
         const template = await fishService.saveRateSheetTemplate({
-            tenantId: req.user.tenantId,
+            tenantId: req.tenantId,
             title,
             content
         });
@@ -216,7 +193,7 @@ router.post('/rate-sheet/save-template', async (req, res) => {
 router.get('/customers/search', async (req, res) => {
     try {
         const q = req.query.q || '';
-        const customers = await fishService.searchCustomers(q, req.user.tenantId);
+        const customers = await fishService.searchCustomers(q, req.tenantId);
         res.json({
             success: true,
             data: { customers }
@@ -265,6 +242,12 @@ router.post('/orders/create', async (req, res) => {
             amountPaid
         });
 
+        // Operator bargain cap (Phase A-3): discounts above min(৳50, 2% of items) need order.discount
+        const discountError = checkDiscountAllowed(req.user.role, discount, calc.subtotal);
+        if (discountError) {
+            return res.status(403).json({ success: false, error: discountError, code: 'DISCOUNT_LIMIT' });
+        }
+
         // 2. Ensure customer exists or update (Idempotent upsert)
         await query(`
             INSERT INTO customers (tenant_id, name, number, address, previous_due, created_at)
@@ -272,7 +255,7 @@ router.post('/orders/create', async (req, res) => {
             ON CONFLICT (number) DO UPDATE 
             SET previous_due = EXCLUDED.previous_due,
                 address = COALESCE(NULLIF(EXCLUDED.address, ''), customers.address);
-        `, [req.user.tenantId, customerName, cleanNumber, shippingAddress, calc.netBalance]);
+        `, [req.tenantId, customerName, cleanNumber, shippingAddress, calc.netBalance]);
 
         // 3. Insert into orders table (OMS compatible)
         const paymentStatus = calc.netBalance === 0 ? 'paid' : (calc.amountPaid > 0 ? 'partial' : 'pending');
@@ -286,7 +269,7 @@ router.post('/orders/create', async (req, res) => {
             VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
             RETURNING *;
         `, [
-            req.user.tenantId,
+            req.tenantId,
             cleanNumber,
             calc.grandTotal,
             calc.amountPaid,
@@ -369,7 +352,7 @@ router.post('/orders/send-memo', (req, res) => {
 router.get('/dues', async (req, res) => {
     try {
         const minDue = parseFloat(req.query.minDue) || 50;
-        const customers = await fishService.getDueCustomers(req.user.tenantId, minDue);
+        const customers = await fishService.getDueCustomers(req.tenantId, minDue);
 
         const totalOutstanding = customers.reduce((acc, curr) => acc + (parseFloat(curr.previous_due) || 0), 0);
 

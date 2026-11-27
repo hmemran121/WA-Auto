@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../services/apiClient';
+import { useAuth } from './AuthContext';
 
 export interface PluginMetadata {
   id: string;
@@ -177,9 +178,12 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  // Load (and reload) plugins for the signed-in user only: before login the API answers 401.
+  const { user } = useAuth();
+  const userId = user?.id;
   useEffect(() => {
-    refreshPlugins();
-  }, [refreshPlugins]);
+    if (userId) refreshPlugins();
+  }, [refreshPlugins, userId]);
 
   const activePlugins = plugins.filter(p => p.isEnabled);
 

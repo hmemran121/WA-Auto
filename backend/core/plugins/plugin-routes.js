@@ -15,7 +15,8 @@ const { pluginService } = require('./plugin-service');
  */
 router.get('/', async (req, res) => {
     try {
-        const tenantId = req.tenantId || req.headers['x-tenant-id'] || 'default';
+        // Authenticated tenant only (the access gate runs first); x-tenant-id is honoured for SuperAdmins by auth
+        const tenantId = await pluginService.resolveTenantKey(req.tenantId);
         const plugins = await pluginService.listPlugins(tenantId);
 
         res.json({
@@ -35,7 +36,8 @@ router.get('/', async (req, res) => {
  */
 router.get('/active', async (req, res) => {
     try {
-        const tenantId = req.tenantId || req.headers['x-tenant-id'] || 'default';
+        // Authenticated tenant only (the access gate runs first); x-tenant-id is honoured for SuperAdmins by auth
+        const tenantId = await pluginService.resolveTenantKey(req.tenantId);
         const activePlugins = await pluginService.getActivePlugins(tenantId);
 
         res.json({
@@ -56,7 +58,10 @@ router.get('/active', async (req, res) => {
  */
 router.post('/:id/toggle', async (req, res) => {
     try {
-        const tenantId = req.tenantId || req.headers['x-tenant-id'] || 'default';
+        // Only users with plugins.manage reach this (access gate). A SuperAdmin targeting a tenant
+        // explicitly (x-tenant-id) creates that tenant's own rows; otherwise the inherited key is used.
+        const explicitTenant = req.user && req.user.role === 'superadmin' && req.headers['x-tenant-id'];
+        const tenantId = explicitTenant ? req.tenantId : await pluginService.resolveTenantKey(req.tenantId);
         const pluginId = req.params.id;
         const { isEnabled } = req.body;
 

@@ -2,6 +2,7 @@
 process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../server');
+const { authedRequest } = require('./helpers/auth');
 const db = require('../db');
 const { truncateTables } = require('./helpers/test-db');
 const { parseJson } = require('../utils/json');
@@ -15,6 +16,10 @@ jest.mock('../whatsapp-service', () => ({
 }));
 
 describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
+    // Phase A-3: every API route requires authentication; this suite acts as SuperAdmin.
+    let api;
+    beforeAll(async () => { api = await authedRequest(app, 'superadmin'); });
+
     const testCustomer = '8801700000000';
     
     beforeAll(async () => {
@@ -33,7 +38,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
      */
     test('Scenario A: Should merge items from a pending order into a new order', async () => {
         // 1. Create first order
-        const res1 = await request(app)
+        const res1 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -46,7 +51,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         expect(res1.body.success).toBe(true);
 
         // 2. Create second order for same customer
-        const res2 = await request(app)
+        const res2 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -58,7 +63,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         expect(res2.body.success).toBe(true);
 
         // 3. Verify Order 1 is merged
-        const order1 = await request(app).get(`/api/oms/orders/${orderId1}`);
+        const order1 = await api.get(`/api/oms/orders/${orderId1}`);
         expect(order1.body.order.status).toBe('merged');
         expect(order1.body.order.order_notes).toContain(`Successor Master Order: #${orderId2}`);
 
@@ -78,7 +83,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
     // Rewrite against the customer ledger in Phase B-2; this will start failing once behaviour changes.
     test.failing('Scenario B: Should transfer debt to new order and auto-settle when paid', async () => {
         // 1. Create Order 1 and mark as delivered with balance
-        const res1 = await request(app)
+        const res1 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -91,7 +96,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         const orderId1 = res1.body.order.id;
         
         // Update to delivered (This adds to customer previous_due)
-        await request(app)
+        await api
             .patch(`/api/oms/orders/${orderId1}/status`)
             .send({ status: 'delivered' });
         
@@ -100,7 +105,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         expect(customer.previous_due).toBe(500);
 
         // 2. Create Order 2 (Should pick up the 500 debt)
-        const res2 = await request(app)
+        const res2 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -112,7 +117,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         expect(res2.body.order.due_added).toBe(500);
 
         // 3. Pay Order 2 (৳800)
-        await request(app)
+        await api
             .patch(`/api/oms/orders/${orderId2}/payment`)
             .send({
                 payment_status: 'paid',
@@ -121,7 +126,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
             });
         
         // 4. Verify Order 1 is auto-settled
-        const order1 = await request(app).get(`/api/oms/orders/${orderId1}`);
+        const order1 = await api.get(`/api/oms/orders/${orderId1}`);
         expect(order1.body.order.payment_status).toBe('paid');
         expect(order1.body.order.amount_paid).toBe(500);
         expect(order1.body.order.order_notes).toContain(`[Auto-Settled] ৳500 settled via payment in New Order #${orderId2}`);
@@ -135,7 +140,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
     // Replaced by customer-ledger semantics in Phase B-2.
     test.failing('Scenario C: Should restore debt if the successor order is cancelled', async () => {
         // 1. Create Order 1 (Delivered, unpaid)
-        const res1 = await request(app)
+        const res1 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -145,10 +150,10 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
                 shipping_address: 'Test Address'
             });
         const orderId1 = res1.body.order.id;
-        await request(app).patch(`/api/oms/orders/${orderId1}/status`).send({ status: 'delivered' });
+        await api.patch(`/api/oms/orders/${orderId1}/status`).send({ status: 'delivered' });
 
         // 2. Create Order 2 (Transfers debt)
-        const res2 = await request(app)
+        const res2 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -158,10 +163,10 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
         const orderId2 = res2.body.order.id;
 
         // 3. Cancel Order 2
-        await request(app).patch(`/api/oms/orders/${orderId2}/status`).send({ status: 'cancelled' });
+        await api.patch(`/api/oms/orders/${orderId2}/status`).send({ status: 'cancelled' });
 
         // 4. Verify Order 1 notes for restoration
-        const order1 = await request(app).get(`/api/oms/orders/${orderId1}`);
+        const order1 = await api.get(`/api/oms/orders/${orderId1}`);
         expect(order1.body.order.order_notes).toContain(`[Debt Restored]`);
         
         // Verify customer debt is back to 1000
@@ -174,7 +179,7 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
      */
     test('Scenario D: Should update Lifetime Value (LTV) correctly', async () => {
         // 1. Complete an order
-        const res = await request(app)
+        const res = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -184,14 +189,14 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
             });
         const orderId = res.body.order.id;
         
-        await request(app).patch(`/api/oms/orders/${orderId}/status`).send({ status: 'delivered' });
+        await api.patch(`/api/oms/orders/${orderId}/status`).send({ status: 'delivered' });
 
         // 2. Verify LTV
         let customer = await db.getCustomerByNumber(testCustomer);
         expect(customer.lifetime_value).toBe(1000);
 
         // 3. Cancel the order
-        await request(app).patch(`/api/oms/orders/${orderId}/status`).send({ status: 'cancelled' });
+        await api.patch(`/api/oms/orders/${orderId}/status`).send({ status: 'cancelled' });
 
         // 4. Verify LTV reset
         customer = await db.getCustomerByNumber(testCustomer);

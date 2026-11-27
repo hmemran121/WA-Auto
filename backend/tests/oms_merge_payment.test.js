@@ -2,10 +2,15 @@
 process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../server');
+const { authedRequest } = require('./helpers/auth');
 const db = require('../db');
 const { truncateTables } = require('./helpers/test-db');
 
 describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
+    // Phase A-3: every API route requires authentication; this suite acts as SuperAdmin.
+    let api;
+    beforeAll(async () => { api = await authedRequest(app, 'superadmin'); });
+
     const testCustomer = '8801712345678';
     
     beforeAll(async () => {
@@ -20,7 +25,7 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
     // (amount_paid 0 instead of 200). Fixed by the customer ledger in Phase B-1/B-2; remove .failing then.
     test.failing('Should NOT lose existing payments when orders are merged', async () => {
         // 1. Create Order 1 (Total 1000)
-        const res1 = await request(app)
+        const res1 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -32,7 +37,7 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
         const orderId1 = res1.body.order.id;
 
         // 2. Pay ৳200 on Order 1
-        await request(app)
+        await api
             .patch(`/api/oms/orders/${orderId1}/payment`)
             .send({
                 amount: 200,
@@ -41,7 +46,7 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
             });
 
         // 3. Create Order 2 (Total 500) for same address (Triggers Merge)
-        const res2 = await request(app)
+        const res2 = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: testCustomer,
@@ -52,7 +57,7 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
         const orderId2 = res2.body.order.id;
 
         // 4. Audit Order 2 (The Master)
-        const masterRes = await request(app).get(`/api/oms/orders/${orderId2}`);
+        const masterRes = await api.get(`/api/oms/orders/${orderId2}`);
         const master = masterRes.body.order;
 
         console.log(`[Audit] Master Order #${orderId2} Total: ${master.total_amount}`);
@@ -68,7 +73,7 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
         expect(Number(master.amount_paid)).toBe(200);
 
         // Verify Order 2 has a linked payment record in its history
-        const paymentsRes = await request(app).get(`/api/oms/orders/${orderId2}/payments`);
+        const paymentsRes = await api.get(`/api/oms/orders/${orderId2}/payments`);
         expect(paymentsRes.body.payments.some(p => p.amount === 200)).toBe(true);
     });
 });

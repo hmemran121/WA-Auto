@@ -1,202 +1,286 @@
+/**
+ * auth-service.js — passwords, JWTs, sessions (Phase A-2).
+ *
+ * - Access token: short-lived JWT (15 min). Browsers get it in an HttpOnly cookie.
+ * - Refresh token: 30-day JWT stored only as sha256 in user_sessions; ROTATED on every use.
+ *   Re-presenting an already-rotated token after a short grace window = token theft ->
+ *   every session of that user is revoked.
+ * - Every authenticated request re-checks the user's and tenant's status/role from the DB
+ *   (cached briefly), so suspensions and role changes apply within seconds, not at token expiry.
+ */
+'use strict';
+
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const { query } = require('../database/db-pg');
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '../../.env') });
+const { query } = require('../database/db-pg');
+const { isTestContext } = require('../database/test-db-guard');
+const { permissionsForRole } = require('./permissions');
+require('dotenv').config({ path: path.join(__dirname, '../../.env'), quiet: true });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'wa_auto_enterprise_jwt_secret_key_2026';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'wa_auto_enterprise_refresh_jwt_secret_key_2026';
-const ACCESS_TOKEN_EXPIRY = '7d'; // 7 days (Enterprise session stability, prevents premature UI lockouts)
-const REFRESH_TOKEN_EXPIRY_DAYS = 30; // 30 days
+const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const REFRESH_TOKEN_TTL_DAYS = 30;
+const REFRESH_REUSE_GRACE_MS = 60 * 1000; // parallel refreshes (two tabs) are not treated as theft
+const AUTH_STATE_CACHE_MS = 30 * 1000;
+
+// Values that were hardcoded in this repository's history: anyone with repo access knows them.
+const KNOWN_PUBLIC_SECRETS = new Set([
+    'wa_auto_enterprise_jwt_secret_key_2026',
+    'wa_auto_enterprise_refresh_jwt_secret_key_2026',
+]);
+const KNOWN_PUBLIC_PASSWORDS = new Set(['Admin@123456']);
+
+class AuthError extends Error {
+    constructor(message, status = 401, code = 'AUTH_FAILED') {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+}
 
 /**
- * Hash password securely with bcrypt
- * @param {string} password 
- * @returns {Promise<string>}
+ * Production: the secret must be set, >= 32 chars and not a value from the repo history.
+ * Development: same checks, but only a loud warning (so a local box keeps booting).
+ * Tests: a random per-process secret.
  */
-const hashPassword = async (password) => {
-    const salt = await bcrypt.genSalt(12);
-    return bcrypt.hash(password, salt);
+const resolveSecret = (name) => {
+    const value = process.env[name] || '';
+    if (isTestContext()) return value.length >= 32 ? value : crypto.randomBytes(48).toString('hex');
+
+    const problems = [];
+    if (!value) problems.push('not set');
+    else if (value.length < 32) problems.push('shorter than 32 characters');
+    if (KNOWN_PUBLIC_SECRETS.has(value)) problems.push('equal to a default that is public in the git history');
+
+    if (problems.length === 0) return value;
+    const msg = `[AUTH] ${name} is ${problems.join(' and ')}. Generate one with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`;
+    if (process.env.NODE_ENV === 'production') throw new Error(`${msg} Refusing to start in production.`);
+    console.warn(`\n⚠️  ${msg}\n   (allowed only outside production)\n`);
+    return value || crypto.randomBytes(48).toString('hex');
 };
 
-/**
- * Compare plain password with bcrypt hash
- * @param {string} password 
- * @param {string} hash 
- * @returns {Promise<boolean>}
- */
-const comparePassword = async (password, hash) => {
-    return bcrypt.compare(password, hash);
-};
+const JWT_SECRET = resolveSecret('JWT_SECRET');
+const JWT_REFRESH_SECRET = resolveSecret('JWT_REFRESH_SECRET');
+if (JWT_SECRET === JWT_REFRESH_SECRET) {
+    throw new Error('[AUTH] JWT_SECRET and JWT_REFRESH_SECRET must be different.');
+}
+
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+const hashPassword = async (password) => bcrypt.hash(password, 12);
+const comparePassword = async (password, hash) => bcrypt.compare(password, hash);
+
+// Used when the email does not exist, so a failed login takes the same time either way.
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 
 /**
- * Generate Access Token & Refresh Token pair
- * @param {object} user 
- * @returns {{ accessToken: string, refreshToken: string, expiresAt: Date }}
+ * @param {{ id: string, tenant_id: string|null, role: string, email: string, name: string }} user
  */
 const generateTokens = (user) => {
-    const payload = {
-        userId: user.id,
-        tenantId: user.tenant_id,
-        role: user.role,
-        email: user.email,
-        name: user.name
-    };
-
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TOKEN_EXPIRY });
-    const refreshToken = jwt.sign({ userId: user.id }, JWT_REFRESH_SECRET, { expiresIn: `${REFRESH_TOKEN_EXPIRY_DAYS}d` });
-
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + REFRESH_TOKEN_EXPIRY_DAYS);
-
-    return { accessToken, refreshToken, expiresAt };
+    const payload = { userId: user.id, tenantId: user.tenant_id, role: user.role, email: user.email, name: user.name };
+    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TOKEN_TTL_SECONDS });
+    const refreshToken = jwt.sign(
+        { userId: user.id, jti: crypto.randomUUID() },
+        JWT_REFRESH_SECRET,
+        { expiresIn: `${REFRESH_TOKEN_TTL_DAYS}d` }
+    );
+    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+    return { accessToken, refreshToken, expiresAt, accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS };
 };
 
-/**
- * Login user and create session
- * @param {string} email 
- * @param {string} password 
- * @param {string} ipAddress 
- * @param {string} userAgent 
- * @returns {Promise<object>}
- */
-const login = async (email, password, ipAddress = '', userAgent = '') => {
-    const userRes = await query('SELECT * FROM users WHERE email = $1', [email.toLowerCase().trim()]);
-    if (userRes.rows.length === 0) {
-        throw new Error('Invalid email or password');
-    }
+const toPublicUser = (user) => ({
+    id: user.id,
+    tenantId: user.tenant_id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    avatarUrl: user.avatar_url,
+    permissions: permissionsForRole(user.role),
+});
 
+// ── Per-request auth state (status / role / tenant), briefly cached ─────────────────────────
+const authStateCache = new Map();
+
+const getUserAuthState = async (userId) => {
+    const cached = authStateCache.get(userId);
+    if (cached && cached.expires > Date.now()) return cached.state;
+    const res = await query(
+        `SELECT u.id, u.role, u.status, u.tenant_id, u.email, u.name, t.status AS tenant_status
+         FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id
+         WHERE u.id = $1`,
+        [userId]
+    );
+    const state = res.rows[0] || null;
+    authStateCache.set(userId, { state, expires: Date.now() + AUTH_STATE_CACHE_MS });
+    return state;
+};
+
+const invalidateAuthState = (userId) => {
+    if (userId) authStateCache.delete(userId);
+    else authStateCache.clear();
+};
+
+/** Throws AuthError unless the user (and its tenant, for non-superadmins) is active. */
+const assertActive = (state) => {
+    if (!state) throw new AuthError('User no longer exists', 401, 'USER_GONE');
+    if (state.status !== 'active') throw new AuthError(`Account is ${state.status}.`, 401, 'USER_INACTIVE');
+    if (state.role !== 'superadmin' && state.tenant_id && state.tenant_status && state.tenant_status !== 'active') {
+        throw new AuthError(`Your business workspace is currently ${state.tenant_status}.`, 401, 'TENANT_INACTIVE');
+    }
+};
+
+// ── Login / refresh / logout ────────────────────────────────────────────────────────────────
+const login = async (email, password, ipAddress = '', userAgent = '') => {
+    const normalizedEmail = String(email || '').toLowerCase().trim();
+    const userRes = await query('SELECT * FROM users WHERE email = $1', [normalizedEmail]);
     const user = userRes.rows[0];
 
-    if (user.status !== 'active') {
-        throw new Error(`Account is ${user.status}. Please contact platform administrator.`);
-    }
+    const isValid = await comparePassword(String(password || ''), user ? user.password_hash : DUMMY_HASH);
+    if (!user || !isValid) throw new AuthError('Invalid email or password', 401, 'BAD_CREDENTIALS');
 
-    const isValid = await comparePassword(password, user.password_hash);
-    if (!isValid) {
-        throw new Error('Invalid email or password');
-    }
-
-    // Check tenant status if not superadmin
+    if (user.status !== 'active') throw new AuthError(`Account is ${user.status}. Please contact platform administrator.`, 401, 'USER_INACTIVE');
     if (user.role !== 'superadmin' && user.tenant_id) {
         const tenantRes = await query('SELECT status FROM tenants WHERE id = $1', [user.tenant_id]);
-        if (tenantRes.rows.length > 0 && tenantRes.rows[0].status !== 'active') {
-            throw new Error(`Your business workspace is currently ${tenantRes.rows[0].status}.`);
+        if (tenantRes.rows[0] && tenantRes.rows[0].status !== 'active') {
+            throw new AuthError(`Your business workspace is currently ${tenantRes.rows[0].status}.`, 401, 'TENANT_INACTIVE');
         }
     }
 
     const tokens = generateTokens(user);
+    await query(
+        `INSERT INTO user_sessions (user_id, refresh_token_hash, user_agent, ip_address, expires_at, last_used_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())`,
+        [user.id, sha256(tokens.refreshToken), String(userAgent).slice(0, 500), String(ipAddress).slice(0, 45), tokens.expiresAt]
+    );
+    await query('UPDATE users SET last_login_at = NOW(), last_login_ip = $1 WHERE id = $2', [String(ipAddress).slice(0, 45), user.id]);
+    invalidateAuthState(user.id);
 
-    // Save refresh token hash in user_sessions
-    const refreshTokenHash = crypto.createHash('sha256').update(tokens.refreshToken).digest('hex');
-    await query(`
-        INSERT INTO user_sessions (user_id, refresh_token_hash, user_agent, ip_address, expires_at)
-        VALUES ($1, $2, $3, $4, $5);
-    `, [user.id, refreshTokenHash, userAgent, ipAddress, tokens.expiresAt]);
+    return { user: toPublicUser(user), tokens };
+};
 
-    // Update last login
-    await query('UPDATE users SET last_login_at = NOW(), last_login_ip = $1 WHERE id = $2', [ipAddress, user.id]);
-
-    return {
-        user: {
-            id: user.id,
-            tenantId: user.tenant_id,
-            name: user.name,
-            email: user.email,
-            phone: user.phone,
-            role: user.role,
-            avatarUrl: user.avatar_url
-        },
-        tokens
-    };
+const revokeAllSessions = async (userId, reason) => {
+    await query(
+        `UPDATE user_sessions SET is_revoked = TRUE, revoked_reason = $2 WHERE user_id = $1 AND is_revoked = FALSE`,
+        [userId, reason]
+    );
 };
 
 /**
- * Refresh access token using valid refresh token
- * @param {string} refreshToken 
- * @returns {Promise<object>}
+ * Rotates a refresh token. Returns a new token pair; the presented token stops working.
+ * @returns {Promise<{ user: object, tokens: object }>}
  */
 const refreshAccessToken = async (refreshToken) => {
     let decoded;
     try {
-        decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET);
+        decoded = jwt.verify(String(refreshToken || ''), JWT_REFRESH_SECRET);
     } catch (e) {
-        throw new Error('Invalid or expired refresh token');
+        throw new AuthError('Invalid or expired refresh token', 401, 'REFRESH_INVALID');
+    }
+    const presentedHash = sha256(refreshToken);
+
+    const current = await query(
+        `SELECT id, user_id, is_revoked, expires_at FROM user_sessions
+         WHERE user_id = $1 AND refresh_token_hash = $2`,
+        [decoded.userId, presentedHash]
+    );
+    const session = current.rows[0];
+
+    if (!session) {
+        // Not the current token. Was it a token that has already been rotated?
+        const prev = await query(
+            `SELECT id, rotated_at FROM user_sessions WHERE user_id = $1 AND previous_refresh_token_hash = $2`,
+            [decoded.userId, presentedHash]
+        );
+        const rotated = prev.rows[0];
+        if (rotated && rotated.rotated_at && Date.now() - new Date(rotated.rotated_at).getTime() < REFRESH_REUSE_GRACE_MS) {
+            throw new AuthError('Refresh token already used (concurrent refresh)', 401, 'REFRESH_RACE');
+        }
+        if (rotated) {
+            await revokeAllSessions(decoded.userId, 'reuse_detected');
+            console.warn(`[AUTH] Refresh token reuse detected for user ${decoded.userId}. All sessions revoked.`);
+        }
+        throw new AuthError('Session expired or revoked', 401, 'SESSION_INVALID');
+    }
+    if (session.is_revoked || new Date(session.expires_at).getTime() <= Date.now()) {
+        throw new AuthError('Session expired or revoked', 401, 'SESSION_INVALID');
     }
 
-    const refreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    const sessionRes = await query(`
-        SELECT s.*, u.tenant_id, u.role, u.email, u.name, u.status as user_status
-        FROM user_sessions s
-        JOIN users u ON u.id = s.user_id
-        WHERE s.user_id = $1 AND s.refresh_token_hash = $2 AND s.is_revoked = FALSE AND s.expires_at > NOW();
-    `, [decoded.userId, refreshTokenHash]);
+    // Always re-read (no cache) before issuing new tokens
+    invalidateAuthState(session.user_id);
+    assertActive(await getUserAuthState(session.user_id));
 
-    if (sessionRes.rows.length === 0) {
-        throw new Error('Session expired or revoked');
-    }
+    const userRes = await query('SELECT * FROM users WHERE id = $1', [session.user_id]);
+    const user = userRes.rows[0];
+    const tokens = generateTokens(user);
 
-    const session = sessionRes.rows[0];
-    if (session.user_status !== 'active') {
-        throw new Error('User account is inactive');
-    }
+    // Compare-and-swap: only one concurrent refresh can rotate this session
+    const rotated = await query(
+        `UPDATE user_sessions
+            SET previous_refresh_token_hash = refresh_token_hash,
+                refresh_token_hash = $3,
+                rotated_at = NOW(), last_used_at = NOW(), expires_at = $4
+          WHERE id = $1 AND refresh_token_hash = $2 AND is_revoked = FALSE`,
+        [session.id, presentedHash, sha256(tokens.refreshToken), tokens.expiresAt]
+    );
+    if (rotated.rowCount !== 1) throw new AuthError('Refresh token already used (concurrent refresh)', 401, 'REFRESH_RACE');
 
-    const newTokens = generateTokens({
-        id: session.user_id,
-        tenant_id: session.tenant_id,
-        role: session.role,
-        email: session.email,
-        name: session.name
-    });
-
-    return newTokens;
+    return { user: toPublicUser(user), tokens };
 };
 
-/**
- * Revoke session on logout
- * @param {string} refreshToken 
- */
 const logout = async (refreshToken) => {
     if (!refreshToken) return;
-    const refreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    await query('UPDATE user_sessions SET is_revoked = TRUE WHERE refresh_token_hash = $1', [refreshTokenHash]);
+    const hash = sha256(refreshToken);
+    await query(
+        `UPDATE user_sessions SET is_revoked = TRUE, revoked_reason = 'logout'
+         WHERE refresh_token_hash = $1 OR previous_refresh_token_hash = $1`,
+        [hash]
+    );
 };
 
 /**
- * Auto-seed initial SuperAdmin if database has no users
+ * Creates the first SuperAdmin when the users table is empty. Requires SUPERADMIN_EMAIL and
+ * SUPERADMIN_INITIAL_PASSWORD; never uses a built-in default and never logs the password.
  */
 const autoSeedSuperAdmin = async () => {
     try {
-        const countRes = await query('SELECT COUNT(*) as count FROM users');
-        const count = parseInt(countRes.rows[0].count, 10);
-        if (count === 0) {
-            const defaultEmail = process.env.SUPERADMIN_EMAIL || 'admin@wa-auto.com';
-            const defaultPassword = process.env.SUPERADMIN_INITIAL_PASSWORD || 'Admin@123456';
-            const hash = await hashPassword(defaultPassword);
+        const countRes = await query('SELECT COUNT(*)::int AS count FROM users');
+        if (countRes.rows[0].count > 0) return;
 
-            await query(`
-                INSERT INTO users (id, name, email, password_hash, role, status)
-                VALUES (gen_random_uuid(), 'Platform SuperAdmin', $1, $2, 'superadmin', 'active');
-            `, [defaultEmail.toLowerCase(), hash]);
-
-            console.log(`[AUTH-SEED] ✅ Initial SuperAdmin created with email: ${defaultEmail}`);
-            console.log(`[AUTH-SEED] ⚠️ Temporary Password: ${defaultPassword} (Please change upon first login!)`);
+        const email = (process.env.SUPERADMIN_EMAIL || '').toLowerCase().trim();
+        const password = process.env.SUPERADMIN_INITIAL_PASSWORD || '';
+        if (!email || password.length < 12 || KNOWN_PUBLIC_PASSWORDS.has(password)) {
+            console.warn('[AUTH-SEED] No users exist, but SUPERADMIN_EMAIL / SUPERADMIN_INITIAL_PASSWORD (>= 12 chars, not a known default) are not set. No SuperAdmin was created.');
+            return;
         }
+        await query(
+            `INSERT INTO users (id, name, email, password_hash, role, status)
+             VALUES (gen_random_uuid(), 'Platform SuperAdmin', $1, $2, 'superadmin', 'active')`,
+            [email, await hashPassword(password)]
+        );
+        console.log(`[AUTH-SEED] ✅ Initial SuperAdmin created for ${email}. Change the password after first login and remove SUPERADMIN_INITIAL_PASSWORD from .env.`);
     } catch (err) {
         console.error('[AUTH-SEED] ⚠️ Could not check/seed superadmin (PG might be offline):', err.message);
     }
 };
 
 module.exports = {
+    AuthError,
     hashPassword,
     comparePassword,
     generateTokens,
     login,
     refreshAccessToken,
     logout,
+    revokeAllSessions,
     autoSeedSuperAdmin,
+    getUserAuthState,
+    invalidateAuthState,
+    assertActive,
+    toPublicUser,
     JWT_SECRET,
-    JWT_REFRESH_SECRET
+    JWT_REFRESH_SECRET,
+    ACCESS_TOKEN_TTL_SECONDS,
+    REFRESH_TOKEN_TTL_DAYS,
 };
-

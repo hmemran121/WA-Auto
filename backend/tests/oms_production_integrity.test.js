@@ -12,6 +12,7 @@
 process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../server');
+const { authedRequest } = require('./helpers/auth');
 const db = require('../db');
 const { truncateTables, testQuery } = require('./helpers/test-db');
 
@@ -75,6 +76,10 @@ async function generateFinalReport() {
 }
 
 describe('OMS Production-Grade Integrity Suite', () => {
+    // Phase A-3: every API route requires authentication; this suite acts as SuperAdmin.
+    let api;
+    beforeAll(async () => { api = await authedRequest(app, 'superadmin'); });
+
     let simpleProductId;
     let variantProductId;
 
@@ -105,7 +110,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const customerNumber = '8801900000001';
         
         // 1. Create Order
-        const res = await request(app)
+        const res = await api
             .post('/api/oms/orders')
             .send({
                 customer_number: customerNumber,
@@ -134,7 +139,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         }
 
         // 3. Cancel Order
-        await request(app).patch(`/api/oms/orders/${orderId}/status`).send({ status: 'cancelled' });
+        await api.patch(`/api/oms/orders/${orderId}/status`).send({ status: 'cancelled' });
         
         // 4. Verify Stock Reversion
         const simpleProdRev = await getProductColumn('stock_quantity', simpleProductId);
@@ -156,16 +161,16 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const customerNumber = '8801900000002';
 
         // 1. Order A (Delivered, Unpaid)
-        const resA = await request(app).post('/api/oms/orders').send({
+        const resA = await api.post('/api/oms/orders').send({
             customer_number: customerNumber,
             items: [{ id: simpleProductId, name: 'Gadget A', qty: 1, price: 1000 }],
             total_amount: 1000
         });
         const orderIdA = resA.body.order.id;
-        await request(app).patch(`/api/oms/orders/${orderIdA}/status`).send({ status: 'delivered' });
+        await api.patch(`/api/oms/orders/${orderIdA}/status`).send({ status: 'delivered' });
 
         // 2. Order B (Pending -> Merged into C)
-        const resB = await request(app).post('/api/oms/orders').send({
+        const resB = await api.post('/api/oms/orders').send({
             customer_number: customerNumber,
             items: [{ id: simpleProductId, name: 'Gadget B', qty: 1, price: 1000 }],
             total_amount: 2000 // Includes 1000 debt from A
@@ -173,7 +178,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const orderIdB = resB.body.order.id;
 
         // 3. Order C (Triggers Smart Merge of B and Picks up Debt)
-        const resC = await request(app).post('/api/oms/orders').send({
+        const resC = await api.post('/api/oms/orders').send({
             customer_number: customerNumber,
             items: [{ id: simpleProductId, name: 'Gadget C', qty: 1, price: 1000 }],
             total_amount: 3000 // 1000 (C) + 1000 (B items) + 1000 (A debt)
@@ -181,7 +186,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const orderIdC = resC.body.order.id;
 
         // Verify Chain Logic
-        const orderB = await request(app).get(`/api/oms/orders/${orderIdB}`);
+        const orderB = await api.get(`/api/oms/orders/${orderIdB}`);
         if (orderB.body.order.status === 'merged') {
             logResult('Debt Chain', 'Smart Merge', 'PASS', `Order #${orderIdB} merged into #${orderIdC}.`);
         } else {
@@ -189,11 +194,11 @@ describe('OMS Production-Grade Integrity Suite', () => {
         }
 
         // 4. Cancel Order C
-        await request(app).patch(`/api/oms/orders/${orderIdC}/status`).send({ status: 'cancelled' });
+        await api.patch(`/api/oms/orders/${orderIdC}/status`).send({ status: 'cancelled' });
 
         // 5. Verify Restoration
         // Order B should be back to 'pending'
-        const orderBRev = await request(app).get(`/api/oms/orders/${orderIdB}`);
+        const orderBRev = await api.get(`/api/oms/orders/${orderIdB}`);
         const customer = await db.getCustomerByNumber(customerNumber);
 
         if (orderBRev.body.order.status === 'pending' && customer.previous_due === 1000) {
@@ -212,7 +217,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const requests = [];
 
         for (let i = 0; i < batchSize; i++) {
-            requests.push(request(app).post('/api/oms/orders').send({
+            requests.push(api.post('/api/oms/orders').send({
                 customer_number: customerBase + i,
                 items: [{ id: simpleProductId, name: 'Bulk Item', qty: 1, price: 100 }],
                 total_amount: 100

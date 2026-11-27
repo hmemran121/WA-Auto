@@ -88,6 +88,8 @@ export interface AuthUser {
   tenantId?: string;
   businessName?: string;
   avatarUrl?: string;
+  /** Capabilities granted by the backend (core/auth/permissions.js) */
+  permissions?: string[];
 }
 
 export interface AuthTokens {

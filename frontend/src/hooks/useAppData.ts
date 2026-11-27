@@ -44,7 +44,10 @@ export const useAppData = () => {
         const fetchLogs = async () => {
             try {
                 const response = await apiFetch('/api/messages');
+                // 401/403 (e.g. a role without chat access) simply means: no logs to show
+                if (!response.ok) return;
                 const data = await response.json();
+                if (!Array.isArray(data)) return;
                 setMessageLogs(data.slice(0, 500).map((m: any) => ({
                     id: m.id.toString(),
                     whatsappId: m.whatsapp_id || m.whatsappId,
@@ -73,8 +76,11 @@ export const useAppData = () => {
                     apiFetch('/api/customers'),
                     apiFetch('/api/groups')
                 ]);
-                const contactsData = await contactsRes.json();
-                const groupsData = await groupsRes.json();
+                // A denied/failed request yields an empty list instead of crashing on .map()
+                const contactsJson = contactsRes.ok ? await contactsRes.json() : [];
+                const groupsJson = groupsRes.ok ? await groupsRes.json() : [];
+                const contactsData = Array.isArray(contactsJson) ? contactsJson : [];
+                const groupsData = Array.isArray(groupsJson) ? groupsJson : [];
 
                 setContacts(contactsData.map((c: any) => ({
                     id: c.id.toString(),
@@ -84,6 +90,7 @@ export const useAppData = () => {
                     groupNames: c.groupNames || [],
                     tags: (() => {
                         if (!c.tags) return [];
+                        if (Array.isArray(c.tags)) return c.tags; // JSONB column: already an array on PostgreSQL
                         try { return JSON.parse(c.tags); }
                         catch { return typeof c.tags === 'string' ? c.tags.split(',').map((t: string) => t.trim()) : []; }
                     })(),

@@ -82,7 +82,11 @@ interface ProcessState {
   source?: string;
 }
 
-const App: React.FC = () => {
+/**
+ * Everything that loads data lives here and is mounted only for a signed-in user (keyed by user id),
+ * so nothing is fetched before login and a different user always starts with fresh data.
+ */
+const AuthenticatedApp: React.FC = () => {
   const { isAuthenticated, isLoading, user, logout } = useAuth();
   const { isPluginActive } = usePlugins();
   const [activeTab, setActiveTab] = useState<AppTab>(AppTab.DASHBOARD);
@@ -722,5 +726,24 @@ const SidebarItem: React.FC<SidebarItemProps> = ({ icon, label, active, isOpen, 
     )}
   </button>
 );
+
+const App: React.FC = () => {
+  const { isAuthenticated, isLoading, user } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-4 font-sans">
+        <div className="w-12 h-12 rounded-full border-4 border-emerald-500/20 border-t-emerald-500 animate-spin" />
+        <p className="text-slate-400 text-sm font-medium">Loading WA-Auto Enterprise Platform...</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginView />;
+  }
+
+  return <AuthenticatedApp key={user?.id} />;
+};
 
 export default App;

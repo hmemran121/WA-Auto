@@ -50,9 +50,24 @@ const isCurrentlyTransferred = (notes) => {
     return lastTransfer > -1 && lastTransfer > lastRestore;
 };
 
-app.use(cors());
+// Behind nginx on the same host: trust X-Forwarded-* from loopback only (real client IP for the
+// login rate limiter and session records).
+app.set('trust proxy', 'loopback');
+
+// The web app is same-origin (Vite proxy in dev, nginx in production), so CORS is OFF by default.
+// Set CORS_ORIGINS="https://a.example,https://b.example" only if another origin must call the API.
+const corsOrigins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+if (corsOrigins.length > 0) {
+    app.use(cors({ origin: corsOrigins, credentials: true }));
+}
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Phase A-3: every /api route (and legacy alias) is authenticated and permission-checked here.
+// See core/auth/route-permissions.js — unmatched routes are denied.
+const { accessGate } = require('./core/auth/access-gate');
+const { checkDiscountAllowed } = require('./core/auth/permissions');
+app.use(accessGate);
 
 // --- Enterprise Modular Routes (EAIOS Production Standard) ---
 try {
@@ -1843,6 +1858,13 @@ app.post('/api/oms/orders', async (req, res) => {
 
         if (!customer_number) {
             return res.status(400).json({ success: false, error: 'Customer number is required.' });
+        }
+
+        // Operator bargain cap (Phase A-3): discounts above min(৳50, 2% of items) need order.discount
+        const itemsSubtotalForCap = items.reduce((sum, it) => sum + (parseFloat(String(it.price ?? 0).replace(/[^0-9.]/g, '')) || 0) * (parseFloat(it.qty) || 1), 0);
+        const discountError = checkDiscountAllowed(req.user.role, discount, itemsSubtotalForCap);
+        if (discountError) {
+            return res.status(403).json({ success: false, error: discountError, code: 'DISCOUNT_LIMIT' });
         }
 
         // 1. Clean & format phone number

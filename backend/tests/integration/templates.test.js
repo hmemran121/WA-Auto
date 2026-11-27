@@ -1,9 +1,14 @@
 process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../../server');
+const { authedRequest } = require('../helpers/auth');
 const db = require('../../db');
 
 describe('Templates API Integration Tests', () => {
+    // Phase A-3: every API route requires authentication; this suite acts as SuperAdmin.
+    let api;
+    beforeAll(async () => { api = await authedRequest(app, 'superadmin'); });
+
     let testTemplateId;
 
     beforeAll(async () => {
@@ -18,7 +23,7 @@ describe('Templates API Integration Tests', () => {
     });
 
     it('should create a new template', async () => {
-        const res = await request(app)
+        const res = await api
             .post('/api/templates')
             .send({
                 title: 'Test Template',
@@ -33,7 +38,7 @@ describe('Templates API Integration Tests', () => {
     });
 
     it('should get all templates', async () => {
-        const res = await request(app).get('/api/templates');
+        const res = await api.get('/api/templates');
         expect(res.statusCode).toEqual(200);
         expect(Array.isArray(res.body)).toBe(true);
         const template = res.body.find(t => t.id === testTemplateId);
@@ -42,14 +47,14 @@ describe('Templates API Integration Tests', () => {
     });
 
     it('should get a specific template by id', async () => {
-        const res = await request(app).get(`/api/templates/${testTemplateId}`);
+        const res = await api.get(`/api/templates/${testTemplateId}`);
         expect(res.statusCode).toEqual(200);
         expect(res.body.success).toBe(true);
         expect(res.body.template.title).toBe('Test Template');
     });
 
     it('should update a template', async () => {
-        const res = await request(app)
+        const res = await api
             .put(`/api/templates/${testTemplateId}`)
             .send({
                 title: 'Updated Test Template',
@@ -60,21 +65,21 @@ describe('Templates API Integration Tests', () => {
         expect(res.statusCode).toEqual(200);
         expect(res.body.success).toBe(true);
 
-        const checkRes = await request(app).get(`/api/templates/${testTemplateId}`);
+        const checkRes = await api.get(`/api/templates/${testTemplateId}`);
         expect(checkRes.body.template.title).toBe('Updated Test Template');
     });
 
     it('should delete a template', async () => {
-        const res = await request(app).delete(`/api/templates/${testTemplateId}`);
+        const res = await api.delete(`/api/templates/${testTemplateId}`);
         expect(res.statusCode).toEqual(200);
         expect(res.body.success).toBe(true);
 
-        const checkRes = await request(app).get(`/api/templates/${testTemplateId}`);
+        const checkRes = await api.get(`/api/templates/${testTemplateId}`);
         expect(checkRes.statusCode).toEqual(404);
     });
 
     it('should return 400 when creating template without title', async () => {
-        const res = await request(app)
+        const res = await api
             .post('/api/templates')
             .send({
                 content: 'No title'

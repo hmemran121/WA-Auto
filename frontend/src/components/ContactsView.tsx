@@ -7,6 +7,18 @@ import FinancialSnapshot, { FinancialDNA } from './finance/FinancialSnapshot';
 import * as XLSX from 'xlsx';
 import { apiFetch } from '../services/apiClient';
 
+/** Contact tags arrive as a JSON array (PostgreSQL JSONB) or, for legacy rows, as JSON/CSV text. */
+const toTagList = (tags: unknown): string[] => {
+  if (!tags) return [];
+  if (Array.isArray(tags)) return tags as string[];
+  try {
+    const parsed = JSON.parse(String(tags));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return String(tags).split(',').map((t) => t.trim()).filter(Boolean);
+  }
+};
+
 interface ContactsViewProps {
   contacts: Contact[];
   setContacts: React.Dispatch<React.SetStateAction<Contact[]>>;
@@ -202,6 +214,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         groupNames: c.groupNames || '',
         tags: (() => {
           if (!c.tags) return [];
+          if (Array.isArray(c.tags)) return c.tags; // JSONB column: already an array on PostgreSQL
           try { return JSON.parse(c.tags); }
           catch { return typeof c.tags === 'string' ? c.tags.split(',').map((t: string) => t.trim()) : []; }
         })(),
@@ -234,6 +247,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         groupNames: c.groupNames || '',
         tags: (() => {
           if (!c.tags) return [];
+          if (Array.isArray(c.tags)) return c.tags; // JSONB column: already an array on PostgreSQL
           try { return JSON.parse(c.tags); }
           catch { return typeof c.tags === 'string' ? c.tags.split(',').map((t: string) => t.trim()) : []; }
         })(),
@@ -1792,12 +1806,12 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             )}
                           </div>
                           <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-                            {profileData.contact.tags && JSON.parse(profileData.contact.tags).map((tag: string, idx: number) => (
+                            {profileData.contact.tags && toTagList(profileData.contact.tags).map((tag: string, idx: number) => (
                               <span key={idx} className="bg-fuchsia-50 text-fuchsia-600 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-fuchsia-100 shadow-sm flex items-center gap-1 group">
                                 #{tag}
                                 <button
                                   onClick={async () => {
-                                    let currentTags = JSON.parse(profileData.contact.tags);
+                                    let currentTags = toTagList(profileData.contact.tags);
                                     currentTags = currentTags.filter((t: string) => t !== tag);
                                     try {
                                       await apiFetch(`/api/contacts/${profileData.contact.id}/tags`, {
@@ -1829,7 +1843,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                     const newTag = inputField.value.trim();
 
                                     if (newTag) {
-                                      let currentTags = profileData.contact.tags ? JSON.parse(profileData.contact.tags) : [];
+                                      let currentTags = toTagList(profileData.contact.tags);
                                       if (!currentTags.includes(newTag)) {
                                         currentTags.push(newTag);
                                         try {
