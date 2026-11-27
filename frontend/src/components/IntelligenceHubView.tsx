@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Zap, Users, AlertTriangle, TrendingUp, Filter, ArrowRight, Star, DollarSign, Activity, MessageCircle, ShieldCheck } from 'lucide-react';
 import { Contact } from '../types';
+import { apiFetch } from '../services/apiClient';
 
 const IntelligenceHubView: React.FC = () => {
     const [hotLeads, setHotLeads] = useState<Contact[]>([]);
@@ -31,7 +32,7 @@ const IntelligenceHubView: React.FC = () => {
 
     const fetchBrief = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/executive-brief');
+            const res = await apiFetch('/api/ai-brain/executive-brief');
             const data = await res.json();
             if (data.success) setBrief(data.brief);
         } catch (err) {
@@ -41,14 +42,14 @@ const IntelligenceHubView: React.FC = () => {
 
     const fetchStats = async () => {
         try {
-            const statsRes = await fetch('http://localhost:3001/api/ai-brain/intelligence-stats');
+            const statsRes = await apiFetch('/api/ai-brain/intelligence-stats');
             const statsData = await statsRes.json();
             if (statsData.success) {
                 setStats(statsData.stats);
                 setHeartbeat(statsData.heartbeat || []);
             }
 
-            const contactsRes = await fetch('http://localhost:3001/api/contacts');
+            const contactsRes = await apiFetch('/api/contacts');
             const contactsData = await contactsRes.json();
             if (contactsData.success) {
                 const hot = contactsData.contacts

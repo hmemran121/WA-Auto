@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Play, Pause, XCircle, RefreshCw, Eye, History, AlertTriangle, Send, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../../services/apiClient';
 
 const getStatusColor = (status: string) => {
     switch (status) {
@@ -42,7 +43,7 @@ const UnifiedCampaignTracker: React.FC<any> = ({ socket, onPause, onResume, onCa
 
     const fetchCampaigns = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/campaigns');
+            const res = await apiFetch('/api/campaigns');
             const data = await res.json();
             if (data.success) {
                 setCampaigns(data.campaigns);
@@ -58,7 +59,7 @@ const UnifiedCampaignTracker: React.FC<any> = ({ socket, onPause, onResume, onCa
         setSelectedCampaign(campaign);
         setDetails(null);
         try {
-            const res = await fetch(`http://localhost:3001/api/campaigns/${campaign.id}/details`);
+            const res = await apiFetch(`/api/campaigns/${campaign.id}/details`);
             const data = await res.json();
             if (data.success) {
                 setDetails(data);
@@ -72,7 +73,7 @@ const UnifiedCampaignTracker: React.FC<any> = ({ socket, onPause, onResume, onCa
         if (!selectedCampaign || resending) return;
         setResending(true);
         try {
-            const res = await fetch(`http://localhost:3001/api/campaigns/${selectedCampaign.id}/resend`, { method: 'POST' });
+            const res = await apiFetch(`/api/campaigns/${selectedCampaign.id}/resend`, { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 alert(`Smart Resend initialized for ${data.resentCount} failed numbers!`);

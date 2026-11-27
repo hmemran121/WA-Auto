@@ -20,6 +20,7 @@ import {
     Box, Check, Sliders, SlidersHorizontal, Loader2, RotateCcw, Compass
 } from 'lucide-react';
 import ProcessModal from './ProcessModal';
+import { apiFetch } from '../services/apiClient';
 
 export default function AIBrainView({ onProcurementRequest }: { onProcurementRequest?: (p: any) => void }) {
     const [activeTab, setActiveTab] = useState<'profile' | 'products' | 'knowledge' | 'orders' | 'simulator' | 'analytics' | 'logs' | 'ai-config' | 'cache'>(
@@ -87,7 +88,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
 
     const fetchProfile = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/profile');
+            const res = await apiFetch('/api/ai-brain/profile');
             const data = await res.json();
             if (data.success) setProfile(data.profile || {});
         } catch (e) { console.error(e); }
@@ -100,7 +101,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
         try {
             const limit = 50;
             const offset = (page - 1) * limit;
-            const res = await fetch(`http://localhost:3001/api/ai-brain/products?limit=${limit}&offset=${offset}${search ? `&search=${encodeURIComponent(search)}` : ''}`, {
+            const res = await apiFetch(`/api/ai-brain/products?limit=${limit}&offset=${offset}${search ? `&search=${encodeURIComponent(search)}` : ''}`, {
                 headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
             });
             const data = await res.json();
@@ -128,7 +129,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
 
     const fetchKnowledge = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/knowledge');
+            const res = await apiFetch('/api/ai-brain/knowledge');
             const data = await res.json();
             if (data.success) setKnowledge(data.knowledge || []);
         } catch (e) { console.error(e); }
@@ -136,7 +137,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
 
     const fetchCategories = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/categories');
+            const res = await apiFetch('/api/ai-brain/categories');
             const data = await res.json();
             if (data.success) setCategories(data.categories);
         } catch (e) { console.error(e); }
@@ -260,7 +261,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
         try {
             const limit = logsPagination.limit;
             const offset = (page - 1) * limit;
-            const res = await fetch(`http://localhost:3001/api/ai-brain/logs?limit=${limit}&offset=${offset}`);
+            const res = await apiFetch(`/api/ai-brain/logs?limit=${limit}&offset=${offset}`);
             const data = await res.json();
             if (data.success) {
                 setAiLogs(data.logs || []);
@@ -274,8 +275,8 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
         setLoading(true);
         try {
             const [r1, r2] = await Promise.all([
-                fetch('http://localhost:3001/api/ai/cache-clusters'),
-                fetch('http://localhost:3001/api/ai/cache-analytics')
+                apiFetch('/api/ai/cache-clusters'),
+                apiFetch('/api/ai/cache-analytics')
             ]);
             const d1 = await r1.json();
             const d2 = await r2.json();
@@ -288,7 +289,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
     const handleSaveCacheItem = async () => {
         if (!editingCacheItem) return;
         try {
-            const res = await fetch(`http://localhost:3001/api/ai/cache-clusters/${editingCacheItem.id}`, {
+            const res = await apiFetch(`/api/ai/cache-clusters/${editingCacheItem.id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -308,7 +309,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
     const handleDeleteCacheItem = async (id: number) => {
         if (!confirm('Are you sure you want to remove this cache item?')) return;
         try {
-            const res = await fetch(`http://localhost:3001/api/ai/cache-clusters/${id}`, { method: 'DELETE' });
+            const res = await apiFetch(`/api/ai/cache-clusters/${id}`, { method: 'DELETE' });
             const data = await res.json();
             if (data.success) fetchCacheStudioData();
         } catch (e) { console.error(e); }
@@ -338,7 +339,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                 return sum + (parseFloat(s) || 0);
             }, 0);
 
-            const res = await fetch(`http://localhost:3001/api/ai-brain/products/${productId}/stock`, {
+            const res = await apiFetch(`/api/ai-brain/products/${productId}/stock`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ stock_quantity: newTotalStock, variants: variantsObj })
@@ -355,7 +356,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
     const fetchAIAnalytics = async () => {
         setLoading(true);
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/analytics');
+            const res = await apiFetch('/api/ai-brain/analytics');
             const data = await res.json();
             if (data.success) setAiAnalytics(data.stats);
         } catch (e) { console.error(e); }
@@ -371,7 +372,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                 setConfirmModal({ open: false, type: null, onConfirm: null });
                 setLoading(true);
                 try {
-                    const res = await fetch('http://localhost:3001/api/ai-brain/sync', { method: 'POST' });
+                    const res = await apiFetch('/api/ai-brain/sync', { method: 'POST' });
                     const data = await res.json();
                     if (data.success) {
                         setCurrentProcessId(data.id);
@@ -398,7 +399,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                 setLoading(true);
                 try {
                     const endpoint = `/api/ai-brain/vectors/sync-${type}`;
-                    const res = await fetch(`http://localhost:3001${endpoint}`, { method: 'POST' });
+                    const res = await apiFetch(`${endpoint}`, { method: 'POST' });
                     const data = await res.json();
 
                     if (res.status === 409) {
@@ -600,9 +601,9 @@ function CategoryManager({ categories, fetchCategories, onClose }: { categories:
 
     const saveCategory = async () => {
         const method = editingId ? 'PUT' : 'POST';
-        const url = editingId ? `http://localhost:3001/api/ai-brain/categories/${editingId}` : 'http://localhost:3001/api/ai-brain/categories';
+        const url = editingId ? `/api/ai-brain/categories/${editingId}` : '/api/ai-brain/categories';
         try {
-            await fetch(url, {
+            await apiFetch(url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -616,7 +617,7 @@ function CategoryManager({ categories, fetchCategories, onClose }: { categories:
     const deleteCategory = async (id: string) => {
         if (!confirm('Are you sure? Products in this category will become uncategorized.')) return;
         try {
-            await fetch(`http://localhost:3001/api/ai-brain/categories/${id}`, { method: 'DELETE' });
+            await apiFetch(`/api/ai-brain/categories/${id}`, { method: 'DELETE' });
             fetchCategories();
         } catch (e) { alert('Failed to delete'); }
     };
@@ -903,7 +904,7 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
         if (!formData.about_text) return;
         setTuning(true);
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/tune-profile', {
+            const res = await apiFetch('/api/ai-brain/tune-profile', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text: formData.about_text })
@@ -919,7 +920,7 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
     const saveProfile = async () => {
         setSaving(true);
         try {
-            await fetch('http://localhost:3001/api/ai-brain/profile', {
+            await apiFetch('/api/ai-brain/profile', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -1135,7 +1136,7 @@ function ProductsTab({
                 }
             }
 
-            const res = await fetch(`http://localhost:3001/api/ai-brain/products/${id}/stock`, {
+            const res = await apiFetch(`/api/ai-brain/products/${id}/stock`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1290,7 +1291,7 @@ function ProductsTab({
                 body.ids = Array.from(selectedIds);
             }
 
-            const res = await fetch('http://localhost:3001/api/ai-brain/products/bulk-delete', {
+            const res = await apiFetch('/api/ai-brain/products/bulk-delete', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body)
@@ -1339,12 +1340,12 @@ function ProductsTab({
             };
 
             const url = editingProduct 
-                ? `http://localhost:3001/api/ai-brain/products/${editingProduct.id}` 
-                : 'http://localhost:3001/api/ai-brain/products';
+                ? `/api/ai-brain/products/${editingProduct.id}` 
+                : '/api/ai-brain/products';
             
             const method = editingProduct ? 'PUT' : 'POST';
 
-            await fetch(url, {
+            await apiFetch(url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1367,7 +1368,7 @@ function ProductsTab({
     const deleteProduct = async (id: string) => {
         if (!confirm('Are you sure?')) return;
         try {
-            await fetch(`http://localhost:3001/api/ai-brain/products/${id}`, { method: 'DELETE' });
+            await apiFetch(`/api/ai-brain/products/${id}`, { method: 'DELETE' });
             fetchProducts(1);
         } catch (e) { alert('Failed to delete'); }
     };
@@ -2297,7 +2298,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
         reader.onload = async (event) => {
             const csvText = event.target?.result as string;
             try {
-                const res = await fetch('http://localhost:3001/api/ai-brain/knowledge/bulk', {
+                const res = await apiFetch('/api/ai-brain/knowledge/bulk', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ csvText })
@@ -2314,7 +2315,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
     const handleScrape = async () => {
         if (!scrapeUrl) return;
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/knowledge/scrape', {
+            const res = await apiFetch('/api/ai-brain/knowledge/scrape', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url: scrapeUrl })
@@ -2339,7 +2340,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
         if (!formData.content || isTuning) return;
         setIsTuning(true);
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/knowledge/tune', {
+            const res = await apiFetch('/api/ai-brain/knowledge/tune', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text: formData.content })
@@ -2359,10 +2360,10 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
         try {
             const isEdit = !!formData.id;
             const url = isEdit 
-                ? `http://localhost:3001/api/ai-brain/knowledge/${formData.id}` 
-                : 'http://localhost:3001/api/ai-brain/knowledge';
+                ? `/api/ai-brain/knowledge/${formData.id}` 
+                : '/api/ai-brain/knowledge';
             
-            await fetch(url, {
+            await apiFetch(url, {
                 method: isEdit ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -2376,7 +2377,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
     const deleteDoc = async (id: string) => {
         if (!confirm('Are you sure?')) return;
         try {
-            await fetch(`http://localhost:3001/api/ai-brain/knowledge/${id}`, { method: 'DELETE' });
+            await apiFetch(`/api/ai-brain/knowledge/${id}`, { method: 'DELETE' });
             fetchKnowledge();
         } catch (e) { alert('Failed to delete'); }
     };
@@ -3007,7 +3008,7 @@ function SimulatorTab({ results, setResults, isSimulating, setIsSimulating }: an
         if (!query) return;
         setIsSimulating(true);
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/simulate', {
+            const res = await apiFetch('/api/ai-brain/simulate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text: query, number: testerNumber })
@@ -3144,7 +3145,7 @@ function OrdersTab() {
     const fetchOrders = async () => {
         setLoading(true);
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/orders');
+            const res = await apiFetch('/api/ai-brain/orders');
             const data = await res.json();
             setOrders(data);
         } catch (e) { console.error(e); }
@@ -3154,7 +3155,7 @@ function OrdersTab() {
     const addOrder = async () => {
         if (!formData.customer_number || !formData.total_amount) return;
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/orders', {
+            const res = await apiFetch('/api/ai-brain/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -3336,7 +3337,7 @@ function AIConfigTab() {
     useEffect(() => {
         const load = async () => {
             try {
-                const res  = await fetch('http://localhost:3001/api/settings');
+                const res  = await apiFetch('/api/settings');
                 const data = await res.json();
                 if (data.success && data.settings) {
                     const s = data.settings;
@@ -3373,7 +3374,7 @@ function AIConfigTab() {
     const handleSave = async () => {
         setIsSaving(true);
         try {
-            await fetch('http://localhost:3001/api/settings', {
+            await apiFetch('/api/settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -3678,10 +3679,10 @@ function AICacheStudioTab() {
         setLoading(true);
         try {
             const [r1, r2, r3, r4] = await Promise.all([
-                fetch('http://localhost:3001/api/ai/cache-clusters'),
-                fetch('http://localhost:3001/api/ai/cache-analytics'),
-                fetch('http://localhost:3001/api/ai/cache-settings'),
-                fetch('http://localhost:3001/api/ai/cache-uncached-queries')
+                apiFetch('/api/ai/cache-clusters'),
+                apiFetch('/api/ai/cache-analytics'),
+                apiFetch('/api/ai/cache-settings'),
+                apiFetch('/api/ai/cache-uncached-queries')
             ]);
             const d1 = await r1.json();
             const d2 = await r2.json();
@@ -3705,7 +3706,7 @@ function AICacheStudioTab() {
     const handleSaveThreshold = async (newVal: number) => {
         setSimilarityThreshold(newVal);
         try {
-            await fetch('http://localhost:3001/api/ai/cache-settings', {
+            await apiFetch('/api/ai/cache-settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ threshold: newVal })
@@ -3718,7 +3719,7 @@ function AICacheStudioTab() {
         setIsTesting(true);
         setTestResult(null);
         try {
-            const res = await fetch('http://localhost:3001/api/ai/cache-clusters/test-query', {
+            const res = await apiFetch('/api/ai/cache-clusters/test-query', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ queryText: testQueryText })
@@ -3737,7 +3738,7 @@ function AICacheStudioTab() {
         setGeneratedSynonyms([]);
         setSelectedSynonyms({});
         try {
-            const res = await fetch('http://localhost:3001/api/ai/cache-clusters/generate-synonyms', {
+            const res = await apiFetch('/api/ai/cache-clusters/generate-synonyms', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ intentKey, sampleQuery: sample })
@@ -3760,7 +3761,7 @@ function AICacheStudioTab() {
         const sampleResponse = targetCluster?.items[0]?.response_text ? tryParseReply(targetCluster?.items[0]?.response_text) : 'Default approved answer.';
         for (const q of toAdd) {
             try {
-                await fetch('http://localhost:3001/api/ai/cache-clusters/add-query', {
+                await apiFetch('/api/ai/cache-clusters/add-query', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -3778,7 +3779,7 @@ function AICacheStudioTab() {
 
     const handleBulkGolden = async (intentKey: string, isGolden: boolean) => {
         try {
-            await fetch('http://localhost:3001/api/ai/cache-clusters/bulk-golden', {
+            await apiFetch('/api/ai/cache-clusters/bulk-golden', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ intentKey, isGolden })
@@ -3790,7 +3791,7 @@ function AICacheStudioTab() {
     const handleAddQuery = async () => {
         if (!addQueryIntentKey || !addQueryText) return;
         try {
-            const res = await fetch('http://localhost:3001/api/ai/cache-clusters/add-query', {
+            const res = await apiFetch('/api/ai/cache-clusters/add-query', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -3812,7 +3813,7 @@ function AICacheStudioTab() {
     const handleSaveCacheItem = async () => {
         if (!editingCacheItem) return;
         try {
-            const res = await fetch(`http://localhost:3001/api/ai/cache-clusters/${editingCacheItem.id}`, {
+            const res = await apiFetch(`/api/ai/cache-clusters/${editingCacheItem.id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -3832,7 +3833,7 @@ function AICacheStudioTab() {
     const handleDeleteCacheItem = async (id: number) => {
         if (!confirm('Are you sure you want to remove this cache item?')) return;
         try {
-            const res = await fetch(`http://localhost:3001/api/ai/cache-clusters/${id}`, { method: 'DELETE' });
+            const res = await apiFetch(`/api/ai/cache-clusters/${id}`, { method: 'DELETE' });
             const data = await res.json();
             if (data.success) fetchCacheStudioData();
         } catch (e) { console.error(e); }

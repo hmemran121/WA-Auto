@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Loader2, CheckCircle2, AlertCircle, Terminal, ChevronDown, Minimize2, Maximize2, Timer, Pause, Play, Shield, Activity, Cpu, Zap, BarChart3, Layers, Clock, MessageSquare, Users, Send } from 'lucide-react';
+import { apiFetch } from '../services/apiClient';
 
 interface ProcessLog {
     id: string;
@@ -207,8 +208,8 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
         }
         try {
             const processId = id || String(campaignId);
-            const url = `http://localhost:3001/api/processes/${processId}/cancel`;
-            await fetch(url, { method: 'PATCH' });
+            const url = `/api/processes/${processId}/cancel`;
+            await apiFetch(url, { method: 'PATCH' });
         } catch (e) { console.error('Stop failed', e); }
     };
 
@@ -219,8 +220,8 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
         }
         try {
             const processId = id || String(campaignId);
-            const url = `http://localhost:3001/api/processes/${processId}/pause`;
-            await fetch(url, { method: 'PATCH' });
+            const url = `/api/processes/${processId}/pause`;
+            await apiFetch(url, { method: 'PATCH' });
         } catch (e) { console.error('Pause failed', e); }
     };
 
@@ -231,8 +232,8 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
         }
         try {
             const processId = id || String(campaignId);
-            const url = `http://localhost:3001/api/processes/${processId}/resume`;
-            await fetch(url, { method: 'PATCH' });
+            const url = `/api/processes/${processId}/resume`;
+            await apiFetch(url, { method: 'PATCH' });
         } catch (e) { console.error('Resume failed', e); }
     };
 

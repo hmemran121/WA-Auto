@@ -25,6 +25,7 @@ import {
     Cpu
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../../services/apiClient';
 
 interface MessageLog {
     id: number;
@@ -172,7 +173,7 @@ const CampaignDetailsModal: React.FC<CampaignDetailsModalProps> = ({
     const fetchMessages = async () => {
         setLoading(true);
         try {
-            const resp = await fetch(`http://localhost:3001/api/campaigns/scheduled/${campaign.id}/details`);
+            const resp = await apiFetch(`/api/campaigns/scheduled/${campaign.id}/details`);
             const data = await resp.json();
             if (data.success) {
                 setMessages(data.messages || []);

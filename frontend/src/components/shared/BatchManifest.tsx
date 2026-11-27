@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, Package, Truck, DollarSign } from 'lucide-react';
+import { apiFetch } from '../../services/apiClient';
 
 interface BatchManifestProps {
     batchId: string | null;
@@ -29,7 +30,7 @@ const BatchManifest: React.FC<BatchManifestProps> = ({ batchId, onClose, onlySup
         setLoadingDetails(true);
         try {
             // 1. Fetch Items and Expenses
-            const res = await fetch(`http://localhost:3001/api/ai-brain/procurements?batch_id=${id}`);
+            const res = await apiFetch(`/api/ai-brain/procurements?batch_id=${id}`);
             const data = await res.json();
             if (data.success) {
                 setSelectedBatchItems(data.procurements || []);

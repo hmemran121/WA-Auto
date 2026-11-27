@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { Template } from '../types';
 import { TEMPLATE_CATEGORIES, PREDEFINED_TEMPLATES } from '../constants/templateLibrary';
+import { apiFetch } from '../services/apiClient';
 
 const CATEGORY_COLORS: Record<string, string> = {
     'General': 'bg-gray-100 text-gray-600',
@@ -129,7 +130,7 @@ const VoiceMessagePreview: React.FC<{ url: string; isTemplatePreview?: boolean }
 
             <audio
                 ref={audioRef}
-                src={url.startsWith('http') ? url : `http://localhost:3001${url}`}
+                src={url.startsWith('http') ? url : `${url}`}
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
                 onEnded={() => setIsPlaying(false)}
@@ -250,7 +251,7 @@ const TemplatesView: React.FC = () => {
                     uploadData.append('file', file);
 
                     console.log('Uploading voice recording:', fileName);
-                    const response = await fetch('http://localhost:3001/upload', {
+                    const response = await apiFetch('/api/upload', {
                         method: 'POST',
                         body: uploadData
                     });
@@ -334,7 +335,7 @@ const TemplatesView: React.FC = () => {
 
     const fetchTemplates = async () => {
         try {
-            const response = await fetch('http://localhost:3001/api/templates');
+            const response = await apiFetch('/api/templates');
             const data = await response.json();
             setTemplates(data);
         } catch (err) {
@@ -347,11 +348,11 @@ const TemplatesView: React.FC = () => {
         setIsLoading(true);
         try {
             const url = editingTemplate
-                ? `http://localhost:3001/api/templates/${editingTemplate.id}`
-                : 'http://localhost:3001/api/templates';
+                ? `/api/templates/${editingTemplate.id}`
+                : '/api/templates';
             const method = editingTemplate ? 'PUT' : 'POST';
 
-            const response = await fetch(url, {
+            const response = await apiFetch(url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -379,7 +380,7 @@ const TemplatesView: React.FC = () => {
         uploadData.append('file', file);
 
         try {
-            const response = await fetch('http://localhost:3001/upload', {
+            const response = await apiFetch('/api/upload', {
                 method: 'POST',
                 body: uploadData
             });
@@ -402,7 +403,7 @@ const TemplatesView: React.FC = () => {
         if (e) e.stopPropagation();
         if (!window.confirm('Are you sure you want to delete this template?')) return;
         try {
-            const response = await fetch(`http://localhost:3001/api/templates/${id}`, {
+            const response = await apiFetch(`/api/templates/${id}`, {
                 method: 'DELETE'
             });
             if (response.ok) {
@@ -418,7 +419,7 @@ const TemplatesView: React.FC = () => {
         e.stopPropagation(); // prevent opening preview
         const newPinStatus = template.is_pinned ? 0 : 1;
         try {
-            const response = await fetch(`http://localhost:3001/api/templates/${template.id}/pin`, {
+            const response = await apiFetch(`/api/templates/${template.id}/pin`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ is_pinned: newPinStatus })
@@ -527,7 +528,7 @@ const TemplatesView: React.FC = () => {
         if (!aiPrompt) return;
         setIsGenerating(true);
         try {
-            const response = await fetch('http://localhost:3001/api/ai/generate', {
+            const response = await apiFetch('/api/ai/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ prompt: aiPrompt, category: formData.category, useSpintax: useSpintaxAI })
@@ -640,7 +641,7 @@ const TemplatesView: React.FC = () => {
                                             <>
                                                 {template.attachments[0].type?.startsWith('image/') ? (
                                                     <img
-                                                        src={template.attachments[0].url.startsWith('http') ? template.attachments[0].url : `http://localhost:3001${template.attachments[0].url}`}
+                                                        src={template.attachments[0].url.startsWith('http') ? template.attachments[0].url : `${template.attachments[0].url}`}
                                                         className="w-full h-full object-cover"
                                                         alt=""
                                                     />
@@ -665,7 +666,7 @@ const TemplatesView: React.FC = () => {
                                             <>
                                                 {template.media_type?.startsWith('image/') ? (
                                                     <img
-                                                        src={template.media_path.startsWith('http') ? template.media_path : `http://localhost:3001${template.media_path}`}
+                                                        src={template.media_path.startsWith('http') ? template.media_path : `${template.media_path}`}
                                                         className="w-full h-full object-cover"
                                                         alt=""
                                                     />
@@ -947,7 +948,7 @@ const TemplatesView: React.FC = () => {
                                                     <div className="aspect-video relative overflow-hidden flex-1 shrink-0">
                                                         {attach.type?.startsWith('image/') ? (
                                                             <img
-                                                                src={attach.url.startsWith('http') ? attach.url : `http://localhost:3001${attach.url}`}
+                                                                src={attach.url.startsWith('http') ? attach.url : `${attach.url}`}
                                                                 className="w-full h-full object-cover"
                                                                 alt="Template Media"
                                                             />
@@ -986,7 +987,7 @@ const TemplatesView: React.FC = () => {
                                         <div className="rounded-[2rem] overflow-hidden border-4 border-white shadow-2xl bg-gray-50 aspect-video relative group">
                                             {previewTemplate.media_type?.startsWith('image/') ? (
                                                 <img
-                                                    src={previewTemplate.media_path.startsWith('http') ? previewTemplate.media_path : `http://localhost:3001${previewTemplate.media_path}`}
+                                                    src={previewTemplate.media_path.startsWith('http') ? previewTemplate.media_path : `${previewTemplate.media_path}`}
                                                     className="w-full h-full object-cover"
                                                     alt="Template Media"
                                                 />
@@ -1273,7 +1274,7 @@ const TemplatesView: React.FC = () => {
                                                                         <div className="flex items-center gap-4 truncate">
                                                                             {attach.type?.startsWith('image/') ? (
                                                                                 <img
-                                                                                    src={attach.url.startsWith('http') ? attach.url : `http://localhost:3001${attach.url}`}
+                                                                                    src={attach.url.startsWith('http') ? attach.url : `${attach.url}`}
                                                                                     className="h-12 w-12 object-cover rounded-xl shadow-sm border border-white shrink-0"
                                                                                     alt="Attached"
                                                                                 />
@@ -1455,7 +1456,7 @@ const TemplatesView: React.FC = () => {
                                                             {formData.attachments.map((attach, idx) => (
                                                                 <div key={idx} className="bg-white p-2 border-4 border-white rounded-2xl rounded-tl-sm shadow-sm relative group hover:shadow-md transition-shadow">
                                                                     {attach.type?.startsWith('image/') ? (
-                                                                        <img src={attach.url.startsWith('http') ? attach.url : `http://localhost:3001${attach.url}`} className="w-full max-h-56 object-cover rounded-xl border border-gray-100/50" alt="Preview" />
+                                                                        <img src={attach.url.startsWith('http') ? attach.url : `${attach.url}`} className="w-full max-h-56 object-cover rounded-xl border border-gray-100/50" alt="Preview" />
                                                                     ) : attach.type?.startsWith('audio/') ? (
                                                                         <div className="w-full p-4 bg-wa-teal/5 rounded-xl border border-gray-100/50 flex flex-col items-center gap-3">
                                                                             <VoiceMessagePreview url={attach.url} />
@@ -1553,7 +1554,7 @@ const TemplatesView: React.FC = () => {
 
                                             const fallbackToIPLocation = async (originalPosition?: GeolocationPosition) => {
                                                 try {
-                                                    const res = await fetch('/api/location');
+                                                    const res = await apiFetch('/api/location');
                                                     const data = await res.json();
 
                                                     if (data.success && data.latitude && data.longitude) {

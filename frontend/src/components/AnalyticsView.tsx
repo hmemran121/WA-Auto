@@ -19,7 +19,8 @@ import {
     Check,
     Download
 } from 'lucide-react';
-import { io } from 'socket.io-client';
+import { getSocket } from '../services/socket';
+import { apiFetch } from '../services/apiClient';
 
 interface TemplateStat {
     id: number;
@@ -79,7 +80,7 @@ const AnalyticsView: React.FC = () => {
     const fetchStats = useCallback(async () => {
         setLoading(true);
         try {
-            let url = 'http://localhost:3001/api/analytics/templates';
+            let url = '/api/analytics/templates';
             const params = new URLSearchParams();
 
             if (dateRange === 'today') {
@@ -94,7 +95,7 @@ const AnalyticsView: React.FC = () => {
                 params.append('startDate', d.toISOString());
             }
 
-            const response = await fetch(`${url}?${params.toString()}`);
+            const response = await apiFetch(`${url}?${params.toString()}`);
             const data = await response.json();
             setStats(data);
 
@@ -105,9 +106,9 @@ const AnalyticsView: React.FC = () => {
             }
 
             const [peakData, mediaData, audienceData] = await Promise.all([
-                fetch(`http://localhost:3001/api/analytics/peak-hours?${extraParams.toString()}`).then(res => res.json()),
-                fetch(`http://localhost:3001/api/analytics/media-performance?${params.toString()}`).then(res => res.json()),
-                fetch(`http://localhost:3001/api/analytics/audience-performance?${params.toString()}`).then(res => res.json())
+                apiFetch(`/api/analytics/peak-hours?${extraParams.toString()}`).then(res => res.json()),
+                apiFetch(`/api/analytics/media-performance?${params.toString()}`).then(res => res.json()),
+                apiFetch(`/api/analytics/audience-performance?${params.toString()}`).then(res => res.json())
             ]);
             setPeakHours(peakData);
             setMediaStats(mediaData);
@@ -123,7 +124,7 @@ const AnalyticsView: React.FC = () => {
     const fetchDetails = async (templateId: number) => {
         setLoadingDetails(true);
         try {
-            const response = await fetch(`http://localhost:3001/api/analytics/templates/${templateId}/details`);
+            const response = await apiFetch(`/api/analytics/templates/${templateId}/details`);
             const data = await response.json();
             setInteractions(data);
         } catch (err) {
@@ -137,15 +138,17 @@ const AnalyticsView: React.FC = () => {
         fetchStats();
 
         // Socket for real-time updates
-        const socket = io('http://localhost:3001');
-        socket.on('analytics_update', () => {
+        // Shared app socket: subscribe/unsubscribe only (no extra connection per render)
+        const socket = getSocket();
+        const onAnalyticsUpdate = () => {
             console.log('Analytics update received from socket...');
             fetchStats();
             if (selectedTemplate) fetchDetails(selectedTemplate.id);
-        });
+        };
+        socket.on('analytics_update', onAnalyticsUpdate);
 
         return () => {
-            socket.disconnect();
+            socket.off('analytics_update', onAnalyticsUpdate);
         };
     }, [fetchStats, selectedTemplate]);
 

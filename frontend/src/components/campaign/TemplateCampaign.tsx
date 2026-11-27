@@ -6,6 +6,7 @@ import PremiumSelect from '../common/PremiumSelect';
 import PremiumDateTimePicker from '../common/PremiumDateTimePicker';
 import { Socket } from 'socket.io-client';
 import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
+import { apiFetch } from '../../services/apiClient';
 
 interface TemplateCampaignProps {
     showTemplateCampaign: boolean;
@@ -70,13 +71,13 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
     useEffect(() => {
         if (showTemplateCampaign) {
             if (allTemplates.length === 0) {
-                fetch('http://localhost:3001/api/templates')
+                apiFetch('/api/templates')
                     .then(r => r.json())
                     .then(setAllTemplates)
                     .catch(err => console.error('Failed to load templates:', err));
             }
 
-            fetch('http://localhost:3001/api/settings')
+            apiFetch('/api/settings')
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
@@ -108,13 +109,13 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         formData.append('file', file);
 
         try {
-            const res = await fetch('http://localhost:3001/upload', {
+            const res = await apiFetch('/api/upload', {
                 method: 'POST',
                 body: formData
             });
             const data = await res.json();
             if (data.url) {
-                setEditableMediaUrl(`http://localhost:3001${data.url}`);
+                setEditableMediaUrl(`${data.url}`);
             }
         } catch (err) {
             console.error('Media upload failed:', err);
@@ -143,7 +144,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         let templateContent = selectedTemplate.content;
         if (!templateContent) {
             try {
-                const res = await fetch(`http://localhost:3001/api/templates/${selectedTemplate.id}`);
+                const res = await apiFetch(`/api/templates/${selectedTemplate.id}`);
                 const data = await res.json();
                 if (data.success) {
                     templateContent = data.template.content;
@@ -159,7 +160,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             let finalAttachments: any[] | undefined = undefined;
             if (selectedTemplate) {
                 const originalFirstMediaUrl = selectedTemplate.media_path
-                    ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `http://localhost:3001${selectedTemplate.media_path}`)
+                    ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `${selectedTemplate.media_path}`)
                     : '';
                 if (!editableMediaUrl) {
                     finalAttachments = [];
@@ -195,7 +196,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                 attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined
             };
 
-            const response = await fetch('http://localhost:3001/api/campaigns/run-instant', {
+            const response = await apiFetch('/api/campaigns/run-instant', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(bodyPayload)
@@ -271,7 +272,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         let templateContent = selectedTemplate.content;
         if (!templateContent) {
             try {
-                const res = await fetch(`http://localhost:3001/api/templates/${selectedTemplate.id}`);
+                const res = await apiFetch(`/api/templates/${selectedTemplate.id}`);
                 const data = await res.json();
                 if (data.success) {
                     templateContent = data.template.content;
@@ -287,7 +288,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         let finalAttachments: any[] | undefined = undefined;
         if (selectedTemplate) {
             const originalFirstMediaUrl = selectedTemplate.media_path
-                ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `http://localhost:3001${selectedTemplate.media_path}`)
+                ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `${selectedTemplate.media_path}`)
                 : '';
             if (!editableMediaUrl) {
                 finalAttachments = [];
@@ -314,7 +315,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
 
         setIsTemplateScheduling(true);
         try {
-            const res = await fetch('http://localhost:3001/api/campaigns/schedule', {
+            const res = await apiFetch('/api/campaigns/schedule', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -472,7 +473,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                                     onClick={() => {
                                                         setSelectedTemplate(t);
                                                         setEditableContent(t.content || t.body || '');
-                                                        const mUrl = t.media_path ? (t.media_path.startsWith('http') ? t.media_path : `http://localhost:3001${t.media_path}`) : '';
+                                                        const mUrl = t.media_path ? (t.media_path.startsWith('http') ? t.media_path : `${t.media_path}`) : '';
                                                         setEditableMediaUrl(mUrl);
                                                     }}
                                                     className={`w-full group text-left p-5 rounded-[2rem] transition-all relative overflow-hidden border ${selectedTemplate?.id === t.id
@@ -596,7 +597,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                                             whileTap={{ scale: 0.95 }}
                                                             onClick={() => {
                                                                 setEditableContent(selectedTemplate.content || selectedTemplate.body || '');
-                                                                const mUrl = selectedTemplate.media_path ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `http://localhost:3001${selectedTemplate.media_path}`) : '';
+                                                                const mUrl = selectedTemplate.media_path ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `${selectedTemplate.media_path}`) : '';
                                                                 setEditableMediaUrl(mUrl);
                                                             }}
                                                             className="text-[9px] font-black text-emerald-500/70 hover:text-emerald-400 uppercase tracking-widest transition-all flex items-center gap-2 bg-emerald-500/5 px-4 py-2 rounded-xl border border-emerald-500/20"

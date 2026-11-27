@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import BatchManifest from './shared/BatchManifest';
+import { apiFetch } from '../services/apiClient';
 
 interface Supplier {
     id: number;
@@ -56,7 +57,7 @@ const SuppliersView: React.FC = () => {
 
     const fetchSuppliers = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/suppliers');
+            const res = await apiFetch('/api/ai-brain/suppliers');
             const data = await res.json();
             if (data.success) setSuppliers(data.suppliers);
             setLoading(false);
@@ -66,7 +67,7 @@ const SuppliersView: React.FC = () => {
     const handleAddSupplier = async () => {
         if (!newSupplierData.name) return;
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/suppliers', {
+            const res = await apiFetch('/api/ai-brain/suppliers', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(newSupplierData)
@@ -82,7 +83,7 @@ const SuppliersView: React.FC = () => {
 
     const fetchLedger = async (id: number) => {
         try {
-            const res = await fetch(`http://localhost:3001/api/ai-brain/suppliers/${id}/ledger`);
+            const res = await apiFetch(`/api/ai-brain/suppliers/${id}/ledger`);
             const data = await res.json();
             if (data.success) setLedger(data.ledger);
         } catch (e) { console.error(e); }
@@ -96,7 +97,7 @@ const SuppliersView: React.FC = () => {
 
     const fetchPendingBatches = async (supplierId: number) => {
         try {
-            const res = await fetch(`http://localhost:3001/api/ai-brain/suppliers/${supplierId}/batches`);
+            const res = await apiFetch(`/api/ai-brain/suppliers/${supplierId}/batches`);
             const data = await res.json();
             if (data.success) {
                 setPendingBatches(data.batches);
@@ -108,7 +109,7 @@ const SuppliersView: React.FC = () => {
         if (!selectedSupplier || !paymentData.amount) return;
 
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/suppliers/payment', {
+            const res = await apiFetch('/api/ai-brain/suppliers/payment', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

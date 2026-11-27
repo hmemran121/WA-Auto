@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Socket } from 'socket.io-client';
 import { MessageLog, Contact, ScheduledCampaign } from '../components/campaign/types';
+import { apiFetch } from '../services/apiClient';
 
 interface SocketHandlersProps {
     socket: Socket | null;
@@ -215,7 +216,7 @@ export const useSocketHandlers = ({
 
             socket.on('sync_status', (data: { type: string, success: boolean, count: number }) => {
                 if (data.type === 'contacts' && data.success) {
-                    fetch('http://localhost:3001/customers')
+                    apiFetch('/api/customers')
                         .then(res => res.json())
                         .then(contactsData => {
                             setContacts(contactsData.map((c: any) => ({

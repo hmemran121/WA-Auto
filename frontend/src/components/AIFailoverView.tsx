@@ -6,6 +6,7 @@ import {
     LayoutGrid, List
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../services/apiClient';
 
 export default function AIFailoverView() {
     const [loading, setLoading] = useState(false);
@@ -30,7 +31,7 @@ export default function AIFailoverView() {
 
     const fetchAIConfigs = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/configs');
+            const res = await apiFetch('/api/ai-brain/configs');
             const data = await res.json();
             if (data.success) setApiConfigs(data.configs);
         } catch (e) { console.error(e); }
@@ -38,7 +39,7 @@ export default function AIFailoverView() {
 
     const fetchAIUsage = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/usage-stats');
+            const res = await apiFetch('/api/ai-brain/usage-stats');
             const data = await res.json();
             if (data.success) setApiUsage({ stats: data.stats, configStats: data.configStats });
         } catch (e) { console.error(e); }
@@ -49,7 +50,7 @@ export default function AIFailoverView() {
         setIsLogsLoading(true);
         try {
             const offset = (page - 1) * logsPagination.limit;
-            const res = await fetch(`http://localhost:3001/api/ai-brain/configs/${config.id}/logs?limit=${logsPagination.limit}&offset=${offset}`);
+            const res = await apiFetch(`/api/ai-brain/configs/${config.id}/logs?limit=${logsPagination.limit}&offset=${offset}`);
             const data = await res.json();
             if (data.success) {
                 if (page === 1) setConfigLogs(data.logs);
@@ -62,7 +63,7 @@ export default function AIFailoverView() {
 
     const saveConfig = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/configs', {
+            const res = await apiFetch('/api/ai-brain/configs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -77,7 +78,7 @@ export default function AIFailoverView() {
 
     const togglePrimary = async (id: number) => {
         try {
-            await fetch(`http://localhost:3001/api/ai-brain/configs/${id}`, {
+            await apiFetch(`/api/ai-brain/configs/${id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ is_primary: true })
@@ -89,7 +90,7 @@ export default function AIFailoverView() {
     const deleteConfig = async (id: number) => {
         if (!confirm('Remove this API key?')) return;
         try {
-            await fetch(`http://localhost:3001/api/ai-brain/configs/${id}`, { method: 'DELETE' });
+            await apiFetch(`/api/ai-brain/configs/${id}`, { method: 'DELETE' });
             fetchAIConfigs();
         } catch (e) { }
     };

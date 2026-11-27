@@ -40,6 +40,7 @@ import {
     Layers
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../services/apiClient';
 
 type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 
@@ -192,7 +193,7 @@ export default function OMSView() {
         if (!selectedOrder) return;
         setIsUpdatingMeta(true);
         try {
-            const resp = await fetch(`http://localhost:3001/api/oms/orders/${selectedOrder.id}/meta`, {
+            const resp = await apiFetch(`/api/oms/orders/${selectedOrder.id}/meta`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(updates)
@@ -242,7 +243,7 @@ export default function OMSView() {
     const fetchCustomerMetadata = async (number: string) => {
         try {
             setLoadingMetadata(true);
-            const res = await fetch(`http://localhost:3001/api/contacts/profile/${number}`);
+            const res = await apiFetch(`/api/contacts/profile/${number}`);
             const data = await res.json();
             if (data.success) {
                 setCustomerMetadata(data.contact);
@@ -259,7 +260,7 @@ export default function OMSView() {
 
     const fetchPaymentHistory = async (orderId: number | string) => {
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${orderId}/payments`);
+            const res = await apiFetch(`/api/oms/orders/${orderId}/payments`);
             const data = await res.json();
             if (data.success) setPaymentHistory(data.payments);
         } catch (e) {
@@ -270,7 +271,7 @@ export default function OMSView() {
     const fetchOrderLogs = async (orderId: number | string) => {
         try {
             setLoadingLogs(true);
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${orderId}/logs`);
+            const res = await apiFetch(`/api/oms/orders/${orderId}/logs`);
             const data = await res.json();
             if (data.success) setOrderLogs(data.logs);
         } catch (e) {
@@ -284,7 +285,7 @@ export default function OMSView() {
         if (!id || id === 'newest') return; 
         try {
             setLoadingHistory(true);
-            const response = await fetch(`http://localhost:3001/api/oms/orders/${id}`);
+            const response = await apiFetch(`/api/oms/orders/${id}`);
             const data = await response.json();
             if (data.success) {
                 setSelectedOrder(data.order);
@@ -339,7 +340,7 @@ export default function OMSView() {
 
     const fetchProducts = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/products?limit=1000');
+            const res = await apiFetch('/api/ai-brain/products?limit=1000');
             const data = await res.json();
             if (data.success) setProducts(data.products || []);
         } catch (e) {
@@ -350,7 +351,7 @@ export default function OMSView() {
     const fetchOrders = async () => {
         setLoading(true);
         try {
-            const res = await fetch('http://localhost:3001/api/oms/orders');
+            const res = await apiFetch('/api/oms/orders');
             const data = await res.json();
             if (data.success) setOrders(data.orders);
         } catch (e) {
@@ -378,7 +379,7 @@ export default function OMSView() {
         if (!customerNumber) return;
         setLoadingHistory(true);
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/orders?customer_number=${encodeURIComponent(customerNumber)}`);
+            const res = await apiFetch(`/api/oms/orders?customer_number=${encodeURIComponent(customerNumber)}`);
             const data = await res.json();
             if (data.success) {
                 setCustomerHistory(data.orders || []);
@@ -398,7 +399,7 @@ export default function OMSView() {
 
     const fetchOtherActiveOrders = async (number: string) => {
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/customers/${encodeURIComponent(number)}/active-orders`);
+            const res = await apiFetch(`/api/oms/customers/${encodeURIComponent(number)}/active-orders`);
             const data = await res.json();
             if (data.success) {
                 setOtherActiveOrders(data.orders || []);
@@ -427,7 +428,7 @@ export default function OMSView() {
             }, 0);
             const totalAmount = subtotal + tempDeliveryCharge - (selectedOrder.discount || 0);
             
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${selectedOrder.id}/manifest`, {
+            const res = await apiFetch(`/api/oms/orders/${selectedOrder.id}/manifest`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
@@ -452,7 +453,7 @@ export default function OMSView() {
     const fetchDebtChain = async (id: number | string) => {
         setLoadingDebtChain(true);
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${id}/debt-chain`);
+            const res = await apiFetch(`/api/oms/orders/${id}/debt-chain`);
             const data = await res.json();
             if (data.success) setDebtChain(data.chain || []);
         } catch (e) {
@@ -494,7 +495,7 @@ export default function OMSView() {
     const handleSendMemo = async () => {
         if (!selectedOrder) return;
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${selectedOrder.id}/send-memo`, { method: 'POST' });
+            const res = await apiFetch(`/api/oms/orders/${selectedOrder.id}/send-memo`, { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 alert('Smart Memo Queued/Sent via WhatsApp successfully!');
@@ -509,7 +510,7 @@ export default function OMSView() {
 
     const updatePayment = async (id: number, paymentStatus: string, amountPaid: number, method: string = 'cash', notes: string = '') => {
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${id}/payment`, {
+            const res = await apiFetch(`/api/oms/orders/${id}/payment`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
@@ -543,7 +544,7 @@ export default function OMSView() {
         if (status === 'cancelled' && !reactivateIds) {
             try {
                 setIsFetchingPredecessors(true);
-                const res = await fetch(`http://localhost:3001/api/oms/orders/${id}/predecessors`);
+                const res = await apiFetch(`/api/oms/orders/${id}/predecessors`);
                 const data = await res.json();
                 if (data.success && data.predecessors.length > 0) {
                     setPredecessors(data.predecessors);
@@ -559,7 +560,7 @@ export default function OMSView() {
         }
 
         try {
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${id}/status`, {
+            const res = await apiFetch(`/api/oms/orders/${id}/status`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
@@ -596,7 +597,7 @@ export default function OMSView() {
                 return sum + (p * (it.qty || 1));
             }, 0) + (selectedOrder.delivery_charge || 0) - (selectedOrder.discount || 0);
             
-            const res = await fetch(`http://localhost:3001/api/oms/orders/${selectedOrder.id}/manifest`, {
+            const res = await apiFetch(`/api/oms/orders/${selectedOrder.id}/manifest`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
@@ -1972,7 +1973,7 @@ export default function OMSView() {
                                                                         onClick={async () => {
                                                                             const newStatus = !selectedOrder.human_verified;
                                                                             try {
-                                                                                const res = await fetch(`http://localhost:3001/api/oms/orders/${selectedOrder.id}/verify`, {
+                                                                                const res = await apiFetch(`/api/oms/orders/${selectedOrder.id}/verify`, {
                                                                                     method: 'PATCH',
                                                                                     headers: { 'Content-Type': 'application/json' },
                                                                                     body: JSON.stringify({ status: newStatus })
@@ -2398,12 +2399,12 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
     useEffect(() => {
         if (isOpen) {
             // Fetch Products
-            fetch('http://localhost:3001/api/ai-brain/products?limit=1000')
+            apiFetch('/api/ai-brain/products?limit=1000')
                 .then(res => res.json())
                 .then(data => { if (data.success) setAllProducts(data.products || []); });
             
             // Fetch All Customers for Intelligence
-            fetch('http://localhost:3001/customers')
+            apiFetch('/api/customers')
                 .then(res => res.json())
                 .then(data => { if (Array.isArray(data)) setAllCustomers(data); });
         } else {
@@ -2431,7 +2432,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
         setSearchCustomer(num);
         if (num.length >= 10) {
             try {
-                const res = await fetch(`http://localhost:3001/api/contacts/profile/${num}`);
+                const res = await apiFetch(`/api/contacts/profile/${num}`);
                 const data = await res.json();
                 if (data.success && data.contact) {
                     setCustomer({ 
@@ -2535,7 +2536,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
 
         setLoading(true);
         try {
-            const res = await fetch('http://localhost:3001/api/oms/orders', {
+            const res = await apiFetch('/api/oms/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -2547,7 +2548,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
             if (data.success) {
                 // [AUTO-PRESERVATION ENGINE] - Every order address is automatically saved/updated
                 if (customer.address) {
-                    await fetch(`http://localhost:3001/api/contacts/${customer.number}/addresses`, {
+                    await apiFetch(`/api/contacts/${customer.number}/addresses`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ 
@@ -2729,7 +2730,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                             onClick={async (e) => {
                                                                 e.stopPropagation();
                                                                 if (window.confirm('Delete this saved address?')) {
-                                                                    await fetch(`http://localhost:3001/api/contacts/${customer.number}/addresses`, {
+                                                                    await apiFetch(`/api/contacts/${customer.number}/addresses`, {
                                                                         method: 'POST',
                                                                         headers: { 'Content-Type': 'application/json' },
                                                                         body: JSON.stringify({ action: 'remove', addressData: { address: sa.address } })

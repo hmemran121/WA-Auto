@@ -9,6 +9,7 @@ import { ScheduledCampaign } from './types';
 import { Socket } from 'socket.io-client';
 import CampaignDetailsModal from './CampaignDetailsModal';
 import ConfirmationModal from '../common/ConfirmationModal';
+import { apiFetch } from '../../services/apiClient';
 
 interface ScheduledQueueProps {
     showScheduleQueue: boolean;
@@ -82,7 +83,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
     const fetchHistory = async () => {
         setHistoryLoading(true);
         try {
-            const res = await fetch('http://localhost:3001/api/campaigns/scheduled?all=true');
+            const res = await apiFetch('/api/campaigns/scheduled?all=true');
             const data = await res.json();
             if (data.campaigns) {
                 const done = data.campaigns.filter((c: any) =>
@@ -159,7 +160,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
         setIsActioning(id);
         try {
             // Force Cancel: Use the unified process cancel endpoint
-            const res = await fetch(`http://localhost:3001/api/processes/${id}/cancel`, { method: 'PATCH' });
+            const res = await apiFetch(`/api/processes/${id}/cancel`, { method: 'PATCH' });
             const data = await res.json();
             if (data.success) {
                 // Success: HUD and Queue will sync via Socket.io automatically
@@ -174,7 +175,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
     const handleDeleteHistory = async (id: number) => {
         setDeleteLoading(id);
         try {
-            await fetch(`http://localhost:3001/api/campaigns/scheduled/${id}`, { method: 'DELETE' });
+            await apiFetch(`/api/campaigns/scheduled/${id}`, { method: 'DELETE' });
             setHistoryData(prev => prev.filter(c => c.id !== id));
         } catch (err) { console.error(err); }
         finally { setDeleteLoading(null); }

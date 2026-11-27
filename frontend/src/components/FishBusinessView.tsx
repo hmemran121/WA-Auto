@@ -251,7 +251,7 @@ export const FishBusinessView: React.FC = () => {
 
       if (products.length === 0) {
         try {
-          const fbRes = await fetch(`${API_BASE_URL}/api/ai-brain/products?limit=100`);
+          const fbRes = await apiFetch(`${API_BASE_URL}/api/ai-brain/products?limit=100`);
           const fbData = await fbRes.json();
           if (fbData?.success && Array.isArray(fbData?.products) && fbData.products.length > 0) {
             products = fbData.products.map((p: any) => ({

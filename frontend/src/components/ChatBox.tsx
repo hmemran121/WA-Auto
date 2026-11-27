@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { MessageLog, Contact, Template } from '../types';
 import { useModal } from '../services/useModal';
+import { apiFetch } from '../services/apiClient';
 
 
 interface ChatBoxProps {
@@ -194,7 +195,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     useEffect(() => {
         const fetchTemplates = async () => {
             try {
-                const standardRes = await fetch('http://localhost:3001/api/templates');
+                const standardRes = await apiFetch('/api/templates');
                 if (standardRes.ok) setTemplates(await standardRes.json());
             } catch (err) {
                 console.error('Failed to fetch templates:', err);
@@ -356,7 +357,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
     const fetchAIStatus = async (number: string) => {
         try {
-            const res = await fetch(`http://localhost:3001/api/customers/ai-status/${encodeURIComponent(number)}`);
+            const res = await apiFetch(`/api/customers/ai-status/${encodeURIComponent(number)}`);
             const data = await res.json();
             if (data.success) {
                 setAiStatus(data.status);
@@ -377,7 +378,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             // Optimistic Update
             setAiStatus(prev => ({ ...prev, ...newStatus }));
             
-            const res = await fetch('http://localhost:3001/api/customers/toggle-ai', {
+            const res = await apiFetch('/api/customers/toggle-ai', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -397,14 +398,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         setIsFetchingProfile(true);
         try {
             // Fetch Profile Data
-            const res = await fetch(`http://localhost:3001/api/contacts/profile/${encodeURIComponent(number)}`);
+            const res = await apiFetch(`/api/contacts/profile/${encodeURIComponent(number)}`);
             const data = await res.json();
             if (data.success) {
                 setProfileData(data);
             }
 
             // Fetch AI Tagging Rules to extract available tags
-            const settingsRes = await fetch('http://localhost:3001/api/settings');
+            const settingsRes = await apiFetch('/api/settings');
             const settingsData = await settingsRes.json();
             if (settingsData.success && settingsData.settings.ai_tagging_rules) {
                 const rules = settingsData.settings.ai_tagging_rules;
@@ -631,7 +632,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         if (!confirmed) return;
 
         try {
-            const response = await fetch(`http://localhost:3001/api/messages/${msg.id}`, {
+            const response = await apiFetch(`/api/messages/${msg.id}`, {
                 method: 'DELETE'
             });
             const data = await response.json();
@@ -752,7 +753,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
         // Record template usage in the background (non-blocking)
         if (template.id) {
-            fetch(`http://localhost:3001/api/templates/${template.id}/record-usage`, {
+            apiFetch(`/api/templates/${template.id}/record-usage`, {
                 method: 'POST'
             }).catch(err => console.error('Failed to record template usage:', err));
         }
@@ -769,7 +770,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         formData.append('file', file);
 
         try {
-            const response = await fetch('http://localhost:3001/upload', {
+            const response = await apiFetch('/api/upload', {
                 method: 'POST',
                 body: formData
             });
@@ -812,7 +813,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 formData.append('file', file);
 
                 try {
-                    const response = await fetch('http://localhost:3001/upload', {
+                    const response = await apiFetch('/api/upload', {
                         method: 'POST',
                         body: formData
                     });
@@ -1272,10 +1273,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                         <div className="mb-2 rounded-lg overflow-hidden border border-gray-100 bg-gray-50">
                                                             {msg.mediaType?.startsWith('image/') ? (
                                                                 <img
-                                                                    src={`http://localhost:3001${msg.mediaPath}`}
+                                                                    src={`${msg.mediaPath}`}
                                                                     alt="Media"
                                                                     className="max-w-full h-auto object-cover cursor-pointer hover:opacity-95 transition-opacity"
-                                                                    onClick={() => window.open(`http://localhost:3001${msg.mediaPath}`, '_blank')}
+                                                                    onClick={() => window.open(`${msg.mediaPath}`, '_blank')}
                                                                 />
                                                             ) : msg.mediaType === 'vcard' ? (() => {
                                                                 const meta = msg.metadata ? (typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata) : {};
@@ -1327,12 +1328,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                                 );
                                                             })() : msg.mediaType?.startsWith('audio/') ? (
                                                                 <VoiceMessage
-                                                                    url={`http://localhost:3001${msg.mediaPath}`}
+                                                                    url={`${msg.mediaPath}`}
                                                                     isSystem={isSystem}
                                                                 />
                                                             ) : (
                                                                 <a
-                                                                    href={`http://localhost:3001${msg.mediaPath}`}
+                                                                    href={`${msg.mediaPath}`}
                                                                     target="_blank"
                                                                     rel="noopener noreferrer"
                                                                     className="flex items-center gap-3 p-3 text-xs font-bold text-wa-teal hover:bg-gray-100 transition-colors"
@@ -1526,7 +1527,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     <div className="flex items-center gap-3">
                                                         <div className="w-10 h-10 bg-white shadow-sm border border-gray-100 rounded-lg flex items-center justify-center text-wa-teal shrink-0">
                                                             {f.type.startsWith('image/') ? (
-                                                                <img src={f.url.startsWith('http') ? f.url : `http://localhost:3001${f.url}`} alt="Preview" className="w-full h-full object-cover rounded-lg" />
+                                                                <img src={f.url.startsWith('http') ? f.url : `${f.url}`} alt="Preview" className="w-full h-full object-cover rounded-lg" />
                                                             ) : (
                                                                 <Paperclip size={16} />
                                                             )}
@@ -1831,7 +1832,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                                     const currentTags = typeof profileData.contact.tags === 'string' ? JSON.parse(profileData.contact.tags) : profileData.contact.tags;
                                                                     const nextTags = currentTags.filter((t: string) => t !== tag);
                                                                     try {
-                                                                        await fetch(`http://localhost:3001/api/contacts/${profileData.contact.id}/tags`, {
+                                                                        await apiFetch(`/api/contacts/${profileData.contact.id}/tags`, {
                                                                             method: 'PUT',
                                                                             headers: { 'Content-Type': 'application/json' },
                                                                             body: JSON.stringify({ tags: JSON.stringify(nextTags) })
@@ -1884,7 +1885,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                                                                 const currentTags = profileData.contact.tags ? (typeof profileData.contact.tags === 'string' ? JSON.parse(profileData.contact.tags) : profileData.contact.tags) : [];
                                                                                                 const nextTags = [...currentTags, tag];
                                                                                                 try {
-                                                                                                    await fetch(`http://localhost:3001/api/contacts/${profileData.contact.id}/tags`, {
+                                                                                                    await apiFetch(`/api/contacts/${profileData.contact.id}/tags`, {
                                                                                                         method: 'PUT',
                                                                                                         headers: { 'Content-Type': 'application/json' },
                                                                                                         body: JSON.stringify({ tags: JSON.stringify(nextTags) })

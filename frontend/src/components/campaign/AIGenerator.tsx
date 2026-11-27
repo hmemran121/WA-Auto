@@ -8,6 +8,7 @@ import { Calendar } from 'lucide-react';
 import { generateDynamicMessage } from '../../services/geminiService';
 import { Socket } from 'socket.io-client';
 import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
+import { apiFetch } from '../../services/apiClient';
 
 interface AIGeneratorProps {
     showAiPanel: boolean;
@@ -81,7 +82,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
 
     React.useEffect(() => {
         if (showAiPanel) {
-            fetch('http://localhost:3001/api/settings')
+            apiFetch('/api/settings')
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
@@ -130,7 +131,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
             if (contact) targets = [contact];
         } else if (selectedGroupId) {
             try {
-                const res = await fetch(`http://localhost:3001/api/groups/${selectedGroupId}/contacts`);
+                const res = await apiFetch(`/api/groups/${selectedGroupId}/contacts`);
                 const data = await res.json();
                 targets = data.map((c: any) => ({ id: c.id.toString(), name: c.name, phone: c.number }));
             } catch (err) {
@@ -255,7 +256,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
         setIsScheduling(true);
 
         try {
-            const res = await fetch('http://localhost:3001/api/campaigns/schedule', {
+            const res = await apiFetch('/api/campaigns/schedule', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

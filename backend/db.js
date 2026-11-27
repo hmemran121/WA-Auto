@@ -2016,7 +2016,7 @@ SELECT
                 SELECT number, COUNT(*) as count, GROUP_CONCAT(id) as ids, GROUP_CONCAT(name) as names
                 FROM customers
                 GROUP BY number
-                HAVING count > 1
+                HAVING COUNT(*) > 1 -- PostgreSQL does not allow an output alias in HAVING
     `, (err, rows) => {
                 if (err) reject(err);
                 else resolve(rows);

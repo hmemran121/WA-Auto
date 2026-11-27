@@ -527,7 +527,9 @@ const getFileHash = (filePath) => {
 };
 
 // Upload Endpoint with Single Instance Storage (SIS)
-app.post('/upload', upload.single('file'), async (req, res) => {
+// Legacy non-/api paths ('/upload', '/customers', '/messages', '/send-message') are kept as temporary
+// aliases; the frontend now uses the /api/* forms so they work behind the nginx /api proxy.
+app.post(['/api/upload', '/upload'], upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
     try {
@@ -2675,7 +2677,7 @@ app.delete('/api/intelligent-intents/:id', async (req, res) => {
 });
 
 // --- Database APIs (No changes needed) ---
-app.get('/customers', async (req, res) => { 
+app.get(['/api/customers', '/customers'], async (req, res) => { 
     try { 
         const customers = await db.getCustomers();
         // For performance, we'll only augment if specifically requested or keep it lightweight
@@ -2704,7 +2706,7 @@ app.get('/customers', async (req, res) => {
         res.status(500).json({ error: e.message }); 
     } 
 });
-app.post('/customers', async (req, res) => {
+app.post(['/api/customers', '/customers'], async (req, res) => {
     try {
         const result = await db.addCustomer({
             name: req.body.name,
@@ -2720,7 +2722,7 @@ app.post('/customers', async (req, res) => {
         res.status(500).json({ error: e.message });
     }
 });
-app.get('/messages', async (req, res) => {
+app.get(['/api/messages', '/messages'], async (req, res) => {
     try {
         if (req.query.paginated === 'true') {
             const result = await db.getMessagesPaginated({
@@ -2756,7 +2758,7 @@ app.post('/api/messages/bulk-delete', async (req, res) => {
 });
 
 // Update Customer
-app.put('/customers', async (req, res) => {
+app.put(['/api/customers', '/customers'], async (req, res) => {
     const { id, name, number, email, address, city, companyName, lastPurchase } = req.body;
     if (!id) return res.status(400).json({ error: 'ID is required' });
     try {
@@ -3028,7 +3030,7 @@ app.put('/api/templates/:id/pin', async (req, res) => {
 /* Bot Rules APIs removed */
 
 // Unified Send API (Legacy or External Support)
-app.post('/send-message', async (req, res) => {
+app.post(['/api/send-message', '/send-message'], async (req, res) => {
     let { number, message } = req.body;
     const cleanNumber = phoneFormatter.formatNumber(number);
     if (!cleanNumber || !message) return res.status(400).json({ error: 'Number and message required' });

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { Socket } from 'socket.io-client';
+import { getSocket, closeSocket } from '../services/socket';
 import { Contact, Group, MessageLog, ScheduledCampaign } from '../components/campaign/types';
+import { apiFetch } from '../services/apiClient';
 
 export interface AppData {
     contacts: Contact[];
@@ -30,7 +32,7 @@ export const useAppData = () => {
 
     const fetchScheduled = useCallback(async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/campaigns/scheduled');
+            const res = await apiFetch('/api/campaigns/scheduled');
             const data = await res.json();
             if (data.success) setScheduledCampaigns(data.campaigns);
         } catch (err) {
@@ -41,7 +43,7 @@ export const useAppData = () => {
     useEffect(() => {
         const fetchLogs = async () => {
             try {
-                const response = await fetch('http://localhost:3001/messages');
+                const response = await apiFetch('/api/messages');
                 const data = await response.json();
                 setMessageLogs(data.slice(0, 500).map((m: any) => ({
                     id: m.id.toString(),
@@ -68,8 +70,8 @@ export const useAppData = () => {
         const fetchData = async () => {
             try {
                 const [contactsRes, groupsRes] = await Promise.all([
-                    fetch('http://localhost:3001/customers'),
-                    fetch('http://localhost:3001/api/groups')
+                    apiFetch('/api/customers'),
+                    apiFetch('/api/groups')
                 ]);
                 const contactsData = await contactsRes.json();
                 const groupsData = await groupsRes.json();
@@ -107,7 +109,7 @@ export const useAppData = () => {
         fetchData();
         fetchScheduled();
 
-        const socketInstance = io('http://localhost:3001');
+        const socketInstance = getSocket();
         setSocket(socketInstance);
         // Expose socket for components that need it globally (Legacy support)
         (window as any).socket = socketInstance;
@@ -126,7 +128,7 @@ export const useAppData = () => {
         });
 
         return () => {
-            socketInstance.disconnect();
+            closeSocket();
         };
     }, [fetchScheduled]);
 

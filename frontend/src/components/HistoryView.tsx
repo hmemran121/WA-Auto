@@ -10,6 +10,7 @@ import { MessageLog } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import PremiumSelect from './common/PremiumSelect';
 import PremiumDateTimePicker from './common/PremiumDateTimePicker';
+import { apiFetch } from '../services/apiClient';
 
 const containerVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -80,7 +81,7 @@ const HistoryView: React.FC = () => {
         mediaType
       });
 
-      const response = await fetch(`http://localhost:3001/messages?${params.toString()}`);
+      const response = await apiFetch(`/api/messages?${params.toString()}`);
       const result = await response.json();
 
       const mappedLogs = result.data.map((m: any) => ({
@@ -112,14 +113,14 @@ const HistoryView: React.FC = () => {
   const fetchMetaData = useCallback(async () => {
     try {
       // Fetch Campaigns
-      const campsRes = await fetch('http://localhost:3001/api/campaigns/scheduled?all=true');
+      const campsRes = await apiFetch('/api/campaigns/scheduled?all=true');
       const campsData = await campsRes.json();
       if (campsData.success) {
         setCampaigns(campsData.campaigns);
       }
 
       // Fetch Templates
-      const tempsRes = await fetch('http://localhost:3001/api/templates');
+      const tempsRes = await apiFetch('/api/templates');
       const tempsData = await tempsRes.json();
       setTemplates(tempsData);
       setFilteredTemplates(tempsData); // Initially show all
@@ -159,7 +160,7 @@ const HistoryView: React.FC = () => {
   const fetchJournal = async (phone: string) => {
     setLoadingJournal(true);
     try {
-      const response = await fetch(`http://localhost:3001/api/contacts/history-by-phone/${phone}`);
+      const response = await apiFetch(`/api/contacts/history-by-phone/${phone}`);
       const data = await response.json();
       setJournalData(data);
     } catch (err) {
@@ -256,7 +257,7 @@ const HistoryView: React.FC = () => {
     if (!window.confirm('Are you sure you want to delete this specific log?')) return;
 
     try {
-      const response = await fetch(`http://localhost:3001/api/messages/${msg.id}`, {
+      const response = await apiFetch(`/api/messages/${msg.id}`, {
         method: 'DELETE'
       });
       const data = await response.json();
@@ -277,7 +278,7 @@ const HistoryView: React.FC = () => {
 
     setIsBulkDeleting(true);
     try {
-      const response = await fetch(`http://localhost:3001/api/messages/bulk-delete`, {
+      const response = await apiFetch(`/api/messages/bulk-delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messageIds: selectedIds })

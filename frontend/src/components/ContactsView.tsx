@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import FinancialLedger, { FinancialEvent } from './finance/FinancialLedger';
 import FinancialSnapshot, { FinancialDNA } from './finance/FinancialSnapshot';
 import * as XLSX from 'xlsx';
+import { apiFetch } from '../services/apiClient';
 
 interface ContactsViewProps {
   contacts: Contact[];
@@ -74,7 +75,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   const fetchDuplicates = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/contacts/duplicates');
+      const response = await apiFetch('/api/contacts/duplicates');
       const data = await response.json();
       setDuplicates(data);
     } catch (err) {
@@ -86,7 +87,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     if (!window.confirm('Are you sure you want to merge these contacts? All other duplicates will be deleted and their data merged into the primary contact.')) return;
     setIsMerging(true);
     try {
-      const res = await fetch('http://localhost:3001/api/contacts/merge', {
+      const res = await apiFetch('/api/contacts/merge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ primaryId, duplicateIds })
@@ -124,7 +125,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     e.preventDefault();
     if (!editingContact.id) return;
     try {
-      const response = await fetch(`http://localhost:3001/customers`, {
+      const response = await apiFetch(`/api/customers`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingContact)
@@ -148,7 +149,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
       return;
     }
     try {
-      await fetch(`http://localhost:3001/customers`, {
+      await apiFetch(`/api/customers`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, name: editingName })
@@ -167,7 +168,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     try {
       const contact = contacts.find(c => c.id === contactId);
       const identifier = contact ? contact.phone : contactId;
-      const res = await fetch(`http://localhost:3001/api/contacts/profile/${identifier}`);
+      const res = await apiFetch(`/api/contacts/profile/${identifier}`);
       const data = await res.json();
       if (data.success) {
         setProfileData(data);
@@ -191,7 +192,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   const fetchAllContacts = async () => {
     try {
-      const response = await fetch('http://localhost:3001/customers');
+      const response = await apiFetch('/api/customers');
       const data = await response.json();
       setAllContacts(data.map((c: any) => ({
         id: c.id.toString(),
@@ -220,10 +221,10 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   const loadContacts = async () => {
     const url = selectedGroup
-      ? `http://localhost:3001/api/groups/${selectedGroup}/contacts`
-      : `http://localhost:3001/customers`;
+      ? `/api/groups/${selectedGroup}/contacts`
+      : `/api/customers`;
     try {
-      const response = await fetch(url);
+      const response = await apiFetch(url);
       const data = await response.json();
       const mapped = data.map((c: any) => ({
         id: c.id.toString(),
@@ -261,13 +262,13 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const handleAddGroup = async () => {
     if (!newGroupName.trim()) return;
     try {
-      const response = await fetch('http://localhost:3001/api/groups', {
+      const response = await apiFetch('/api/groups', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newGroupName.trim() })
       });
       if (response.ok) {
-        const data = await fetch('http://localhost:3001/api/groups').then(res => res.json());
+        const data = await apiFetch('/api/groups').then(res => res.json());
         setGroups(data.map((g: any) => ({
           id: g.id.toString(),
           name: g.name,
@@ -285,7 +286,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const handleDeleteGroup = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this group?')) return;
     try {
-      const response = await fetch(`http://localhost:3001/api/groups/${id}`, {
+      const response = await apiFetch(`/api/groups/${id}`, {
         method: 'DELETE'
       });
       if (response.ok) {
@@ -380,7 +381,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const handleBulkDelete = async () => {
     if (!window.confirm(`Are you sure you want to delete ${selectedContacts.length} contacts?`)) return;
     try {
-      await fetch('http://localhost:3001/api/contacts/bulk-delete', {
+      await apiFetch('/api/contacts/bulk-delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactIds: selectedContacts })
@@ -395,7 +396,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const handleBulkAssignGroup = async (groupId: string) => {
     if (!groupId) return;
     try {
-      await fetch(`http://localhost:3001/api/groups/${groupId}/contacts/bulk-add`, {
+      await apiFetch(`/api/groups/${groupId}/contacts/bulk-add`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactIds: selectedContacts })
@@ -404,7 +405,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
       await loadContacts();
       await fetchAllContacts();
       // Re-fetch groups to update counts
-      const groupsRes = await fetch('http://localhost:3001/api/groups');
+      const groupsRes = await apiFetch('/api/groups');
       const groupsData = await groupsRes.json();
       setGroups(groupsData.map((g: any) => ({
         id: g.id.toString(),
@@ -429,14 +430,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const handleSyncGroupMembership = async () => {
     if (!managingGroupId) return;
     try {
-      const response = await fetch(`http://localhost:3001/api/groups/${managingGroupId}/contacts/sync`, {
+      const response = await apiFetch(`/api/groups/${managingGroupId}/contacts/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactIds: selectedContactsForGroup })
       });
       if (response.ok) {
         await loadContacts();
-        const groupsRes = await fetch('http://localhost:3001/api/groups');
+        const groupsRes = await apiFetch('/api/groups');
         const groupsData = await groupsRes.json();
         setGroups(groupsData.map((g: any) => ({
           id: g.id.toString(),
@@ -457,7 +458,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     await fetchAllContacts();
 
     // Fetch actual members for pre-selection
-    const groupRes = await fetch(`http://localhost:3001/api/groups/${groupId}/contacts`);
+    const groupRes = await apiFetch(`/api/groups/${groupId}/contacts`);
     const groupMembers: any[] = await groupRes.json();
     setSelectedContactsForGroup(groupMembers.map(m => m.id.toString()));
     setShowManageGroupModal(true);
@@ -528,7 +529,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
     setIsImporting(true);
     try {
-      const response = await fetch('http://localhost:3001/api/contacts/bulk', {
+      const response = await apiFetch('/api/contacts/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contacts: contactsToImport, groupId: importGroupId })
@@ -554,7 +555,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     if (!newContact.name || !newContact.phone) return;
 
     try {
-      const response = await fetch('http://localhost:3001/customers', {
+      const response = await apiFetch('/api/customers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newContact)
@@ -572,7 +573,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   const deleteContact = async (id: string) => {
     try {
-      const response = await fetch(`http://localhost:3001/api/contacts/${id}`, {
+      const response = await apiFetch(`/api/contacts/${id}`, {
         method: 'DELETE'
       });
       if (response.ok) {
@@ -592,15 +593,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     if (!removeModalContact || !selectedGroup) return;
     setIsRemovingContact(true);
     try {
-      const res = await fetch(
-        `http://localhost:3001/api/groups/${selectedGroup}/contacts/${removeModalContact.id}?mode=${mode}`,
+      const res = await apiFetch(
+        `/api/groups/${selectedGroup}/contacts/${removeModalContact.id}?mode=${mode}`,
         { method: 'DELETE' }
       );
       if (res.ok) {
         await loadContacts();
         await fetchAllContacts();
         // Refresh group contact counts in sidebar
-        const groupsRes = await fetch('http://localhost:3001/api/groups');
+        const groupsRes = await apiFetch('/api/groups');
         const groupsData = await groupsRes.json();
         setGroups(groupsData.map((g: any) => ({
           id: g.id.toString(),
@@ -621,7 +622,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   const fetchContactStats = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/contacts/stats');
+      const response = await apiFetch('/api/contacts/stats');
       const data = await response.json();
       setStats(data);
     } catch (err) {
@@ -1799,7 +1800,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                     let currentTags = JSON.parse(profileData.contact.tags);
                                     currentTags = currentTags.filter((t: string) => t !== tag);
                                     try {
-                                      await fetch(`http://localhost:3001/api/contacts/${profileData.contact.id}/tags`, {
+                                      await apiFetch(`/api/contacts/${profileData.contact.id}/tags`, {
                                         method: 'PUT',
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({ tags: currentTags })
@@ -1832,7 +1833,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                       if (!currentTags.includes(newTag)) {
                                         currentTags.push(newTag);
                                         try {
-                                          await fetch(`http://localhost:3001/api/contacts/${profileData.contact.id}/tags`, {
+                                          await apiFetch(`/api/contacts/${profileData.contact.id}/tags`, {
                                             method: 'PUT',
                                             headers: { 'Content-Type': 'application/json' },
                                             body: JSON.stringify({ tags: currentTags })
@@ -2091,7 +2092,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 const contact = contacts.find(c => c.id === contextMenu.contactId);
                 if (contact && window.confirm('Delete this contact?')) {
                   try {
-                    await fetch(`http://localhost:3001/api/contacts/${contextMenu.contactId}`, { method: 'DELETE' });
+                    await apiFetch(`/api/contacts/${contextMenu.contactId}`, { method: 'DELETE' });
                     await loadContacts();
                   } catch (e) {
                     console.error('Error deleting contact', e);

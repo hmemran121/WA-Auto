@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { ScheduledCampaign } from './types';
 import ConfirmationModal from '../common/ConfirmationModal';
+import { apiFetch } from '../../services/apiClient';
 
 // ... (ExecutionHUD remains mostly similar but I'll update the main component below)
 // I'll re-implement the main component parts to include SVG and Edit UI
@@ -68,7 +69,7 @@ function formatETA(ms: number): string {
 }
 
 const updateCampaign = (id: number, data: { message?: string, scheduled_at?: string }) =>
-    fetch(`http://localhost:3001/api/campaigns/scheduled/${id}`, {
+    apiFetch(`/api/campaigns/scheduled/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -143,7 +144,7 @@ const ScheduledCountdownManager: React.FC<Props> = ({
         setPreFlightStatus('checking');
         setPreFlightError(null);
         try {
-            const res = await fetch('http://localhost:3001/api/system/status');
+            const res = await apiFetch('/api/system/status');
             const data = await res.json();
             if (data.success) {
                 if (data.whatsapp === 'ready') {

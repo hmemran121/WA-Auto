@@ -491,7 +491,7 @@ const ConnectView: React.FC<ConnectViewProps> = ({ isConnected, setIsConnected, 
                           <Globe className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                           <input
                             type="text"
-                            value="http://localhost:3001"
+                            value={typeof window !== 'undefined' ? window.location.origin : ''}
                             disabled={true}
                             className="w-full bg-white border-2 border-gray-100 pl-14 pr-6 py-4 rounded-2xl outline-none transition-all font-bold text-gray-700 disabled:bg-gray-50/50"
                           />

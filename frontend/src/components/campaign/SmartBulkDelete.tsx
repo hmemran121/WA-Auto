@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Trash2, FileText, ChevronDown, CheckCircle2, Loader2, AlertCircle, RefreshCw, Filter, Users, User, Search, Check, List, MessageSquare, Phone, Calendar, Trash, X } from 'lucide-react';
 import { Contact, Group, TemplateOption, StatusFilter, SendGroupRecipient, SendGroup, DeleteCandidate, TemplateSendGroup } from './types';
 import PremiumSelect from '../common/PremiumSelect';
+import { apiFetch } from '../../services/apiClient';
 
 interface SmartBulkDeleteProps {
     showDeletePanel: boolean;
@@ -35,7 +36,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
 
     useEffect(() => {
         if (showDeletePanel && templates.length === 0) {
-            fetch('http://localhost:3001/api/templates')
+            apiFetch('/api/templates')
                 .then(r => r.json())
                 .then(setTemplates)
                 .catch(err => console.error('Failed to load templates:', err));
@@ -46,7 +47,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
         if (ids.length === 0) { setSendGroups([]); setCheckedRecipients(new Set()); return; }
         setIsLoadingGroups(true);
         try {
-            const res = await fetch('http://localhost:3001/api/messages/template-send-groups', {
+            const res = await apiFetch('/api/messages/template-send-groups', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ templateIds: ids }),
@@ -113,7 +114,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
             } else if (numberFilterMode === 'manual') {
                 numbers = specificNumbers.split(',').map(n => n.trim()).filter(Boolean);
             }
-            const res = await fetch('http://localhost:3001/api/messages/delete-candidates/preview', {
+            const res = await apiFetch('/api/messages/delete-candidates/preview', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ templateIds: selectedTemplateIds, statusFilter, numbers })
@@ -134,7 +135,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
         if (candidates.length === 0) return;
         setIsDeleting(true);
         try {
-            const res = await fetch('http://localhost:3001/api/messages/bulk-delete', {
+            const res = await apiFetch('/api/messages/bulk-delete', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ whatsappIds: candidates.map(c => c.whatsapp_id) })

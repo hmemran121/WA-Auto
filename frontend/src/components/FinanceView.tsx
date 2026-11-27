@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wallet, Plus, X, Trash2, Calendar, Filter, TrendingUp, TrendingDown, DollarSign, Tag, FileText, Zap } from 'lucide-react';
+import { apiFetch } from '../services/apiClient';
 
 interface Expense {
     id: number;
@@ -61,7 +62,7 @@ export default function FinanceView() {
         setLoading(true);
         try {
             // Get Current Stats
-            const statsRes = await fetch(`http://localhost:3001/api/ai-brain/finance-overview?from=${startDate}&to=${endDate}`);
+            const statsRes = await apiFetch(`/api/ai-brain/finance-overview?from=${startDate}&to=${endDate}`);
             const statsData = await statsRes.json();
             
             // Intelligence: Calculate Previous Period Dates for Comparison
@@ -80,8 +81,8 @@ export default function FinanceView() {
             
             // Concurrent Fetches: Expenses & Previous Stats
             const [expRes, prevRes] = await Promise.all([
-                fetch(`http://localhost:3001/api/ai-brain/expenses?from=${startDate}&to=${endDate}`),
-                fetch(`http://localhost:3001/api/ai-brain/finance-overview?from=${prevFrom}&to=${prevTo}`)
+                apiFetch(`/api/ai-brain/expenses?from=${startDate}&to=${endDate}`),
+                apiFetch(`/api/ai-brain/finance-overview?from=${prevFrom}&to=${prevTo}`)
             ]);
             
             const expData = await expRes.json();
@@ -175,7 +176,7 @@ export default function FinanceView() {
         if (!newExpense.amount || !newExpense.description) return;
         
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/expenses', {
+            const res = await apiFetch('/api/ai-brain/expenses', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(newExpense)
@@ -200,7 +201,7 @@ export default function FinanceView() {
         if (!confirm("Are you sure you want to delete this expense record?")) return;
         
         try {
-            const res = await fetch(`http://localhost:3001/api/ai-brain/expenses/${id}`, {
+            const res = await apiFetch(`/api/ai-brain/expenses/${id}`, {
                 method: 'DELETE'
             });
             if (res.ok) fetchData();

@@ -54,6 +54,7 @@ import { useSocketHandlers } from './hooks/useSocketHandlers';
 import ScheduledCountdownManager from './components/campaign/ScheduledCountdownManager';
 import { ScheduledCampaign } from './components/campaign/types';
 import ResumeConfirmModal from './components/campaign/ResumeConfirmModal';
+import { apiFetch } from './services/apiClient';
 
 interface ProcessState {
   id?: string;
@@ -97,7 +98,7 @@ const App: React.FC = () => {
 
   const checkBackOrders = useRef(async () => {
     try {
-      const res = await fetch('http://localhost:3001/api/ai-brain/products?limit=1000');
+      const res = await apiFetch('/api/ai-brain/products?limit=1000');
       const data = await res.json();
       if (data.success) {
         const count = data.products.filter((p: any) => p.stock_quantity < 0).length;
@@ -179,9 +180,9 @@ const App: React.FC = () => {
   const handlePauseCampaign = async (id: any) => {
     try {
       // Use unified process pause for all types
-      const endpoint = `http://localhost:3001/api/processes/${id}/pause`;
+      const endpoint = `/api/processes/${id}/pause`;
 
-      const res = await fetch(endpoint, { method: 'PATCH' });
+      const res = await apiFetch(endpoint, { method: 'PATCH' });
       const data = await res.json();
       if (data.success) fetchScheduled();
       else console.error('Pause failed', data.error);
@@ -204,10 +205,10 @@ const App: React.FC = () => {
     try {
       // Unified route for normal resumes, specialized route for scheduled adjustments
       const endpoint = (isScheduled && additionalMinutes > 0)
-        ? `http://localhost:3001/api/campaigns/scheduled/${id}/resume`
-        : `http://localhost:3001/api/processes/${id}/resume`;
+        ? `/api/campaigns/scheduled/${id}/resume`
+        : `/api/processes/${id}/resume`;
 
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ additional_minutes: additionalMinutes })
@@ -225,8 +226,8 @@ const App: React.FC = () => {
   const handleCancelCampaign = async (id: any) => {
     try {
       // Use unified process cancel
-      const endpoint = `http://localhost:3001/api/processes/${id}/cancel`;
-      const res = await fetch(endpoint, { method: 'PATCH' });
+      const endpoint = `/api/processes/${id}/cancel`;
+      const res = await apiFetch(endpoint, { method: 'PATCH' });
       const data = await res.json();
       if (data.success) fetchScheduled();
       else console.error('Cancel failed', data.error);
@@ -240,8 +241,8 @@ const App: React.FC = () => {
 
     try {
       // Use unified process cancel for all RUNNING campaigns
-      const endpoint = `http://localhost:3001/api/processes/${id}/cancel`;
-      await fetch(endpoint, { method: 'PATCH' });
+      const endpoint = `/api/processes/${id}/cancel`;
+      await apiFetch(endpoint, { method: 'PATCH' });
     } catch (err) { console.error('Stop process error', err); }
   };
 
@@ -250,8 +251,8 @@ const App: React.FC = () => {
     if (!id) return;
 
     try {
-      const endpoint = `http://localhost:3001/api/processes/${id}/pause`;
-      await fetch(endpoint, { method: 'PATCH' });
+      const endpoint = `/api/processes/${id}/pause`;
+      await apiFetch(endpoint, { method: 'PATCH' });
     } catch (err) { console.error('Pause process error', err); }
   };
 
@@ -269,8 +270,8 @@ const App: React.FC = () => {
         return;
       }
 
-      const endpoint = `http://localhost:3001/api/processes/${id}/resume`;
-      await fetch(endpoint, { method: 'PATCH' });
+      const endpoint = `/api/processes/${id}/resume`;
+      await apiFetch(endpoint, { method: 'PATCH' });
     } catch (err) { console.error('Resume process error', err); }
   };
 

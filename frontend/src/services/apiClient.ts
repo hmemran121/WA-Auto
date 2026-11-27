@@ -3,24 +3,38 @@
  * EAIOS Enterprise Frontend Standard
  */
 
+/**
+ * API base URL. Empty string = same origin: in development the Vite dev server proxies /api,
+ * /socket.io and /uploads to the backend (vite.config.ts); in production nginx does the same.
+ * Same-origin requests are what lets the backend move to HttpOnly cookies later without CORS.
+ * Set VITE_API_BASE_URL only for unusual setups (e.g. the API on another host).
+ */
 const getApiBaseUrl = (): string => {
-    if (typeof window === 'undefined') return 'http://localhost:3001';
-    const hostname = window.location.hostname || 'localhost';
-    // In local development, call backend port 3001 on the same hostname
-    if (window.location.port === '3000' || window.location.port === '5173') {
-        return `http://${hostname}:3001`;
-    }
-    return '';
+    const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+    return configured.replace(/\/+$/, '');
 };
 
 export const API_BASE_URL = getApiBaseUrl();
 
+/** True when `url` points at our own API (relative, same origin, or the configured base URL). */
+const isOwnApiUrl = (url: string): boolean => {
+    if (!/^https?:\/\//i.test(url)) return true; // relative URL
+    if (API_BASE_URL && url.startsWith(API_BASE_URL)) return true;
+    try {
+        return typeof window !== 'undefined' && new URL(url).origin === window.location.origin;
+    } catch {
+        return false;
+    }
+};
+
 /**
- * Enhanced fetch wrapper that automatically appends JWT tokens and handles auth errors
+ * Enhanced fetch wrapper that automatically appends JWT tokens and handles auth errors.
+ * Credentials (bearer token, cookies) are only ever sent to our own API, never to other hosts.
  */
 export const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<Response> => {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
-    const token = localStorage.getItem('wa_access_token');
+    const url = /^https?:\/\//i.test(endpoint) ? endpoint : `${API_BASE_URL}${endpoint}`;
+    const ownApi = isOwnApiUrl(url);
+    const token = ownApi ? localStorage.getItem('wa_access_token') : null;
 
     const headers: Record<string, string> = {
         'Accept': 'application/json',
@@ -29,6 +43,9 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}): Pro
 
     if (token && !headers['Authorization']) {
         headers['Authorization'] = `Bearer ${token}`;
+    }
+    if (ownApi && options.credentials === undefined) {
+        options = { ...options, credentials: 'same-origin' };
     }
 
     if (!(options.body instanceof FormData) && !headers['Content-Type']) {
@@ -41,7 +58,7 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}): Pro
     });
 
     // Handle token expiration or invalidation (401 or 403)
-    if ((response.status === 401 || response.status === 403) && !endpoint.includes('/api/v1/auth/login')) {
+    if (ownApi && (response.status === 401 || response.status === 403) && !endpoint.includes('/api/v1/auth/login')) {
         const refreshToken = localStorage.getItem('wa_refresh_token');
         if (refreshToken && !endpoint.includes('/api/v1/auth/refresh')) {
             try {

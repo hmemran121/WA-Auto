@@ -12,6 +12,7 @@ import {
     Clock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../services/apiClient';
 
 interface ActiveExecution {
     id: string;
@@ -52,7 +53,7 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
 
     const fetchActiveExecutions = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/campaigns/active');
+            const res = await apiFetch('/api/campaigns/active');
             const data = await res.json();
             if (data.success) {
                 setExecutions(data.executions);
@@ -68,10 +69,10 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
             // Endpoint depends on type (instant vs scheduled)
             // For now, let's assume we use a unified patch endpoint or specialized ones
             const url = exe.type === 'instant'
-                ? `http://localhost:3001/api/processes/${exe.id}/${action}`
-                : `http://localhost:3001/api/campaigns/scheduled/${exe.id}/${action}`;
+                ? `/api/processes/${exe.id}/${action}`
+                : `/api/campaigns/scheduled/${exe.id}/${action}`;
 
-            await fetch(url, { method: 'PATCH' });
+            await apiFetch(url, { method: 'PATCH' });
             fetchActiveExecutions();
         } catch (e) {
             console.error(`Failed to ${action} execution:`, e);
@@ -81,7 +82,7 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
     const handleCancel = async (id: string) => {
         if (!window.confirm('Are you sure you want to cancel this background campaign?')) return;
         try {
-            await fetch(`http://localhost:3001/api/processes/${id}/cancel`, { method: 'PATCH' });
+            await apiFetch(`/api/processes/${id}/cancel`, { method: 'PATCH' });
             fetchActiveExecutions();
         } catch (e) {
             console.error('Failed to cancel:', e);

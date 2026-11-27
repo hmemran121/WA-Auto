@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoppingCart, Plus, Box, X, Trash2, Calendar, Factory, Truck, CreditCard, Activity, Tag, Package, TrendingUp, ArrowRight, Layers, DollarSign } from 'lucide-react';
 import BatchManifest from './shared/BatchManifest';
+import { apiFetch } from '../services/apiClient';
 
 interface BatchItem {
     id: string; // Internal temporary ID
@@ -44,7 +45,7 @@ export default function PurchaseView({
 
     const fetchInternalProducts = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/products?limit=1000');
+            const res = await apiFetch('/api/ai-brain/products?limit=1000');
             const data = await res.json();
             if (data.success) setInternalProducts(data.products || []);
         } catch (e) { console.error(e); }
@@ -53,7 +54,7 @@ export default function PurchaseView({
     const fetchProcurements = async () => {
         setLoading(true);
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/procurement-batches');
+            const res = await apiFetch('/api/ai-brain/procurement-batches');
             const data = await res.json();
             if (data.success) setProcurements(data.batches || []);
         } catch (e) { console.error(e); }
@@ -63,7 +64,7 @@ export default function PurchaseView({
 
     const fetchSuppliers = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/suppliers');
+            const res = await apiFetch('/api/ai-brain/suppliers');
             const data = await res.json();
             if (data.success) setSuppliers(data.suppliers);
         } catch (e) { console.error("Supplier fetch failed", e); }
@@ -122,7 +123,7 @@ export default function PurchaseView({
                 const vname = field === 'variant_name' ? value : item.variant_name;
 
                 // Fire and forget fetch to avoid blocking UI
-                fetch(`http://localhost:3001/api/ai-brain/procurements/last-price?product_id=${pid}&variant_name=${encodeURIComponent(vname || '')}`)
+                apiFetch(`/api/ai-brain/procurements/last-price?product_id=${pid}&variant_name=${encodeURIComponent(vname || '')}`)
                     .then(res => res.json())
                     .then(data => {
                         if (data.success && data.price !== null) {
@@ -171,7 +172,7 @@ export default function PurchaseView({
         const expensesPayload = batchExpenses.filter(e => e.purpose && e.amount);
 
         try {
-            const res = await fetch('http://localhost:3001/api/ai-brain/procurements/batch', {
+            const res = await apiFetch('/api/ai-brain/procurements/batch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 

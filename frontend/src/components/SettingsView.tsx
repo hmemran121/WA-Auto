@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PremiumDateTimePicker from './common/PremiumDateTimePicker';
+import { apiFetch } from '../services/apiClient';
 
 interface Window {
     start: string;
@@ -123,7 +124,7 @@ const SettingsView: React.FC = () => {
 
     const fetchSettings = async () => {
         try {
-            const res = await fetch('http://localhost:3001/api/settings');
+            const res = await apiFetch('/api/settings');
             const data = await res.json();
             if (data.success && data.settings) {
                 const s = data.settings;
@@ -170,7 +171,7 @@ const SettingsView: React.FC = () => {
                 ai_tagging_rules: aiTaggingRules
             };
 
-            const res = await fetch('http://localhost:3001/api/settings', {
+            const res = await apiFetch('/api/settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ settings: payload })
