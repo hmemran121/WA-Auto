@@ -73,7 +73,15 @@ const getChromePath = () => {
     return undefined; // Let puppeteer decide if not found
 };
 
-const socket = io('http://localhost:3001');
+// Phase A-4: the hub only accepts this worker with the shared service token (see
+// core/auth/service-token.js); without it the hub rejects the connection.
+const { getServiceToken } = require('./core/auth/service-token');
+const socket = io(process.env.WA_HUB_URL || 'http://localhost:3001', {
+    auth: { serviceToken: getServiceToken() },
+});
+socket.on('connect_error', (err) => {
+    console.error(`[WA-PRO] Hub connection refused: ${err.message}`);
+});
 
 // --- MIME Extension Sanitizer (Windows Path Safe) ---
 const getExtensionFromMime = (mimetype) => {

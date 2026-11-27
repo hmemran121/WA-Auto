@@ -34,7 +34,44 @@ const upload = multer({ storage: storage });
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*", methods: ["GET", "POST"] } });
+// ── Socket.io (Phase A-4) ──────────────────────────────────────────────────────────────────
+// Same-origin only: browsers connect through the Vite proxy (dev) or nginx (production).
+// allowRequest rejects cross-site browser handshakes (cross-site WebSocket hijacking); the
+// WhatsApp worker is a Node client (no Origin header) and authenticates with a service token.
+const { socketAuthMiddleware } = require('./core/auth/auth-middleware');
+const { isValidServiceToken } = require('./core/auth/service-token');
+const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth/socket-policy');
+
+const isAllowedSocketOrigin = (origin, host) => {
+    if (!origin) return true; // non-browser client (the WhatsApp worker); must still authenticate
+    let url;
+    try { url = new URL(origin); } catch (e) { return false; }
+    if (host && url.host === host) return true; // same origin (nginx keeps Host)
+    const extra = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (extra.includes(origin)) return true;
+    // Dev: the Vite proxy rewrites Host (changeOrigin) but keeps the browser's localhost Origin
+    return process.env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+};
+
+const io = new Server(server, {
+    allowRequest: (req, callback) => {
+        const ok = isAllowedSocketOrigin(req.headers.origin, req.headers.host);
+        if (!ok) console.warn(`[SOCKET] Rejected handshake from origin ${req.headers.origin}`);
+        callback(null, ok);
+    },
+});
+
+// Every connection is either the WhatsApp worker (service token) or a signed-in user.
+io.use((socket, next) => {
+    const serviceToken = socket.handshake.auth && socket.handshake.auth.serviceToken;
+    if (serviceToken !== undefined) {
+        if (!isValidServiceToken(serviceToken)) return next(new Error('Authentication error: invalid service token'));
+        socket.isService = true;
+        socket.join(SERVICE_ROOM);
+        return next();
+    }
+    return socketAuthMiddleware(socket, next);
+});
 global.io = io; // Make io accessible globally for db.js and other modules
 
 let waStatus = { state: 'disconnected', data: null, error: null };
@@ -217,7 +254,7 @@ const startOutboxWorker = () => {
                     targetChatId = `${pureDigits}@lid`;
                 }
 
-                io.emit('service_send_message', {
+                emitToService(io, 'service_send_message', {
                     chatId: targetChatId,
                     text: item.text,
                     mediaPath: mediaPayload?.url || null,
@@ -632,7 +669,9 @@ app.get('/api/location', async (req, res) => {
 
 // Internal communication with WA-Service
 io.on('connection', async (socket) => {
-    console.log('Socket Client connected:', socket.id);
+    // Must run before any handler is registered: every event is checked against socket-policy.js
+    enforceEventPolicy(socket);
+    console.log('Socket Client connected:', socket.id, socket.isService ? '(wa-service)' : `(${socket.user && socket.user.role})`);
 
     // Initial status for Dashboard and all new clients
     socket.emit('status_update', waStatus);
@@ -697,7 +736,7 @@ io.on('connection', async (socket) => {
             io.emit('ready');
             setTimeout(() => {
                 console.log('[Hub] ⚡ WhatsApp ready: Auto-requesting active inbox threads...');
-                io.emit('service_get_inbox_chats', { limit: 80 });
+                emitToService(io, 'service_get_inbox_chats', { limit: 80 });
             }, 2000);
         }
     });
@@ -1247,7 +1286,7 @@ io.on('connection', async (socket) => {
             }));
         }
 
-        io.emit('service_send_message', {
+        emitToService(io, 'service_send_message', {
             chatId, text: finalText, options,
             mediaPath: mediaUrl ? `uploads/${path.basename(mediaUrl)}` : null,
             to: cleanNumber, contactId: data.contactId, contactName: data.contactName, mediaUrl, mediaType,
@@ -1265,7 +1304,7 @@ io.on('connection', async (socket) => {
 
     socket.on('send-reaction', (data) => {
         const { whatsappId, reaction } = data;
-        io.emit('service_send_reaction', { messageId: whatsappId, reaction });
+        emitToService(io, 'service_send_reaction', { messageId: whatsappId, reaction });
     });
 
     socket.on('update_execution_delays', (data) => {
@@ -1281,7 +1320,7 @@ io.on('connection', async (socket) => {
             try { await db.clearConnectedAccount(); } catch (e) { }
             waStatus.accountInfo = null;
         }
-        io.emit('service_restart', data);
+        emitToService(io, 'service_restart', data);
     });
 
     // --- SYNC HUB ---
@@ -1289,7 +1328,7 @@ io.on('connection', async (socket) => {
         const mode = data?.mode || 'all';
         const groupId = data?.groupId;
         console.log(`[Hub] Requesting ${mode} contact sync from service${groupId ? ` for group ${groupId}` : ''}`);
-        io.emit('service_sync_contacts', { mode, groupId });
+        emitToService(io, 'service_sync_contacts', { mode, groupId });
     });
 
     socket.on('fetch-more-history', async (data) => {
@@ -1357,7 +1396,7 @@ io.on('connection', async (socket) => {
 
             // Priority 2: Request from WhatsApp Service (to sync latest messages or fetch older WhatsApp backlog)
             console.log(`[Hub] Syncing history with WA service for ${cleanNumber}${waLastMsgId ? ' before ' + waLastMsgId : (beforeTimestamp ? ' before ' + beforeTimestamp : ' (latest)')}`);
-            io.emit('service_fetch_more_history', { 
+            emitToService(io, 'service_fetch_more_history', { 
                 ...data, 
                 chatId: cleanNumber, 
                 rawChatId: data.rawChatId || chatId, 
@@ -1368,12 +1407,12 @@ io.on('connection', async (socket) => {
         } catch (err) {
             console.error('[Hub] Local history fetch error:', err);
             // Fallback to service on error
-            io.emit('service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId });
+            emitToService(io, 'service_fetch_more_history', { ...data, chatId: cleanNumber, rawChatId: data.rawChatId || chatId });
         }
     });
 
     // --- Direct Chat Inspector Relay ---
-    socket.on('direct_inspect_chat', (data) => io.emit('service_direct_inspect_chat', data));
+    socket.on('direct_inspect_chat', (data) => emitToService(io, 'service_direct_inspect_chat', data));
     socket.on('service_direct_inspect_chat_result', (data) => io.emit('direct_inspect_chat_result', data));
 
     // --- Process Relay ---
@@ -1509,7 +1548,7 @@ io.on('connection', async (socket) => {
     // --- Active Inbox Chats Sync Engine ---
     socket.on('get-inbox-chats', (data) => {
         console.log('[Hub] Client requested inbox chats:', data);
-        io.emit('service_get_inbox_chats', data || { limit: 80 });
+        emitToService(io, 'service_get_inbox_chats', data || { limit: 80 });
     });
 
     socket.on('service_inbox_chats_result', async (data) => {
@@ -1561,7 +1600,7 @@ app.get('/api/whatsapp/chats', async (req, res) => {
         if (waStatus.state !== 'ready') {
             return res.status(503).json({ success: false, error: 'WhatsApp service not ready', chats: [] });
         }
-        io.emit('service_get_inbox_chats', { limit: 80 });
+        emitToService(io, 'service_get_inbox_chats', { limit: 80 });
         res.json({ success: true, message: 'Inbox chat sync requested' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -3061,7 +3100,7 @@ app.post(['/api/send-message', '/send-message'], async (req, res) => {
     if (waStatus.state !== 'ready') return res.status(503).json({ error: 'WhatsApp service not ready' });
 
     // Emulate socket call to service
-    io.emit('service_send_message', {
+    emitToService(io, 'service_send_message', {
         chatId: `${cleanNumber}@c.us`, text: message, to: cleanNumber
     });
     res.json({ success: true, note: 'Message queued to service' });
@@ -3378,7 +3417,7 @@ app.delete('/api/messages/:id', async (req, res) => {
         }
 
         // Emit delete event to WhatsApp service
-        io.emit('service_delete_message', { whatsappId: message.whatsapp_id });
+        emitToService(io, 'service_delete_message', { whatsappId: message.whatsapp_id });
 
         // Listen for result from WA service with a timeout
         const resultPromise = new Promise((resolve) => {
@@ -3471,7 +3510,7 @@ app.post('/api/messages/bulk-delete', async (req, res) => {
 
             try {
                 // Emit delete request to WA service
-                io.emit('service_delete_message', { whatsappId });
+                emitToService(io, 'service_delete_message', { whatsappId });
 
                 // Wait for the service to confirm deletion (max 8s timeout)
                 const result = await new Promise((resolve) => {
@@ -4305,3 +4344,6 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 module.exports = app;
+// For integration tests (test mode never calls listen()): the HTTP server and Socket.io instance.
+module.exports.httpServer = server;
+module.exports.io = io;

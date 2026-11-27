@@ -8,6 +8,7 @@
 
 const { query } = require('../../core/database/db-pg');
 const phoneFormatter = require('../../utils/phoneFormatter');
+const { emitToService } = require('../../core/auth/socket-policy');
 
 // Dressing loss factors by cutting style
 const DRESSING_LOSS_PERCENT = {
@@ -324,9 +325,13 @@ const sendWhatsAppMessage = (phone, text) => {
     const chatId = `${cleanNumber}@c.us`;
 
     if (global.io) {
-        global.io.emit('service_send_message', {
+        // The worker reads the body from `text` (whatsapp-service.js service_send_message handler);
+        // this used to send `message`, so fish memos/reminders went out without their text.
+        // Sent to the worker's room only (Phase A-4), never broadcast to browsers.
+        emitToService(global.io, 'service_send_message', {
             chatId,
-            message: text
+            to: cleanNumber,
+            text
         });
         return { success: true, chatId, dispatched: true };
     } else {

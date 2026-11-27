@@ -22,6 +22,16 @@ const perAccountLimiter = createLimiter({ windowMs: LOGIN_WINDOW_MS, max: 10 });
 
 const clientIp = (req) => req.ip || req.socket.remoteAddress || '';
 
+/**
+ * CSRF guard for the public auth endpoints: when the refresh token arrives via the HttpOnly cookie
+ * (browser), require the same X-Requested-With header every other cookie-authenticated write needs.
+ */
+const rejectCookieWithoutCsrfHeader = (req, res) => {
+    if (req.headers['x-requested-with'] === 'XMLHttpRequest') return false;
+    res.status(403).json({ success: false, error: 'Missing X-Requested-With header (CSRF protection).', code: 'CSRF' });
+    return true;
+};
+
 const sendAuthError = (res, err) => {
     const status = err instanceof authService.AuthError ? err.status : 500;
     const message = status === 500 ? 'Authentication service error.' : err.message;
@@ -67,6 +77,7 @@ router.post('/refresh', async (req, res) => {
     const cookieToken = parseCookies(req.headers.cookie)[REFRESH_COOKIE];
     const refreshToken = bodyToken || cookieToken;
     if (!refreshToken) return res.status(401).json({ success: false, error: 'Refresh token is required', code: 'NO_REFRESH' });
+    if (!bodyToken && rejectCookieWithoutCsrfHeader(req, res)) return undefined;
 
     try {
         const result = await authService.refreshAccessToken(refreshToken);
@@ -84,7 +95,9 @@ router.post('/refresh', async (req, res) => {
 /** POST /api/v1/auth/logout — works with an expired access token */
 router.post('/logout', async (req, res) => {
     try {
-        const refreshToken = (req.body && req.body.refreshToken) || parseCookies(req.headers.cookie)[REFRESH_COOKIE];
+        const bodyToken = req.body && req.body.refreshToken;
+        const refreshToken = bodyToken || parseCookies(req.headers.cookie)[REFRESH_COOKIE];
+        if (!bodyToken && refreshToken && rejectCookieWithoutCsrfHeader(req, res)) return undefined;
         if (refreshToken) await authService.logout(refreshToken);
         clearAuthCookies(req, res);
         return res.json({ success: true, message: 'Logged out successfully' });

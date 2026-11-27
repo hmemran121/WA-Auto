@@ -7,6 +7,7 @@
 'use strict';
 
 const schedulerBus = require('./schedulerBus');
+const { emitToService } = require('./core/auth/socket-policy');
 const phoneFormatter = require('./utils/phoneFormatter');
 const windowHelper = require('./utils/windowHelper');
 
@@ -81,7 +82,7 @@ class CampaignService {
             schedulerBus.on('scheduler_msg_sent', onSent);
             schedulerBus.on('scheduler_msg_error', onError);
 
-            this.io.emit('service_send_message', { ...payload, reqId, schedulerTracked: true });
+            emitToService(this.io, 'service_send_message', { ...payload, reqId, schedulerTracked: true });
         });
     }
 

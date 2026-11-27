@@ -58,14 +58,35 @@ describe('cookie session', () => {
     test('a cookie refresh rotates the session and never returns tokens in the body', async () => {
         const login = await loginAsAdmin();
         const rt1 = cookieValue(login, 'wa_rt');
-        const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookieHeader(null, rt1));
+        const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookieHeader(null, rt1)).set('X-Requested-With', 'XMLHttpRequest');
         expect(res.status).toBe(200);
         expect(res.body.data.tokens).toBeUndefined();
         const rt2 = cookieValue(res, 'wa_rt');
         expect(rt2).toBeTruthy();
         expect(rt2).not.toBe(rt1);
-        const again = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookieHeader(null, rt2));
+        const again = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookieHeader(null, rt2)).set('X-Requested-With', 'XMLHttpRequest');
         expect(again.status).toBe(200);
+    });
+});
+
+describe('CSRF on the public auth endpoints (cookie refresh token)', () => {
+    test('cookie refresh without X-Requested-With is refused and the session survives', async () => {
+        const login = await loginAsAdmin();
+        const rt = cookieValue(login, 'wa_rt');
+        const blocked = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookieHeader(null, rt));
+        expect(blocked.status).toBe(403);
+        expect(blocked.body.code).toBe('CSRF');
+        const ok = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookieHeader(null, rt)).set('X-Requested-With', 'XMLHttpRequest');
+        expect(ok.status).toBe(200); // the blocked attempt did not rotate or revoke anything
+    });
+
+    test('cookie logout without X-Requested-With is refused (no forced logout via cross-site POST)', async () => {
+        const login = await loginAsAdmin();
+        const rt = cookieValue(login, 'wa_rt');
+        const blocked = await request(app).post('/api/v1/auth/logout').set('Cookie', cookieHeader(null, rt));
+        expect(blocked.status).toBe(403);
+        const out = await request(app).post('/api/v1/auth/logout').set('Cookie', cookieHeader(null, rt)).set('X-Requested-With', 'XMLHttpRequest');
+        expect(out.status).toBe(200);
     });
 });
 

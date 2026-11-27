@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const phoneFormatter = require('./utils/phoneFormatter');
 const schedulerBus = require('./schedulerBus');
+const { emitToService } = require('./core/auth/socket-policy');
 const { getWindowStatus } = require('./utils/windowHelper');
 
 const debugLog = (msg) => {
@@ -227,7 +228,7 @@ function sendWithAck(io, payload, timeoutMs = 30000) {
         schedulerBus.on('scheduler_msg_error', onError);
 
         debugLog(`[Scheduler] Emitting message. campaignId: ${payload.campaignId}`);
-        io.emit('service_send_message', { ...payload, reqId, schedulerTracked: true });
+        emitToService(io, 'service_send_message', { ...payload, reqId, schedulerTracked: true });
     });
 }
 
