@@ -119,6 +119,37 @@ body {
   background-clip: content-box;
 }
 
+/* Slim horizontal scroller for chip rows (inbox filters): a 3px pill that grows a little on hover */
+.chip-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(52, 211, 153, 0.45) transparent;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+.chip-scroller::-webkit-scrollbar {
+  height: 3px;
+}
+.chip-scroller:hover::-webkit-scrollbar {
+  height: 5px;
+}
+.chip-scroller::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 9999px;
+  margin: 0 6px;
+}
+.chip-scroller::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.55), rgba(16, 185, 129, 0.85));
+  border-radius: 9999px;
+}
+.chip-scroller::-webkit-scrollbar-thumb:hover {
+  background: #34d399;
+}
+.chip-scroller.is-dragging {
+  scroll-behavior: auto;
+  cursor: grabbing;
+  user-select: none;
+}
+
 /* Modern Sleek Horizontal & Vertical Scrollbar (Ultra-Modern Pill Design) */
 .modern-scrollbar,
 .scrollbar-thin {

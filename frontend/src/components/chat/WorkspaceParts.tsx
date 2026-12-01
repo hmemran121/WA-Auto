@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UserCheck, AlarmClock, Sparkles, FileText, ShoppingCart, X, Loader2, StickyNote, Trash2, Mic } from 'lucide-react';
+import { UserCheck, AlarmClock, Sparkles, FileText, ShoppingCart, X, Loader2, StickyNote, Trash2, Mic, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ChatAgent, ChatNote, InboxFilter, chatAiCall } from './useChatWorkspace';
 import { apiFetch } from '../../services/apiClient';
 
@@ -14,19 +14,124 @@ const FILTERS: { id: InboxFilter; label: string }[] = [
     { id: 'snoozed', label: '⏰ পরে' },
 ];
 
-export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: InboxFilter) => void }> = ({ value, onChange }) => (
-    <div className="flex gap-1.5 overflow-x-auto pb-1 mb-2 custom-scrollbar">
-        {FILTERS.map(f => (
-            <button
-                key={f.id}
-                onClick={() => onChange(f.id)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${value === f.id ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-gray-300 hover:text-white'}`}
+/**
+ * Horizontal chip row that works with a mouse too: the wheel scrolls sideways, the row can be
+ * dragged, arrow buttons appear at an edge that has more chips, and the chosen chip stays in view.
+ */
+export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: InboxFilter) => void }> = ({ value, onChange }) => {
+    const rowRef = useRef<HTMLDivElement>(null);
+    const [edges, setEdges] = useState({ left: false, right: false });
+    const drag = useRef<{ x: number; left: number; moved: boolean; id: number } | null>(null);
+    const suppressClick = useRef(false);
+
+    const updateEdges = () => {
+        const el = rowRef.current;
+        if (!el) return;
+        setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    };
+
+    useEffect(() => {
+        const el = rowRef.current;
+        if (!el) return;
+        // vertical wheel -> sideways (needs a non-passive listener to stop the page from scrolling)
+        const onWheel = (e: WheelEvent) => {
+            if (el.scrollWidth <= el.clientWidth) return;
+            const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+            if (!delta) return;
+            e.preventDefault();
+            el.scrollLeft += delta;
+        };
+        el.addEventListener('wheel', onWheel, { passive: false });
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateEdges) : null;
+        ro?.observe(el);
+        updateEdges();
+        return () => { el.removeEventListener('wheel', onWheel); ro?.disconnect(); };
+    }, []);
+
+    // keep the selected chip visible
+    useEffect(() => {
+        const el = rowRef.current;
+        const chip = el?.querySelector<HTMLElement>(`[data-filter="${value}"]`);
+        if (el && chip) {
+            const left = chip.offsetLeft - 24;
+            const right = chip.offsetLeft + chip.offsetWidth + 24 - el.clientWidth;
+            if (el.scrollLeft > left) el.scrollLeft = left;
+            else if (el.scrollLeft < right) el.scrollLeft = right;
+        }
+    }, [value]);
+
+    const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0 || !rowRef.current) return;
+        drag.current = { x: e.clientX, left: rowRef.current.scrollLeft, moved: false, id: e.pointerId };
+    };
+    const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        const d = drag.current;
+        const el = rowRef.current;
+        if (!d || !el) return;
+        const dx = e.clientX - d.x;
+        if (!d.moved && Math.abs(dx) > 5) {
+            d.moved = true;
+            el.classList.add('is-dragging');
+            el.setPointerCapture(d.id);
+        }
+        if (d.moved) el.scrollLeft = d.left - dx;
+    };
+    const endDrag = () => {
+        const d = drag.current;
+        drag.current = null;
+        rowRef.current?.classList.remove('is-dragging');
+        if (d && d.moved) {
+            suppressClick.current = true; // a drag is not a click on the chip under the mouse
+            setTimeout(() => { suppressClick.current = false; }, 0);
+        }
+    };
+    const nudge = (dir: -1 | 1) => { if (rowRef.current) rowRef.current.scrollLeft += dir * 140; };
+
+    return (
+        <div className="relative mb-2">
+            <div
+                ref={rowRef}
+                onScroll={updateEdges}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                className="chip-scroller flex gap-1.5 overflow-x-auto pb-1.5 cursor-grab"
             >
-                {f.label}
-            </button>
-        ))}
-    </div>
-);
+                {FILTERS.map(f => (
+                    <button
+                        key={f.id}
+                        data-filter={f.id}
+                        onClick={() => { if (!suppressClick.current) onChange(f.id); }}
+                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all select-none ${value === f.id ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-gray-300 hover:text-white'}`}
+                    >
+                        {f.label}
+                    </button>
+                ))}
+            </div>
+            {edges.left && (
+                <button
+                    type="button"
+                    onClick={() => nudge(-1)}
+                    aria-label="আগের ফিল্টার"
+                    className="absolute left-0 top-0 h-[26px] w-8 flex items-center justify-start pl-0.5 bg-gradient-to-r from-wa-sidebar via-wa-sidebar/80 to-transparent text-gray-300 hover:text-white"
+                >
+                    <ChevronLeft size={15} />
+                </button>
+            )}
+            {edges.right && (
+                <button
+                    type="button"
+                    onClick={() => nudge(1)}
+                    aria-label="পরের ফিল্টার"
+                    className="absolute right-0 top-0 h-[26px] w-8 flex items-center justify-end pr-0.5 bg-gradient-to-l from-wa-sidebar via-wa-sidebar/80 to-transparent text-gray-300 hover:text-white"
+                >
+                    <ChevronRight size={15} />
+                </button>
+            )}
+        </div>
+    );
+};
 
 /* ─── Message search results (sidebar) ───────────────────────────────────────────────── */
 export const MessageSearchResults: React.FC<{ query: string; onOpen: (chatKey: string) => void }> = ({ query, onOpen }) => {
