@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { createPortal } from 'react-dom';
 import {
     X,
     Send,
@@ -189,6 +190,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     // Older messages that exist only on the phone (manual, best effort): idle | asking | info | end
     // Messages whose file is missing (failed when it arrived / imported from history): re-download on demand
     const [mediaDownloads, setMediaDownloads] = useState<Record<string, 'loading' | string>>({});
+    // Full view of a photo / video (the chat shows them as same-size thumbnails)
+    const [lightbox, setLightbox] = useState<{ url: string; kind: 'image' | 'video' } | null>(null);
+    useEffect(() => {
+        if (!lightbox) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLightbox(null); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [lightbox]);
     const downloadMissingMedia = async (id: string) => {
         if (mediaDownloads[id] === 'loading') return;
         setMediaDownloads(prev => ({ ...prev, [id]: 'loading' }));
@@ -1440,12 +1449,31 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     {msg.mediaPath && (
                                                         <div className="mb-2 rounded-lg overflow-hidden border border-gray-100 bg-gray-50">
                                                             {msg.mediaType?.startsWith('image/') ? (
-                                                                <img
-                                                                    src={`${msg.mediaPath}`}
-                                                                    alt="Media"
-                                                                    className="max-w-full h-auto object-cover cursor-pointer hover:opacity-95 transition-opacity"
-                                                                    onClick={() => window.open(`${msg.mediaPath}`, '_blank')}
-                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setLightbox({ url: `${msg.mediaPath}`, kind: 'image' })}
+                                                                    className="block w-[260px] max-w-full h-[200px] bg-gray-100 cursor-zoom-in"
+                                                                    title="বড় করে দেখুন"
+                                                                >
+                                                                    <img
+                                                                        src={`${msg.mediaPath}`}
+                                                                        alt="Photo"
+                                                                        loading="lazy"
+                                                                        className="w-full h-full object-cover hover:opacity-95 transition-opacity"
+                                                                    />
+                                                                </button>
+                                                            ) : msg.mediaType?.startsWith('video/') ? (
+                                                                <div className="relative w-[260px] max-w-full h-[200px] bg-black">
+                                                                    <video src={`${msg.mediaPath}`} preload="metadata" muted className="w-full h-full object-cover" />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setLightbox({ url: `${msg.mediaPath}`, kind: 'video' })}
+                                                                        className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors"
+                                                                        title="ভিডিও চালান"
+                                                                    >
+                                                                        <span className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center shadow-lg"><Play size={22} className="text-gray-800 ml-0.5" /></span>
+                                                                    </button>
+                                                                </div>
                                                             ) : msg.mediaType === 'vcard' ? (() => {
                                                                 const meta = msg.metadata ? (typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata) : {};
                                                                 return (
@@ -2238,6 +2266,50 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                     </div>
                 )}
             </AnimatePresence>
+            {lightbox && createPortal(
+                <div
+                    className="fixed inset-0 z-[1000] bg-black/90 flex items-center justify-center p-4"
+                    onClick={() => setLightbox(null)}
+                    role="dialog"
+                    aria-modal="true"
+                >
+                    <div className="absolute top-4 right-4 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        <a
+                            href={lightbox.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
+                        >
+                            নতুন ট্যাবে খুলুন
+                        </a>
+                        <button
+                            type="button"
+                            onClick={() => setLightbox(null)}
+                            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
+                            title="বন্ধ করুন (Esc)"
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
+                    {lightbox.kind === 'image' ? (
+                        <img
+                            src={lightbox.url}
+                            alt="Photo"
+                            className="max-w-[92vw] max-h-[88vh] object-contain rounded-lg shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        />
+                    ) : (
+                        <video
+                            src={lightbox.url}
+                            controls
+                            autoPlay
+                            className="max-w-[92vw] max-h-[88vh] rounded-lg shadow-2xl bg-black"
+                            onClick={(e) => e.stopPropagation()}
+                        />
+                    )}
+                </div>,
+                document.body
+            )}
         </div>
     );
 };

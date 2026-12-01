@@ -1403,11 +1403,9 @@ const handleSendMessage = async (data) => {
 
                     if (sentMsg) {
                         anySent = true;
-                        let notifyName = null;
-                        try {
-                            const contact = await sentMsg.getContact();
-                            notifyName = contact.pushname || contact.name;
-                        } catch (cErr) { }
+                        // Our own sent message: getContact() is the AUTHOR (us, not the customer) and on current WhatsApp
+                        // Web it can hang for media, which left the dashboard waiting forever. The hub keeps the customer name.
+                        const notifyName = null;
 
                         // We clone original data and adapt it so the backend saves it as an isolated message
                         const msgSpecificData = { ...data, ...attach };
@@ -1468,13 +1466,9 @@ const handleSendMessage = async (data) => {
                     } catch(e) { /* ignore typing errors */ }
 
                     const textMsg = await client.sendMessage(targetChatId, msgText, sendOptions);
-                    let notifyName = null;
-                    try {
-                        if (textMsg && typeof textMsg.getContact === 'function') {
-                            const contact = await textMsg.getContact();
-                            notifyName = contact.pushname || contact.name;
-                        }
-                    } catch (cErr) { }
+                    // Our own sent message: getContact() is the AUTHOR (us, not the customer) and on current WhatsApp
+                    // Web it can hang for media, which left the dashboard waiting forever. The hub keeps the customer name.
+                    const notifyName = null;
                     let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : serializeMsgId(textMsg?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
                     if (!safeWaId && client?.pupPage) {
                         try {
@@ -1517,13 +1511,9 @@ const handleSendMessage = async (data) => {
                 } catch(e) { /* ignore typing errors */ }
 
                 const textMsg = await client.sendMessage(targetChatId, msgText, sendOptions);
-                let notifyName = null;
-                try {
-                    if (textMsg && typeof textMsg.getContact === 'function') {
-                        const contact = await textMsg.getContact();
-                        notifyName = contact.pushname || contact.name;
-                    }
-                } catch (cErr) { }
+                // Our own sent message: getContact() is the AUTHOR (us, not the customer) and on current WhatsApp
+                // Web it can hang for media, which left the dashboard waiting forever. The hub keeps the customer name.
+                const notifyName = null;
                 let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : serializeMsgId(textMsg?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
                 if (!safeWaId && client?.pupPage) {
                     try {
@@ -1601,11 +1591,9 @@ const handleSendMessage = async (data) => {
                         
                         console.log(`[WA-PRO] ✅ Recovery successful using @lid suffix! Message ID: ${serializeMsgId(recoveredMsg.id)}`);
                         
-                        let notifyName = null;
-                        try {
-                            const contact = await recoveredMsg.getContact();
-                            notifyName = contact.pushname || contact.name;
-                        } catch (cErr) { }
+                        // Our own sent message: getContact() is the AUTHOR (us, not the customer) and on current WhatsApp
+                        // Web it can hang for media, which left the dashboard waiting forever. The hub keeps the customer name.
+                        const notifyName = null;
 
                         // Reset counter on success (if it was a partial success)
                         consecutiveFatalErrors = 0;
