@@ -66,6 +66,22 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Message text retention ≥ 2 years.
 - Catalog `price` columns stay text (scraper display strings); Phase B adds a numeric `unit_price` for server-side pricing.
 
+## 3b. Local `wa_auto_prod` state (Windows, 2026-12-01, authorized by the team)
+
+The local production DB was prepared for manual testing (backup first:
+`backend/backups/wa_auto_prod_before_local_reset_20261201_213520.dump`, git-ignored):
+- all migrations applied (baseline faked, then 8 migrations up);
+- test clutter removed: all 41 orders (#4–#44, with payments/logs), 21 messages, 86 campaigns,
+  52 user sessions; `previous_due` set to 0 for the 2 customers; fixture customer `8801799887766` deleted.
+  Kept: 115 customers, 3 groups (17 memberships), 8 catalog products + 1 category, 48 templates,
+  tenant, users, plugins, WhatsApp account. `.wwebjs_auth` untouched;
+- ledger cutover applied: ledger live with a ৳0 start, 16 opening stock rows, 2 products aligned to
+  their variant stock (#16840 4 → 3.4, #16842 7 → 7.5), stock history = catalog;
+- `ai_stage3_template` / `ai_funnel_rules` aligned with B-3 (no totals);
+- new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
+On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
+must be changed from the public default before then.
+
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
