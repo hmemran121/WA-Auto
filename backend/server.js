@@ -767,6 +767,10 @@ const isTooOld = (ts) => {
 };
 let lastLoggedServiceState = null;
 
+// Media re-download requests (staff press "download" on a message without its file)
+const mediaRequests = new Map(); // requestId -> resolve
+const MEDIA_REQUEST_TIMEOUT_MS = 45000;
+
 // Inbox thread index: full sync on 'ready' / manual Sync, delta (changed chats) every 10 minutes
 const INBOX_FULL_LIMIT = 5000;
 const INBOX_DELTA_MS = 10 * 60 * 1000;
@@ -968,6 +972,8 @@ io.on('connection', async (socket) => {
                 mediaPath = `/uploads/${tempFileName}`; // Fallback to temp if hashing fails
             }
             mediaType = media.mimetype;
+        } else if (data.mediaTypeHint) {
+            mediaType = String(data.mediaTypeHint).slice(0, 50); // no file yet: "download" can retry it later
         }
 
         const timestamp = new Date().toISOString();
@@ -1800,6 +1806,11 @@ io.on('connection', async (socket) => {
         });
     });
 
+    socket.on('service_media_result', (data = {}) => {
+        const done = mediaRequests.get(data.requestId);
+        if (done) { mediaRequests.delete(data.requestId); done(data); }
+    });
+
     socket.on('service_older_history_result', (data = {}) => {
         const chatKey = String(data.chatId || '');
         const messages = {
@@ -1861,6 +1872,40 @@ io.on('connection', async (socket) => {
             console.error('[Hub] Error processing inbox chats:', err);
         }
     });
+});
+
+// --- Media re-download: a stored message whose file is missing (e.g. it failed when it arrived) ---
+app.post('/api/messages/:id/download-media', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const { rows } = await require('./core/database/db-pg').query(
+            'SELECT id, number, whatsapp_id, media_path, media_type, chat_kind FROM messages WHERE id = $1', [id]
+        );
+        const msg = rows[0];
+        if (!msg) return res.status(404).json({ success: false, error: 'Message not found' });
+        if (msg.media_path) return res.json({ success: true, media_path: msg.media_path, media_type: msg.media_type, already: true });
+        if (!msg.whatsapp_id || !/^(true|false)_/.test(msg.whatsapp_id)) {
+            return res.status(400).json({ success: false, error: 'This message has no complete WhatsApp id; its media cannot be fetched.' });
+        }
+        if (waStatus.state !== 'ready') return res.status(503).json({ success: false, error: 'WhatsApp is not connected.' });
+
+        const requestId = `media:${id}:${Date.now()}`;
+        const result = await new Promise((resolve) => {
+            const timer = setTimeout(() => { mediaRequests.delete(requestId); resolve({ ok: false, error: 'WhatsApp did not answer in time.' }); }, MEDIA_REQUEST_TIMEOUT_MS);
+            mediaRequests.set(requestId, (r) => { clearTimeout(timer); resolve(r); });
+            emitToService(io, 'service_download_media', { requestId, whatsappId: msg.whatsapp_id });
+        });
+        if (!result.ok || !result.media || !result.media.data) {
+            return res.status(422).json({ success: false, error: result.error || 'Media is no longer available on WhatsApp.' });
+        }
+        const filename = storedFilename(result.media.mimetype);
+        await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), result.media.data, 'base64');
+        const mediaPath = `/uploads/${filename}`;
+        const mediaType = String(result.media.mimetype || msg.media_type || '').slice(0, 50) || null;
+        await require('./core/database/db-pg').query('UPDATE messages SET media_path = $2, media_type = $3 WHERE id = $1', [id, mediaPath, mediaType]);
+        io.emit('message_media_updated', { id, whatsapp_id: msg.whatsapp_id, number: msg.number, media_path: mediaPath, media_type: mediaType });
+        res.json({ success: true, media_path: mediaPath, media_type: mediaType });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
 // --- Conversations (inbox list): newest activity first, keyset pagination, server-side search ---

@@ -121,6 +121,7 @@ const RULES = [
     R(GET, '/api/whatsapp/chats', any('chat.view')),
     R(GET, '/api/messages', any('chat.view')),
     R(GET, '/messages', any('chat.view')),
+    R(['POST'], '/api/messages/:id/download-media', any('chat.view')),
     R(['POST'], '/api/messages/template-send-groups', any('campaign.run')),
     R(['POST'], '/api/messages/delete-candidates/preview', any('messages.delete')),
     R(['POST'], '/api/messages/bulk-delete', any('messages.delete')),

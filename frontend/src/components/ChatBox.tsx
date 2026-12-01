@@ -184,6 +184,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const [loadingConvs, setLoadingConvs] = useState(false);
     const convRequestRef = useRef(0);
     // Older messages that exist only on the phone (manual, best effort): idle | asking | info | end
+    // Messages whose file is missing (failed when it arrived / imported from history): re-download on demand
+    const [mediaDownloads, setMediaDownloads] = useState<Record<string, 'loading' | string>>({});
+    const downloadMissingMedia = async (id: string) => {
+        if (mediaDownloads[id] === 'loading') return;
+        setMediaDownloads(prev => ({ ...prev, [id]: 'loading' }));
+        try {
+            const res = await apiFetch(`/api/messages/${encodeURIComponent(id)}/download-media`, { method: 'POST', body: JSON.stringify({}) });
+            const data = await res.json();
+            setMediaDownloads(prev => {
+                const next = { ...prev };
+                if (data.success) delete next[id]; else next[id] = data.error || 'ডাউনলোড হয়নি';
+                return next;
+            });
+        } catch (e: any) {
+            setMediaDownloads(prev => ({ ...prev, [id]: e?.message || 'ডাউনলোড হয়নি' }));
+        }
+    };
     const [phoneHistory, setPhoneHistory] = useState<{ state: 'idle' | 'asking' | 'info' | 'end'; message?: string }>({ state: 'idle' });
     const [aiStatus, setAiStatus] = useState({ ai_paused: 0, handover_requested: 0 });
     const [profileData, setProfileData] = useState<any>(null);
@@ -1390,6 +1407,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     {msg.type !== 'sent' && msg.chatKind && msg.chatKind !== 'direct' && (msg.senderName || msg.senderNumber) && (
                                                         <div className="mb-1 text-[11px] font-bold text-wa-teal truncate">
                                                             {msg.senderName || msg.senderNumber}
+                                                        </div>
+                                                    )}
+                                                    {!msg.mediaPath && msg.mediaType && /^\d+$/.test(String(msg.id)) && (
+                                                        <div className="mb-2 flex items-center gap-2 flex-wrap">
+                                                            <button
+                                                                onClick={() => downloadMissingMedia(String(msg.id))}
+                                                                disabled={mediaDownloads[String(msg.id)] === 'loading'}
+                                                                className="px-3 py-1.5 rounded-lg bg-black/5 hover:bg-black/10 text-xs font-bold disabled:opacity-60"
+                                                            >
+                                                                {mediaDownloads[String(msg.id)] === 'loading' ? 'ডাউনলোড হচ্ছে…' : '⬇️ মিডিয়া ডাউনলোড করুন'}
+                                                            </button>
+                                                            {mediaDownloads[String(msg.id)] && mediaDownloads[String(msg.id)] !== 'loading' && (
+                                                                <span className="text-[10px] text-rose-600">{mediaDownloads[String(msg.id)]}</span>
+                                                            )}
                                                         </div>
                                                     )}
                                                     {msg.quotedMsg && (

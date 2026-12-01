@@ -159,6 +159,15 @@ export const useSocketHandlers = ({
                 });
             });
 
+            // A message's file arrived later (re-download): show the player instead of the placeholder
+            socket.on('message_media_updated', (data: { id: number; whatsapp_id?: string; media_path: string; media_type?: string }) => {
+                setMessageLogs(prev => prev.map(log =>
+                    (String(log.id) === String(data.id) || (data.whatsapp_id && log.whatsappId === data.whatsapp_id))
+                        ? { ...log, mediaPath: data.media_path, mediaType: data.media_type || log.mediaType }
+                        : log
+                ));
+            });
+
             socket.on('message_deleted', (data: { id: string | number, whatsappId: string }) => {
                 setMessageLogs(prev => prev.filter(log =>
                     log.id.toString() !== data.id.toString() && log.whatsappId !== data.whatsappId
@@ -372,6 +381,7 @@ export const useSocketHandlers = ({
                 socket.off('message_reaction_update');
                 socket.off('message_status_update');
                 socket.off('new_message');
+                socket.off('message_media_updated');
                 socket.off('message_deleted');
                 socket.off('message-error');
                 socket.off('history_loaded');

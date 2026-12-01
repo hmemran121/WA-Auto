@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **392/392 (35 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-02 · Backend tests: **399/399 (37 suites)** ·
 Frontend: type-check ratchet **54 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -43,6 +43,7 @@ and what is left. Keep it current at every checkpoint.
 | `8f22ca4` | Conversation inbox | `conversations` table (migration `1765238400000_conversations`), one row per chat, separate from messages: filled by the WhatsApp thread index (ALL 1:1 chats sorted by activity, real jid kept; was the first 80 in store order) and by a trigger on every message insert (preview, direction, live unread). `GET /api/conversations` (newest first, keyset cursor in µs, server search, 50/page) + `POST /api/conversations/:key/read`; the Messages list uses it with infinite scroll (was built from the latest 500 messages, so most threads never appeared and old chats dropped out). Thread sync never creates customers (real incoming messages still do). Full sync on ready / manual Sync, delta every 10 min |
 | `fc0fd0e` | Voice/media fixes | Sending media/voice failed ("Data passed to getter must include an id property"): backported the whatsapp-web.js v1.34.8 media fix as `backend/patches/whatsapp-web.js+1.34.6.patch`, applied by `postinstall: patch-package` (also carries the old runtime Store.js setPushname rewrite, which is removed from the worker). Receiving media failed (`r`): worker downloads via current WhatsApp Web (`msg.downloadMedia` + in-memory blob cache, as v1.34.8), library path as fallback, 25 MB cap. Earlier messages load via `WAWebChatLoadMessages.loadEarlierMsgs({ chat })` first. `media_assets` insert returns `hash` (table has no id; the adapter's `RETURNING id` made every incoming-media dedupe fail) |
 | `c9c5059` | Incoming media + own-number fix | Root cause of every failed incoming download ("r"): whatsapp-web.js 1.34.6 reads `msg.id._serialized`, which current WhatsApp Web no longer provides, so media was looked up with an undefined id. The worker now finds the message by stanza id (chat messages, then the message store), downloads via WhatsApp's own `downloadMedia` + blob cache, and logs a real reason. Verified live: an incoming voice note was stored as `audio/ogg` (msg #240). Sent messages were resolved to the account's OWN number (`msg.getContact()` is the author); the recipient is now resolved without it and a LID never maps to the own number |
+| `PENDING` | Old data fix: full message ids + media re-download | whatsapp-web.js 1.34.6 got no `msg.id._serialized`, so sent messages were stored with bare stanza ids (ACKs missed, history duplicated them, some landed under the own number). `core/messaging/wa-ids.js` builds WhatsApp's own id `fromMe_remote_stanza[_participant]` (used everywhere in the worker). Media that fails live is stored as a placeholder (`media_type`, no file) and staff can press "⬇️ মিডিয়া ডাউনলোড করুন": `POST /api/messages/:id/download-media` (chat.view) → worker `service_download_media` → file saved, row updated, `message_media_updated` pushed. Migration `1765324800000_message_id_cleanup` (data-only) drops bare-id twins (keeping their file) and moves misfiled direct messages to the chat named by their id. Tests: `wa_ids.test.js`, `old_media_data_fix.test.js` |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
 `1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service` · `1764892800000_ai_draft_orders` · `1765065600000_whatsapp_sources` · `1765152000000_contact_cleanup` · `1765238400000_conversations`.
@@ -85,13 +86,14 @@ The local production DB was prepared for manual testing (backup first:
   their variant stock (#16840 4 → 3.4, #16842 7 → 7.5), stock history = catalog;
 - `ai_stage3_template` / `ai_funnel_rules` aligned with B-3 (no totals);
 - new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
+- pending on this DB: `npm --prefix backend run db:migrate -- up` for `1765324800000_message_id_cleanup` (data fix; the user runs it).
 On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
 must be changed from the public default before then.
 
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 11 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 12 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
    a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
    b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.

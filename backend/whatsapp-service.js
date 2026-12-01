@@ -53,17 +53,36 @@ setInterval(() => {
 // Media download for current WhatsApp Web (same approach as whatsapp-web.js v1.34.8
 // resolveMediaBlob: let WhatsApp download/decrypt the file, then read it from its in-memory
 // cache). whatsapp-web.js 1.34.6's own downloadMedia() fails on current WhatsApp Web ("r").
+// Full message ids in WhatsApp's own format (see core/messaging/wa-ids.js)
+const { jidToString, serializeMsgId, parseMsgId } = require('./core/messaging/wa-ids');
+
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const downloadMediaSafe = async (msg) => {
     // whatsapp-web.js 1.34.6 builds msg.id._serialized, which current WhatsApp Web no longer
     // provides (renamed; fixed upstream in 1.34.8): it is often undefined, and Msg.get(undefined) /
     // getMessagesById([undefined]) throws the opaque "r". Look the message up by its stanza id.
     const ref = {
-        serialized: msg.id?._serialized || null,
+        serialized: serializeMsgId(msg.id),
         stanza: msg.id?.id || null,
-        remote: msg.id?.remote?._serialized || (typeof msg.id?.remote === 'string' ? msg.id.remote : null) || msg.from || null,
+        remote: jidToString(msg.id?.remote) || msg.from || null,
         fromMe: !!msg.id?.fromMe,
     };
+    try {
+        return await downloadByRef(ref);
+    } catch (err) {
+        if (!msg.id?._serialized) throw err;
+        try {
+            const media = await msg.downloadMedia(); // library path (needs the library's own serialized id)
+            if (media && media.data) return { data: media.data, mimetype: media.mimetype, filename: media.filename || null };
+        } catch (e2) {
+            throw new Error(`${err.message}; fallback: ${describeError(e2)}`);
+        }
+        throw err;
+    }
+};
+
+/** Download the media of a message identified by { serialized, stanza, remote }. Throws with a readable reason. */
+const downloadByRef = async (ref) => {
     let reason = null;
     try {
         const res = await client.pupPage.evaluate(async (r, maxBytes) => {
@@ -126,15 +145,7 @@ const downloadMediaSafe = async (msg) => {
     } catch (err) {
         reason = describeError(err);
     }
-    if (ref.serialized) {
-        try {
-            const media = await msg.downloadMedia(); // library path (needs a valid serialized id)
-            if (media && media.data) return { data: media.data, mimetype: media.mimetype, filename: media.filename || null };
-        } catch (err) {
-            reason = `${reason || 'download failed'}; fallback: ${describeError(err)}`;
-        }
-    }
-    throw new Error(`${reason || 'media unavailable'} [serialized id: ${ref.serialized ? 'yes' : 'missing'}]`);
+    throw new Error(reason || 'media unavailable');
 };
 
 // phone number -> resolved jid (often @lid): avoids a WhatsApp lookup on every history request
@@ -788,7 +799,7 @@ client.on('message', async (msg) => {
 
     console.log('[WA-Service] Message received from:', msg.from);
     let from = await resolveRealPhoneNumber(msg.from, msg);
-    const text = cleanBody(msg);
+    let text = cleanBody(msg);
 
     let notifyName = msg._data?.notifyName || null;
     try {
@@ -817,6 +828,10 @@ client.on('message', async (msg) => {
             console.error(`[WA-Service] Media download failed (direct chat, type=${msg.type}, id=${msg.id?.id}): ${describeError(err)}`);
         }
     }
+    const MEDIA_LABEL = { image: '📷 Photo', video: '🎥 Video', audio: '🎵 Voice message', ptt: '🎵 Voice message', document: '📄 Document', sticker: '🏷️ Sticker' };
+    const mediaTypeHint = msg.hasMedia && !mediaData ? (msg._data?.mimetype || msg.mimetype || null) : null;
+
+    if (msg.hasMedia && !mediaData && !text) text = MEDIA_LABEL[msg.type] || '📎 Media';
 
     let metadata = null;
     if (msg.type === 'vcard') {
@@ -841,7 +856,7 @@ client.on('message', async (msg) => {
         try {
             const quotedMsg = await msg.getQuotedMessage();
             quotedMsgBody = quotedMsg.body;
-            quotedMsgId = quotedMsg.id._serialized;
+            quotedMsgId = serializeMsgId(quotedMsg.id);
         } catch (qErr) {
             console.error('[WA-Service] Quoted message fetch error:', qErr);
         }
@@ -850,12 +865,14 @@ client.on('message', async (msg) => {
     emitOrQueueMessage('service_new_message', {
         from,
         text,
-        whatsappId: msg.id._serialized,
+        whatsappId: serializeMsgId(msg.id),
         media: mediaData,
         notifyName: notifyName || msg._data?.notifyName || 'Customer',
         quotedMsg: quotedMsgBody,
         quotedMsgId: quotedMsgId,
-        metadata: metadata
+        metadata: metadata,
+        // media that could not be downloaded now: stored as a placeholder, retryable later
+        ...(mediaTypeHint || (msg.hasMedia && !mediaData) ? { mediaTypeHint: mediaTypeHint || 'application/octet-stream' } : {}),
     });
 });
 
@@ -894,7 +911,7 @@ const forwardSourceMessage = async (msg, source) => {
             chatName,
             from: source.chatKey,
             text,
-            whatsappId: msg.id._serialized,
+            whatsappId: serializeMsgId(msg.id),
             media: mediaData,
             senderNumber: senderNumber || null,
             senderName: msg._data?.notifyName || null,
@@ -908,7 +925,7 @@ const forwardSourceMessage = async (msg, source) => {
 client.on('message_reaction', async (reaction) => {
     console.log('[WA-Service] Message reaction received');
     socket.emit('service_message_reaction', {
-        whatsappId: reaction.msgId._serialized,
+        whatsappId: serializeMsgId(reaction.msgId),
         reaction: reaction.reaction,
         senderId: reaction.senderId
     });
@@ -922,7 +939,7 @@ client.on('message_create', async (msg) => {
             if (!isAllowed(sourcePolicy, target.kind, target.jid)) return;
             socket.emit('service_outgoing_message_created', {
                 chatKind: target.kind, chatKey: target.chatKey, jid: target.jid,
-                whatsappId: msg.id?._serialized || msg.id?.id, body: msg.body, ack: msg.ack || 1, timestamp: msg.timestamp,
+                whatsappId: serializeMsgId(msg.id), body: msg.body, ack: msg.ack || 1, timestamp: msg.timestamp,
             });
             return;
         }
@@ -930,7 +947,7 @@ client.on('message_create', async (msg) => {
             // The RECIPIENT of our own message (msg.getContact() would be us)
             let recipient = msg.to ? await resolveRealPhoneNumber(msg.to?._serialized || msg.to, null) : '';
             socket.emit('service_outgoing_message_created', {
-                whatsappId: msg.id?._serialized || msg.id?.id,
+                whatsappId: serializeMsgId(msg.id),
                 stanzaId: msg.id?.id,
                 to: recipient || msg.to,
                 body: msg.body,
@@ -945,7 +962,7 @@ client.on('message_create', async (msg) => {
 
 client.on('message_ack', (msg, ack) => {
     socket.emit('service_message_ack', {
-        whatsappId: msg.id?._serialized || msg.id?.id,
+        whatsappId: serializeMsgId(msg.id),
         ack,
         to: msg.to?._serialized || msg.to
     });
@@ -1403,12 +1420,12 @@ const handleSendMessage = async (data) => {
                         // Let's emit for each to ensure full delivery confirmation.
                         socket.emit('service_message_result', {
                             success: true,
-                            whatsappId: sentMsg.id._serialized,
+                            whatsappId: serializeMsgId(sentMsg.id),
                             notifyName,
                             queueId: data.queueId, // Pass back for Outbox confirmation
                             originalData: msgSpecificData
                         });
-                        console.log(`[WA-PRO] Attachment ${i + 1}/${attachments.length} SENT SUCCESSFULLY. ID: ${sentMsg.id._serialized}`);
+                        console.log(`[WA-PRO] Attachment ${i + 1}/${attachments.length} SENT SUCCESSFULLY. ID: ${serializeMsgId(sentMsg.id)}`);
 
                         // Handle captions for voice notes (send as follow-up message since PTT doesn't support native captions)
                         if (msgOptions.sendAudioAsVoice && finalCaption) {
@@ -1418,7 +1435,7 @@ const handleSendMessage = async (data) => {
                                 const captionMsg = await client.sendMessage(targetChatId, finalCaption, sendOptions);
                                 socket.emit('service_message_result', {
                                     success: true,
-                                    whatsappId: captionMsg.id._serialized,
+                                    whatsappId: serializeMsgId(captionMsg.id),
                                     notifyName,
                                     originalData: { ...data, mediaUrl: null, mediaType: null, text: finalCaption, attachments: [] }
                                 });
@@ -1458,7 +1475,7 @@ const handleSendMessage = async (data) => {
                             notifyName = contact.pushname || contact.name;
                         }
                     } catch (cErr) { }
-                    let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : (textMsg?.id?._serialized || textMsg?.id?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
+                    let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : serializeMsgId(textMsg?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
                     if (!safeWaId && client?.pupPage) {
                         try {
                             safeWaId = await client.pupPage.evaluate((targetJid) => {
@@ -1466,7 +1483,7 @@ const handleSendMessage = async (data) => {
                                 const c = window.Store?.Chat?.get(chatWid);
                                 if (c?.msgs?.length) {
                                     const last = c.msgs.last();
-                                    if (last?.id?.fromMe) return last.id._serialized || last.id.id || null;
+                                    if (last?.id?.fromMe) return last.id._serialized || last.id.$1 || (typeof last.id.toString === 'function' && last.id.toString() !== '[object Object]' ? last.id.toString() : null) || last.id.id || null;
                                 }
                                 return null;
                             }, targetChatId);
@@ -1507,7 +1524,7 @@ const handleSendMessage = async (data) => {
                         notifyName = contact.pushname || contact.name;
                     }
                 } catch (cErr) { }
-                let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : (textMsg?.id?._serialized || textMsg?.id?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
+                let safeWaId = (typeof textMsg?.id === 'string' ? textMsg.id : serializeMsgId(textMsg?.id)) || textMsg?._serialized || textMsg?.whatsappId || null;
                 if (!safeWaId && client?.pupPage) {
                     try {
                         safeWaId = await client.pupPage.evaluate((targetJid, snippet) => {
@@ -1519,7 +1536,7 @@ const handleSendMessage = async (data) => {
                                     for (let k = msgs.length - 1; k >= Math.max(0, msgs.length - 5); k--) {
                                         const m = msgs[k];
                                         if (m && m.id?.fromMe && (!snippet || (m.body && m.body.includes(snippet)))) {
-                                            return m.id._serialized || m.id.id || null;
+                                            return m.id._serialized || m.id.$1 || (typeof m.id.toString === 'function' && m.id.toString() !== '[object Object]' ? m.id.toString() : null) || m.id.id || null;
                                         }
                                     }
                                 }
@@ -1582,7 +1599,7 @@ const handleSendMessage = async (data) => {
                         const lidAlt = `${targetChatId.split('@')[0]}@lid`;
                         const recoveredMsg = await client.sendMessage(lidAlt, msgText || "(Recovery Fallback)", sendOptions);
                         
-                        console.log(`[WA-PRO] ✅ Recovery successful using @lid suffix! Message ID: ${recoveredMsg.id._serialized}`);
+                        console.log(`[WA-PRO] ✅ Recovery successful using @lid suffix! Message ID: ${serializeMsgId(recoveredMsg.id)}`);
                         
                         let notifyName = null;
                         try {
@@ -1596,7 +1613,7 @@ const handleSendMessage = async (data) => {
                         // MUST EMIT SUCCESS so the Hub clears this from the outbox queue
                         socket.emit('service_message_result', {
                             success: true,
-                            whatsappId: recoveredMsg.id._serialized,
+                            whatsappId: serializeMsgId(recoveredMsg.id),
                             notifyName,
                             queueId: data.queueId, // CRITICAL: This allows the Hub to delete it from outgoing_queue
                             originalData: { ...data, targetChatId: lidAlt } // Mark updated JID
@@ -1639,6 +1656,20 @@ const handleSendMessage = async (data) => {
 
 socket.on('service_send_message', async (data) => {
     await handleSendMessage(data);
+});
+
+socket.on('service_download_media', async (data = {}) => {
+    const { requestId, whatsappId } = data;
+    const reply = (r) => socket.emit('service_media_result', { requestId, whatsappId, ...r });
+    if (lastState.state !== 'ready' || !client?.pupPage) return reply({ ok: false, error: 'WhatsApp is not connected' });
+    try {
+        const media = await downloadByRef(parseMsgId(whatsappId));
+        console.log(`[WA-Service] Media re-downloaded for ${parseMsgId(whatsappId).stanza} (${media.mimetype})`);
+        reply({ ok: true, media: { data: media.data, mimetype: media.mimetype, filename: media.filename } });
+    } catch (err) {
+        console.warn(`[WA-Service] Media re-download failed for ${parseMsgId(whatsappId).stanza}: ${describeError(err)}`);
+        reply({ ok: false, error: describeError(err) });
+    }
 });
 
 // Older messages that exist only on the phone ("get older messages from your phone" in WhatsApp
