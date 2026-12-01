@@ -73,7 +73,8 @@ export const useAppData = () => {
                     metadata: m.metadata,
                     chatKind: m.chat_kind,
                     senderName: m.sender_customer_name || m.sender_name || undefined,
-                    senderNumber: m.sender_number || undefined
+                    senderNumber: m.sender_number || undefined,
+                    sendError: m.sendError || undefined
                 })));
             } catch (err) {
                 console.error('Failed to fetch logs:', err);

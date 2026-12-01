@@ -12,6 +12,9 @@
  *  - only the worker may emit SERVICE_EVENTS
  *  - anything else is dropped (default deny) and logged
  *  - hub -> worker commands go to the SERVICE_ROOM only (emitToService)
+ *  - live chat contents (new messages, sends, ticks, deletions, history) go to CHAT_ROOM only:
+ *    signed-in users with `chat.view` (emitToChat). They used to be broadcast to every browser,
+ *    so e.g. an accountant without chat access still received every customer conversation.
  */
 'use strict';
 
@@ -19,6 +22,7 @@ const crypto = require('crypto');
 const { hasPermission } = require('./permissions');
 
 const SERVICE_ROOM = 'wa-service';
+const CHAT_ROOM = 'chat-viewers';
 const SUPERADMIN_ONLY = Symbol('superadmin-only');
 
 /** Events a signed-in browser may emit, and the permission each needs. */
@@ -109,8 +113,23 @@ const emitToService = (io, event, payload) => {
     return target.emit(event, out);
 };
 
+/** Puts a signed-in browser into the rooms its permissions allow (call once on connect). */
+const joinPermissionRooms = (socket) => {
+    if (!socket || socket.isService || !socket.user) return;
+    if (hasPermission(socket.user.role, 'chat.view')) socket.join(CHAT_ROOM);
+};
+
+/** Hub -> browsers that may read chats. Use for anything carrying message contents. */
+const emitToChat = (io, event, payload) => {
+    const target = io && typeof io.to === 'function' ? io.to(CHAT_ROOM) : io;
+    return target.emit(event, payload);
+};
+
 module.exports = {
     SERVICE_ROOM,
+    CHAT_ROOM,
+    joinPermissionRooms,
+    emitToChat,
     BROWSER_EVENTS,
     SERVICE_EVENTS,
     canHandleEvent,

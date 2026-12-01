@@ -964,12 +964,15 @@ const dbUtils = {
                 else {
                     const mapped = rows.map(row => {
                         let ack = 1;
-                        if (row.status === 'read') ack = 3;
+                        if (row.status === 'played') ack = 4;
+                        else if (row.status === 'read') ack = 3;
                         else if (row.status === 'delivered') ack = 2;
-                        else if (row.status === 'failed') ack = -1;
+                        else if (row.status === 'failed' || String(row.status || '').startsWith('error')) ack = -1;
+                        const sendError = ack === -1 ? ((row.metadata && row.metadata.error) || String(row.status || '').replace(/^error:\s*/, '') || null) : null;
                         return {
                             ...row,
                             ack,
+                            sendError,
                             whatsappId: row.whatsapp_id
                         };
                     });
@@ -1094,12 +1097,15 @@ const dbUtils = {
                     // Map database results and ensure they are Old-to-New (ASC)
                     const mapped = (rows || []).map(row => {
                         let ack = 1;
-                        if (row.status === 'read') ack = 3;
+                        if (row.status === 'played') ack = 4;
+                        else if (row.status === 'read') ack = 3;
                         else if (row.status === 'delivered') ack = 2;
-                        else if (row.status === 'failed') ack = -1;
+                        else if (row.status === 'failed' || String(row.status || '').startsWith('error')) ack = -1;
+                        const sendError = ack === -1 ? ((row.metadata && row.metadata.error) || String(row.status || '').replace(/^error:\s*/, '') || null) : null;
                         return {
                             ...row,
                             ack,
+                            sendError,
                             whatsappId: row.whatsapp_id,
                             media_path: row.media_path,
                             media_type: row.media_type

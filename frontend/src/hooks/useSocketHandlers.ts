@@ -56,6 +56,28 @@ export const useSocketHandlers = ({
                     const content = data.text;
                     const ts = new Date(data.timestamp || Date.now()).getTime();
 
+                    // Our own pending bubble (same correlation id): replace it in place
+                    const pendingIdx = data.correlationId
+                        ? prev.findIndex(log => log.correlationId === data.correlationId && String(log.id).startsWith('tmp_'))
+                        : -1;
+                    if (pendingIdx !== -1) {
+                        const alreadyThere = prev.some((log, i) => i !== pendingIdx && ((idStr && String(log.id) === idStr) || (wId && log.whatsappId === wId)));
+                        if (alreadyThere) return prev.filter((_, i) => i !== pendingIdx);
+                        const next = [...prev];
+                        next[pendingIdx] = {
+                            ...prev[pendingIdx],
+                            id: idStr || prev[pendingIdx].id,
+                            whatsappId: wId || prev[pendingIdx].whatsappId,
+                            timestamp: data.timestamp || prev[pendingIdx].timestamp,
+                            status: 'sent',
+                            ack: Math.max(1, prev[pendingIdx].ack || 0),
+                            sendError: undefined,
+                            mediaPath: data.media_path || prev[pendingIdx].mediaPath,
+                            mediaType: data.media_type || prev[pendingIdx].mediaType,
+                        };
+                        return next;
+                    }
+
                     const isDuplicate = prev.some(log => {
                         if (idStr && log.id.toString() === idStr) return true;
                         if (wId && log.whatsappId && log.whatsappId === wId) return true;
@@ -100,14 +122,15 @@ export const useSocketHandlers = ({
                 const wId = data.whatsappId || data.whatsapp_id;
                 const tempWId = data.tempWhatsappId;
                 const msgDbId = data.id ? String(data.id) : null;
-                const shortId = wId && String(wId).includes('_') ? String(wId).split('_').pop() : wId;
+                // stanza id of a full id "fromMe_remote_stanza[_participant]": matches only old rows
+                // that were stored with the bare stanza id
+                const stanza = wId ? (String(wId).match(/^(?:true|false)_[^_]+_([^_]+)/) || [])[1] : undefined;
                 setMessageLogs(prev => prev.map(log => {
-                    const matches = 
+                    const matches =
                         (msgDbId && String(log.id) === msgDbId) ||
                         (tempWId && log.whatsappId === tempWId) ||
                         (wId && log.whatsappId === wId) ||
-                        (shortId && log.whatsappId && log.whatsappId.includes(shortId)) ||
-                        (wId && log.whatsappId && String(wId).includes(log.whatsappId));
+                        (stanza && log.whatsappId === stanza);
                     return matches
                         ? { ...log, whatsappId: wId || log.whatsappId, status: data.status, ack: data.ack }
                         : log;
@@ -125,7 +148,8 @@ export const useSocketHandlers = ({
                     const isDuplicate = prev.some(log => {
                         if (idStr && log.id.toString() === idStr) return true;
                         if (wId && log.whatsappId && log.whatsappId === wId) return true;
-                        if (log.phone === phone && log.content === content && Math.abs(new Date(log.timestamp).getTime() - ts) < 3000) return true;
+                        // only our own sends can arrive twice without an id (a customer may send "ok" twice)
+                        if (data.type === 'sent' && log.type === 'sent' && log.phone === phone && log.content === content && Math.abs(new Date(log.timestamp).getTime() - ts) < 3000) return true;
                         return false;
                     });
                     if (isDuplicate) return prev;
@@ -168,14 +192,51 @@ export const useSocketHandlers = ({
                 ));
             });
 
-            socket.on('message_deleted', (data: { id: string | number, whatsappId: string }) => {
+            socket.on('message_deleted', (data: { id?: string | number | null, whatsappId?: string | null }) => {
+                const delId = data && data.id !== null && data.id !== undefined ? String(data.id) : null;
+                const delWid = data && data.whatsappId ? data.whatsappId : null;
+                if (!delId && !delWid) return;
                 setMessageLogs(prev => prev.filter(log =>
-                    log.id.toString() !== data.id.toString() && log.whatsappId !== data.whatsappId
+                    !((delId && String(log.id) === delId) || (delWid && log.whatsappId === delWid))
                 ));
             });
 
+            socket.on('messages_deleted', (data: { ids?: Array<string | number> }) => {
+                const ids = new Set((data && Array.isArray(data.ids) ? data.ids : []).map(String));
+                if (ids.size === 0) return;
+                setMessageLogs(prev => prev.filter(log => !ids.has(String(log.id))));
+            });
+
+            // A send failed: the pending bubble turns ❌ (with the reason and a retry button)
             socket.on('message-error', (data: any) => {
-                console.error('WhatsApp Send Error:', data.error);
+                if (!data) return;
+                setMessageLogs(prev => {
+                    const idx = data.correlationId ? prev.findIndex(log => log.correlationId === data.correlationId) : -1;
+                    if (idx !== -1) {
+                        const next = [...prev];
+                        next[idx] = { ...prev[idx], id: data.id ? String(data.id) : prev[idx].id, status: 'failed', ack: -1, sendError: data.error || 'Send failed' };
+                        return next;
+                    }
+                    // someone else's failed send (stored by the hub): show it too
+                    if (data.id && data.to && !prev.some(log => String(log.id) === String(data.id))) {
+                        return [{
+                            id: String(data.id), contactId: '0', contactName: data.to, phone: data.to, content: data.text || '',
+                            timestamp: data.timestamp || new Date().toISOString(), status: 'failed', type: 'sent', ack: -1,
+                            sendError: data.error || 'Send failed', correlationId: data.correlationId || undefined,
+                        } as MessageLog, ...prev];
+                    }
+                    return prev;
+                });
+            });
+
+            // WhatsApp did not confirm in time: never shown as sent
+            socket.on('message_send_unconfirmed', (data: any) => {
+                if (!data || !data.correlationId) return;
+                setMessageLogs(prev => prev.map(log =>
+                    log.correlationId === data.correlationId && log.status === 'pending'
+                        ? { ...log, status: 'unconfirmed' }
+                        : log
+                ));
             });
 
             socket.on('history_loaded', (data: { chatId: string, rawChatId?: string, messages: any[] }) => {
@@ -200,7 +261,8 @@ export const useSocketHandlers = ({
                             metadata: m.metadata,
                             chatKind: m.chat_kind,
                             senderName: m.sender_customer_name || m.sender_name || undefined,
-                            senderNumber: m.sender_number || undefined
+                            senderNumber: m.sender_number || undefined,
+                            sendError: m.sendError || undefined
                         };
                     });
 
@@ -384,6 +446,8 @@ export const useSocketHandlers = ({
                 socket.off('message_media_updated');
                 socket.off('message_deleted');
                 socket.off('message-error');
+                socket.off('messages_deleted');
+                socket.off('message_send_unconfirmed');
                 socket.off('history_loaded');
                 socket.off('sync_status');
                 socket.off('process_start');

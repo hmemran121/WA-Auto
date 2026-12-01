@@ -111,6 +111,9 @@ describe('event policy', () => {
     let worker;
     beforeAll(async () => {
         worker = await asService();
+        // The hub refuses dashboard sends while WhatsApp is not ready (shown as failed, not lost)
+        worker.emit('service_status_update', { state: 'ready' });
+        await new Promise((r) => setTimeout(r, 100));
     });
 
     test('operator send-message reaches the worker, and no browser receives the command', async () => {

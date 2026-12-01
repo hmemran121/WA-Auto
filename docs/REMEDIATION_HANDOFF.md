@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-02 · Backend tests: **399/399 (37 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-02 · Backend tests: **408/408 (38 suites)** ·
 Frontend: type-check ratchet **54 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -44,6 +44,7 @@ and what is left. Keep it current at every checkpoint.
 | `fc0fd0e` | Voice/media fixes | Sending media/voice failed ("Data passed to getter must include an id property"): backported the whatsapp-web.js v1.34.8 media fix as `backend/patches/whatsapp-web.js+1.34.6.patch`, applied by `postinstall: patch-package` (also carries the old runtime Store.js setPushname rewrite, which is removed from the worker). Receiving media failed (`r`): worker downloads via current WhatsApp Web (`msg.downloadMedia` + in-memory blob cache, as v1.34.8), library path as fallback, 25 MB cap. Earlier messages load via `WAWebChatLoadMessages.loadEarlierMsgs({ chat })` first. `media_assets` insert returns `hash` (table has no id; the adapter's `RETURNING id` made every incoming-media dedupe fail) |
 | `c9c5059` | Incoming media + own-number fix | Root cause of every failed incoming download ("r"): whatsapp-web.js 1.34.6 reads `msg.id._serialized`, which current WhatsApp Web no longer provides, so media was looked up with an undefined id. The worker now finds the message by stanza id (chat messages, then the message store), downloads via WhatsApp's own `downloadMedia` + blob cache, and logs a real reason. Verified live: an incoming voice note was stored as `audio/ogg` (msg #240). Sent messages were resolved to the account's OWN number (`msg.getContact()` is the author); the recipient is now resolved without it and a LID never maps to the own number |
 | `2792744` | Old data fix: full message ids + media re-download | whatsapp-web.js 1.34.6 got no `msg.id._serialized`, so sent messages were stored with bare stanza ids (ACKs missed, history duplicated them, some landed under the own number). `core/messaging/wa-ids.js` builds WhatsApp's own id `fromMe_remote_stanza[_participant]` (used everywhere in the worker). Media that fails live is stored as a placeholder (`media_type`, no file) and staff can press "⬇️ মিডিয়া ডাউনলোড করুন": `POST /api/messages/:id/download-media` (chat.view) → worker `service_download_media` → file saved, row updated, `message_media_updated` pushed. Migration `1765324800000_message_id_cleanup` (data-only) drops bare-id twins (keeping their file) and moves misfiled direct messages to the chat named by their id. Tests: `wa_ids.test.js`, `old_media_data_fix.test.js` |
+| `PENDING` | Message section Phase 1 (reliability) | Dashboard sends show at once as pending (⏱) and are matched by a browser `correlationId`; a send that cannot go out (worker down / WhatsApp not ready / worker error) is stored as status `failed` with `metadata.error` (the old `error: <text>` status overflowed VARCHAR(30), so failures were often not stored) and shown ❌ with "আবার পাঠান" (`retryOf` replaces the failed copy); no answer in 60 s / 150 s (media) → "unconfirmed" ⚠️, never a tick. "Delete for everyone" used `io.on('service_delete_result')`, which never fires for socket events, so every delete timed out: now a per-id waiter on the worker socket; the worker revokes by our full/stanza id and reports WhatsApp's refusal (time limit / not ours) instead of deleting only locally. A second `/api/messages/bulk-delete` handler shadowed the WhatsApp bulk delete (400 for `whatsappIds`): fixed. Every deletion keeps a copy in `message_deletions` (who/when/why). Live chat events go only to the `chat-viewers` room (`chat.view`); accountants used to receive every conversation. Frontend: exact tick matching (fuzzy `includes()` hit other group messages), a customer's repeated text is no longer hidden as a duplicate, bulk-delete `id: null` no longer crashes the socket handler. Tests: `chat_reliability.test.js` |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
 `1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service` · `1764892800000_ai_draft_orders` · `1765065600000_whatsapp_sources` · `1765152000000_contact_cleanup` · `1765238400000_conversations`.
@@ -86,14 +87,14 @@ The local production DB was prepared for manual testing (backup first:
   their variant stock (#16840 4 → 3.4, #16842 7 → 7.5), stock history = catalog;
 - `ai_stage3_template` / `ai_funnel_rules` aligned with B-3 (no totals);
 - new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
-- pending on this DB: `npm --prefix backend run db:migrate -- up` for `1765324800000_message_id_cleanup` (data fix; the user runs it).
+- `1765324800000_message_id_cleanup` applied by the user (2026-12-02); pending: `npm --prefix backend run db:migrate -- up` for `1765411200000_message_deletions` (deleting a message fails until it is applied).
 On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
 must be changed from the public default before then.
 
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 12 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 13 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
    a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
    b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.

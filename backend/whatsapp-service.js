@@ -2540,22 +2540,53 @@ socket.on('service_check_registration', async (data) => {
     }
 });
 
-socket.on('service_delete_message', async (data) => {
-    if (lastState.state !== 'ready') return;
+socket.on('service_delete_message', async (data = {}) => {
     const { whatsappId } = data;
+    if (lastState.state !== 'ready') {
+        socket.emit('service_delete_result', { success: false, error: 'WhatsApp is not connected.', whatsappId });
+        return;
+    }
     console.log(`[WA-Service] Request to delete message: ${whatsappId}`);
 
     try {
-        // Attempt to fetch the message by its ID
-        const msg = await client.getMessageById(whatsappId);
-        if (msg) {
-            // true = Delete for everyone
-            await msg.delete(true);
-            console.log(`[WA-Service] Message deleted successfully: ${whatsappId}`);
+        // Page-side lookup by our full id / stanza id: msg.delete() in whatsapp-web.js 1.34.6 passes
+        // msg.id._serialized, which current WhatsApp Web no longer provides. Only "for everyone"
+        // counts: if WhatsApp no longer allows it (time limit, someone else's message) we say so
+        // instead of silently deleting it on this device only.
+        const r = parseMsgId(whatsappId);
+        const res = await client.pupPage.evaluate(async (ref) => {
+            try {
+                const { Msg, Chat } = window.require('WAWebCollections');
+                let m = null;
+                if (ref.serialized) { try { m = Msg.get(ref.serialized); } catch (e) { /* fall through */ } }
+                if (!m && ref.stanza) {
+                    try {
+                        const chat = ref.remote ? Chat.get(window.require('WAWebWidFactory').createWid(ref.remote)) : null;
+                        const list = chat && chat.msgs ? chat.msgs.getModelsArray() : [];
+                        m = list.find((x) => x && x.id && x.id.id === ref.stanza && !!x.id.fromMe === ref.fromMe) || null;
+                    } catch (e) { /* fall through */ }
+                    if (!m) m = Msg.getModelsArray().find((x) => x && x.id && x.id.id === ref.stanza && !!x.id.fromMe === ref.fromMe) || null;
+                }
+                if (!m && ref.serialized) {
+                    try { m = (await Msg.getMessagesById([ref.serialized]))?.messages?.[0] || null; } catch (e) { /* not found */ }
+                }
+                if (!m) return { ok: false, error: 'Message not found in WhatsApp Web' };
+                const chat = Chat.get(m.id.remote) || (await window.Store.Chat.find(m.id.remote));
+                const checks = window.Store.MsgActionChecks;
+                const canRevoke = checks.canSenderRevokeMsg(m) || checks.canAdminRevokeMsg(m);
+                if (!canRevoke) return { ok: false, error: 'WhatsApp no longer allows deleting this message for everyone (time limit passed or not your message).' };
+                await window.Store.Cmd.sendRevokeMsgs(chat, { list: [m], type: 'message' }, { clearMedia: true });
+                return { ok: true };
+            } catch (e) {
+                return { ok: false, error: (e && (e.message || e.name)) || String(e) };
+            }
+        }, r);
+        if (res && res.ok) {
+            console.log(`[WA-Service] Message deleted for everyone: ${whatsappId}`);
             socket.emit('service_delete_result', { success: true, whatsappId });
         } else {
-            console.warn(`[WA-Service] Message not found for deletion: ${whatsappId}`);
-            socket.emit('service_delete_result', { success: false, error: 'Message not found', whatsappId });
+            console.warn(`[WA-Service] Message not deleted (${whatsappId}): ${res && res.error}`);
+            socket.emit('service_delete_result', { success: false, error: (res && res.error) || 'Delete failed', whatsappId });
         }
     } catch (err) {
         console.error(`[WA-Service] Error deleting message ${whatsappId}:`, err.message);

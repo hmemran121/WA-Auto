@@ -50,6 +50,9 @@ beforeAll(async () => {
     await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     url = `http://127.0.0.1:${httpServer.address().port}`;
     worker = await open({ serviceToken: getServiceToken() });
+    // The hub refuses dashboard sends while WhatsApp is not ready (shown as failed, not lost)
+    worker.emit('service_status_update', { state: 'ready' });
+    await new Promise((r) => setTimeout(r, 100));
 });
 
 beforeEach(async () => {

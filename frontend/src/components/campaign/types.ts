@@ -67,7 +67,7 @@ export interface MessageLog {
     phone: string;
     content: string;
     timestamp: string;
-    status: 'sent' | 'failed' | 'pending' | 'received' | 'delivered' | 'read';
+    status: 'sent' | 'failed' | 'pending' | 'unconfirmed' | 'received' | 'delivered' | 'read' | 'played';
     type: 'sent' | 'received';
     ack?: number;
     mediaPath?: string;
@@ -81,4 +81,8 @@ export interface MessageLog {
     /** Group chats: who wrote it (customer name when the number is a known customer) */
     senderName?: string;
     senderNumber?: string;
+    /** Dashboard sends: id that ties the pending bubble to the hub's answers */
+    correlationId?: string;
+    /** Why a send failed (shown with the retry button) */
+    sendError?: string;
 }

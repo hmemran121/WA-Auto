@@ -66,7 +66,8 @@ const server = http.createServer(app);
 // WhatsApp worker is a Node client (no Origin header) and authenticates with a service token.
 const { socketAuthMiddleware } = require('./core/auth/auth-middleware');
 const { isValidServiceToken } = require('./core/auth/service-token');
-const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth/socket-policy');
+const { SERVICE_ROOM, enforceEventPolicy, emitToService, joinPermissionRooms, emitToChat } = require('./core/auth/socket-policy');
+const chatActions = require('./core/messaging/chat-actions');
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
@@ -771,6 +772,31 @@ let lastLoggedServiceState = null;
 const mediaRequests = new Map(); // requestId -> resolve
 const MEDIA_REQUEST_TIMEOUT_MS = 45000;
 
+// "Delete for everyone" requests waiting for the worker's answer. The answer arrives on the worker's
+// socket; it used to be awaited with io.on(), which never fires for socket events, so every delete
+// timed out and reported failure although WhatsApp had deleted the message.
+const deleteRequests = new Map(); // whatsappId -> [resolve]
+const requestWhatsAppDelete = (whatsappId, timeoutMs = 15000) => new Promise((resolve) => {
+    const done = (r) => { clearTimeout(timer); resolve(r); };
+    const timer = setTimeout(() => {
+        const list = (deleteRequests.get(whatsappId) || []).filter((f) => f !== done);
+        if (list.length) deleteRequests.set(whatsappId, list); else deleteRequests.delete(whatsappId);
+        resolve({ success: false, error: 'WhatsApp did not answer in time.' });
+    }, timeoutMs);
+    deleteRequests.set(whatsappId, [...(deleteRequests.get(whatsappId) || []), done]);
+    emitToService(io, 'service_delete_message', { whatsappId });
+});
+
+// Dashboard sends waiting for the worker's result: no answer in time -> the chat shows "unconfirmed"
+// (never "sent"), so staff check WhatsApp instead of trusting a single tick.
+const dashboardSends = new Map(); // correlationId -> timer
+const DASHBOARD_SEND_TIMEOUT_MS = 60 * 1000;
+const DASHBOARD_MEDIA_SEND_TIMEOUT_MS = 150 * 1000;
+const settleDashboardSend = (correlationId) => {
+    const t = correlationId && dashboardSends.get(correlationId);
+    if (t) { clearTimeout(t); dashboardSends.delete(correlationId); }
+};
+
 // Inbox thread index: full sync on 'ready' / manual Sync, delta (changed chats) every 10 minutes
 const INBOX_FULL_LIMIT = 5000;
 const INBOX_DELTA_MS = 10 * 60 * 1000;
@@ -804,7 +830,7 @@ const handleSourceMessage = async (data) => {
     });
     if (!row) return; // already stored
     const source = await waSources.sourceByKey(chatKey);
-    io.emit('new_message', {
+    emitToChat(io, 'new_message', {
         id: row.id, number: chatKey, text, timestamp: row.timestamp, status: 'received', type: 'received',
         contactName: (source && source.name) || chatName || chatKey, whatsapp_id: whatsappId,
         media_path: mediaPath, media_type: row.media_type, quotedMsg,
@@ -818,6 +844,7 @@ io.on('connection', async (socket) => {
     if (socket.isService) waSources.pushPolicy(socket);
     // Must run before any handler is registered: every event is checked against socket-policy.js
     enforceEventPolicy(socket);
+    joinPermissionRooms(socket); // chat contents go only to users with chat.view
     console.log('Socket Client connected:', socket.id, socket.isService ? '(wa-service)' : `(${socket.user && socket.user.role})`);
 
     // Initial status for Dashboard and all new clients
@@ -1012,7 +1039,7 @@ io.on('connection', async (socket) => {
             console.error('[Hub] Analytics Response Error:', resErr);
         }
 
-        io.emit('new_message', {
+        emitToChat(io, 'new_message', {
             id: savedMsg.id,
             number: cleanFrom,
             text,
@@ -1042,7 +1069,7 @@ io.on('connection', async (socket) => {
                 
                 if (isHandoverRequested) {
                     await db.updateCustomerAIStatusByNumber(from, { handover_requested: 1 });
-                    io.emit('handover_alert', { number: from, name: notifyName });
+                    emitToChat(io, 'handover_alert', { number: from, name: notifyName });
                 }
 
                 if (!isHandoverRequested) {
@@ -1139,7 +1166,7 @@ io.on('connection', async (socket) => {
                         // Handle AI handovers
                         if (aiResult.handover) {
                             await db.updateCustomerAIStatusByNumber(cleanFrom, { handover_requested: 1 });
-                            io.emit('handover_alert', { number: cleanFrom, name: notifyName });
+                            emitToChat(io, 'handover_alert', { number: cleanFrom, name: notifyName });
                         }
 
                         // 🧠 Intelligence Sync: Update global CRM with AI-detected tags/intel
@@ -1282,7 +1309,7 @@ io.on('connection', async (socket) => {
         const { whatsappId, reaction, senderId } = data;
         try {
             await db.updateMessageReaction(whatsappId, reaction);
-            io.emit('message_reaction_update', { whatsapp_id: whatsappId, reaction, sender_id: senderId });
+            emitToChat(io, 'message_reaction_update', { whatsapp_id: whatsappId, reaction, sender_id: senderId });
         } catch (err) {
             console.error('Error updating reaction:', err);
         }
@@ -1293,7 +1320,7 @@ io.on('connection', async (socket) => {
         if (success) {
             try {
                 await db.updateMessageReaction(messageId, reaction);
-                io.emit('message_reaction_update', { whatsapp_id: messageId, reaction });
+                emitToChat(io, 'message_reaction_update', { whatsapp_id: messageId, reaction });
             } catch (err) {
                 console.error('Error updating reaction result:', err);
             }
@@ -1328,7 +1355,7 @@ io.on('connection', async (socket) => {
                 status: messageStore.STATUS_FROM_ACK(ack || 1),
                 timestamp: data.timestamp ? new Date(data.timestamp * 1000).toISOString() : null,
             });
-            io.emit('message_status_update', {
+            emitToChat(io, 'message_status_update', {
                 id: row.id, whatsapp_id: row.whatsappId, whatsappId: row.whatsappId, status: row.status, ack,
             });
         } catch (e) {
@@ -1343,7 +1370,7 @@ io.on('connection', async (socket) => {
             if (!result.changed) return; // unknown yet (buffered) or not an advance: nothing to tell the UI
 
             await db.updateTemplateAnalyticStatus(whatsappId, result.status);
-            io.emit('message_status_update', {
+            emitToChat(io, 'message_status_update', {
                 id: result.id, whatsapp_id: whatsappId, whatsappId, status: result.status, ack,
             });
             io.emit('analytics_update', { type: 'status', whatsapp_id: whatsappId, status: result.status });
@@ -1356,6 +1383,7 @@ io.on('connection', async (socket) => {
     socket.on('service_message_result', async (data) => {
         const { success, whatsappId, error, originalData = {}, notifyName } = data || {};
         const { to, text, contactId, contactName, mediaUrl, mediaType } = originalData;
+        settleDashboardSend(originalData.correlationId);
         const timestamp = new Date().toISOString();
         const cleanNumber = phoneFormatter.formatNumber(to);
         const mediaPath = mediaUrl ? `/uploads/${path.basename(mediaUrl)}` : null;
@@ -1401,7 +1429,7 @@ io.on('connection', async (socket) => {
                 }
             }
 
-            io.emit('message-sent', {
+            emitToChat(io, 'message-sent', {
                 to: cleanNumber, text, contactId, contactName: finalName, id: result.id, timestamp, whatsapp_id: result.whatsappId,
                 status: result.status,
                 media_path: mediaPath, media_type: mediaType,
@@ -1423,7 +1451,20 @@ io.on('connection', async (socket) => {
         } else {
             console.error('Service send error:', error);
             debugLog(`[Server] Error callback. campaignId: ${originalData.campaignId}`);
-            io.emit('message-error', { to, error: typeof error === 'string' ? error : (error?.message || 'Unknown Error'), correlationId: originalData.correlationId || null });
+            const errorText = typeof error === 'string' ? error : (error?.message || 'Unknown Error');
+            let failedRow = null;
+            if (cleanNumber) {
+                try {
+                    failedRow = await chatActions.storeFailedSend({
+                        number: cleanNumber, text, mediaPath, mediaType, error: errorText,
+                        correlationId: originalData.correlationId || null, campaignId: originalData.campaignId || null,
+                    });
+                } catch (e) { console.error('[Hub] Could not store failed send:', e.message); }
+            }
+            emitToChat(io, 'message-error', {
+                to: cleanNumber || to, error: errorText, correlationId: originalData.correlationId || null,
+                id: failedRow ? failedRow.id : null, text, timestamp: failedRow ? failedRow.timestamp : timestamp,
+            });
 
             // --- Outbox Status Recovery & Retry Strategy ---
             if (data.queueId) {
@@ -1438,26 +1479,60 @@ io.on('connection', async (socket) => {
                 }
             }
 
-            if (cleanNumber) {
-                await db.addMessage(cleanNumber, text, timestamp, `error: ${error}`, 'sent', null, null, null, null, null, null, originalData.campaignId);
-            }
         }
     });
 
     // --- FROM DASHBOARD ---
-    socket.on('send-message', async (data) => {
+    socket.on('send-message', async (data = {}) => {
         const { to, text, mediaUrl, mediaType, quotedMessageId, attachments = [], templateId } = data;
         const cleanNumber = phoneFormatter.formatNumber(to);
         let chatId = `${cleanNumber}@c.us`;
+        // The browser shows the message at once (pending) and matches every answer by this id
+        const correlationId = chatActions.cleanCorrelationId(data.correlationId) || require('crypto').randomUUID();
+        const failNow = async (error) => {
+            let stored = null;
+            try {
+                stored = await chatActions.storeFailedSend({
+                    number: cleanNumber, text, mediaPath: mediaUrl ? `/uploads/${path.basename(mediaUrl)}` : null,
+                    mediaType, error, correlationId,
+                });
+            } catch (e) { console.error('[Hub] Could not store failed send:', e.message); }
+            emitToChat(io, 'message-error', {
+                to: cleanNumber || to, error, correlationId, id: stored ? stored.id : null,
+                text, timestamp: stored ? stored.timestamp : new Date().toISOString(),
+            });
+        };
+
+        // Re-send of a failed message: the failed copy is replaced by this new attempt
+        if (data.retryOf) {
+            try {
+                if (await chatActions.removeFailedForRetry(data.retryOf, socket.user && socket.user.userId)) {
+                    emitToChat(io, 'message_deleted', { id: parseInt(data.retryOf, 10), whatsappId: null });
+                }
+            } catch (e) { console.error('[Hub] Retry clean-up error:', e.message); }
+        }
+
         // Group chat (switched on in Settings): reply into the group; switched-off groups get nothing
         const groupSource = await waSources.sourceByKey(String(to || '').replace(/[^\d-]/g, ''));
         if (groupSource && groupSource.kind === 'group') {
             if (!(await waSources.allowedNow('group', groupSource.jid))) {
-                socket.emit('message_send_error', { to, error: 'This WhatsApp group is switched off in Settings.' });
+                emitToChat(io, 'message-error', { to, error: 'This WhatsApp group is switched off in Settings.', correlationId });
                 return;
             }
             chatId = groupSource.jid;
         }
+
+        // Nothing would carry the message: say so now instead of leaving it waiting forever
+        const workerOnline = (io.sockets.adapter.rooms.get(SERVICE_ROOM) || new Set()).size > 0;
+        if (!workerOnline || waStatus.state !== 'ready') {
+            await failNow(workerOnline ? 'WhatsApp is not connected right now.' : 'The WhatsApp service is not running.');
+            return;
+        }
+        const hasMedia = !!mediaUrl || (Array.isArray(attachments) && attachments.length > 0);
+        dashboardSends.set(correlationId, setTimeout(() => {
+            dashboardSends.delete(correlationId);
+            emitToChat(io, 'message_send_unconfirmed', { to: cleanNumber || to, correlationId });
+        }, hasMedia ? DASHBOARD_MEDIA_SEND_TIMEOUT_MS : DASHBOARD_SEND_TIMEOUT_MS));
 
         let finalText = text;
         /* Button formatting logic removed */
@@ -1481,6 +1556,7 @@ io.on('connection', async (socket) => {
         }
 
         emitToService(io, 'service_send_message', {
+            correlationId,
             chatId, text: finalText, options,
             mediaPath: mediaUrl ? `uploads/${path.basename(mediaUrl)}` : null,
             to: cleanNumber, contactId: data.contactId, contactName: data.contactName, mediaUrl, mediaType,
@@ -1691,7 +1767,7 @@ io.on('connection', async (socket) => {
     socket.on('service_history_result', async (data) => {
         const { success, chatId, messages, error } = data;
         const cleanNumber = phoneFormatter.formatNumber(chatId) || chatId;
-        if (!success) return io.emit('history_error', { chatId: cleanNumber, error });
+        if (!success) return emitToChat(io, 'history_error', { chatId: cleanNumber, error });
 
         console.log(`[Hub] Received ${messages.length} messages for chat ${cleanNumber}`);
 
@@ -1710,7 +1786,7 @@ io.on('connection', async (socket) => {
                     });
                     if (row) saved.push({ ...row, phone: cleanNumber, sender_customer_name: await waSources.customerNameFor(senderNumber) });
                 }
-                io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: saved, hasOlderOnPhone: !!data.hasOlderOnPhone });
+                emitToChat(io, 'history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: saved, hasOlderOnPhone: !!data.hasOlderOnPhone });
             } catch (e) { console.error('[Hub] Group history store error:', e.message); }
             return;
         }
@@ -1764,7 +1840,7 @@ io.on('connection', async (socket) => {
                 });
             }
 
-            io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: savedMessages, hasOlderOnPhone: !!data.hasOlderOnPhone });
+            emitToChat(io, 'history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: savedMessages, hasOlderOnPhone: !!data.hasOlderOnPhone });
         } catch (err) {
             console.error('[Hub] History DB sync error:', err);
         }
@@ -1806,6 +1882,13 @@ io.on('connection', async (socket) => {
         });
     });
 
+    socket.on('service_delete_result', (data = {}) => {
+        const waiting = deleteRequests.get(data.whatsappId);
+        if (!waiting) return;
+        deleteRequests.delete(data.whatsappId);
+        waiting.forEach((done) => done(data));
+    });
+
     socket.on('service_media_result', (data = {}) => {
         const done = mediaRequests.get(data.requestId);
         if (done) { mediaRequests.delete(data.requestId); done(data); }
@@ -1820,7 +1903,7 @@ io.on('connection', async (socket) => {
             unavailable: 'This WhatsApp Web version cannot fetch older messages.',
             error: data.reason || 'Could not fetch older messages.',
         };
-        io.emit('older_history_status', { chatId: chatKey, status: data.status || 'error', message: messages[data.status] || messages.error });
+        emitToChat(io, 'older_history_status', { chatId: chatKey, status: data.status || 'error', message: messages[data.status] || messages.error });
     });
 
     socket.on('service_sources_result', async (data) => {
@@ -1844,7 +1927,7 @@ io.on('connection', async (socket) => {
             ? data.chats.filter((c) => !String(c.chatId || '').endsWith('@g.us') && !looksLikeGroupKey(c.phone))
             : null;
         if (!success || !Array.isArray(chats)) {
-            io.emit('inbox_chats_error', { error: error || 'Failed to fetch chats' });
+            emitToChat(io, 'inbox_chats_error', { error: error || 'Failed to fetch chats' });
             return;
         }
 
@@ -1866,7 +1949,7 @@ io.on('connection', async (socket) => {
             lastThreadSyncSec = Math.floor(Date.now() / 1000);
             inboxCompletedAt = Date.now();
             lastInboxChats = chats;
-            io.emit('inbox_chats_loaded', { count: chats.length, delta: !!data.since });
+            emitToChat(io, 'inbox_chats_loaded', { count: chats.length, delta: !!data.since });
             io.emit('data_refreshed');
         } catch (err) {
             console.error('[Hub] Error processing inbox chats:', err);
@@ -1903,7 +1986,7 @@ app.post('/api/messages/:id/download-media', async (req, res) => {
         const mediaPath = `/uploads/${filename}`;
         const mediaType = String(result.media.mimetype || msg.media_type || '').slice(0, 50) || null;
         await require('./core/database/db-pg').query('UPDATE messages SET media_path = $2, media_type = $3 WHERE id = $1', [id, mediaPath, mediaType]);
-        io.emit('message_media_updated', { id, whatsapp_id: msg.whatsapp_id, number: msg.number, media_path: mediaPath, media_type: mediaType });
+        emitToChat(io, 'message_media_updated', { id, whatsapp_id: msg.whatsapp_id, number: msg.number, media_path: mediaPath, media_type: mediaType });
         res.json({ success: true, media_path: mediaPath, media_type: mediaType });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
@@ -2805,13 +2888,17 @@ app.get(['/api/messages', '/messages'], async (req, res) => {
     }
 });
 
-app.post('/api/messages/bulk-delete', async (req, res) => {
-    const { messageIds } = req.body;
+app.post('/api/messages/bulk-delete', async (req, res, next) => {
+    // { whatsappIds } = delete on WhatsApp (Smart Bulk Delete, handled below). This handler used to
+    // answer 400 for that body, so the WhatsApp bulk delete never ran.
+    if (Array.isArray(req.body && req.body.whatsappIds)) return next();
+    const { messageIds } = req.body || {};
     if (!messageIds || !Array.isArray(messageIds)) return res.status(400).json({ error: 'Message IDs required' });
     try {
-        const result = await db.bulkDeleteMessages(messageIds);
-        io.emit('messages_deleted', { ids: messageIds });
-        res.json(result);
+        // Dashboard log only (not WhatsApp); a copy of every removed row is kept for audit
+        const removed = await chatActions.archiveDeleteByIds(messageIds, { userId: req.user?.userId });
+        emitToChat(io, 'messages_deleted', { ids: removed.map((r) => r.message_id) });
+        res.json({ success: true, deleted: removed.length });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
@@ -3404,48 +3491,30 @@ app.delete('/api/contacts/:id', async (req, res) => {
 app.delete('/api/messages/:id', async (req, res) => {
     const { id } = req.params;
     try {
-        // Use dbUtils.getMessageById (Promise-based) — fixes "db.get is not a function" bug
         const message = await db.getMessageById(id);
+        if (!message) return res.status(404).json({ success: false, error: 'Message not found' });
 
-        if (!message || !message.whatsapp_id) {
-            return res.status(404).json({ error: 'Message not found or no WhatsApp ID associated' });
+        // A send that failed never reached WhatsApp: remove it here only
+        if (!message.whatsapp_id && message.status === 'failed') {
+            await chatActions.archiveDeleteById(message.id, { userId: req.user?.userId });
+            emitToChat(io, 'message_deleted', { id: message.id, whatsappId: null });
+            return res.json({ success: true, message: 'Failed message removed' });
         }
-
-        // Emit delete event to WhatsApp service
-        emitToService(io, 'service_delete_message', { whatsappId: message.whatsapp_id });
-
-        // Listen for result from WA service with a timeout
-        const resultPromise = new Promise((resolve) => {
-            const handler = (data) => {
-                if (data.whatsappId === message.whatsapp_id) {
-                    io.off('service_delete_result', handler);
-                    resolve(data);
-                }
-            };
-            io.on('service_delete_result', handler);
-            // Timeout after 10s — resolve with failure so we don't hang
-            setTimeout(() => {
-                io.off('service_delete_result', handler);
-                resolve({ success: false, error: 'Request timed out waiting for WhatsApp service' });
-            }, 10000);
-        });
-
-        const result = await resultPromise;
-
-        if (result.success) {
-            // Delete from local database using dbUtils — fixes "db.run is not a function" bug
-            await db.deleteMessage(id);
-
-            // Broadcast deletion to all connected clients
-            io.emit('message_deleted', { id, whatsappId: message.whatsapp_id });
-
-            res.json({ success: true, message: 'Message deleted from both sides' });
-        } else {
-            res.status(500).json({ error: result.error || 'Failed to delete message from WhatsApp' });
+        if (!message.whatsapp_id || !/^(true|false)_/.test(message.whatsapp_id)) {
+            return res.status(400).json({ success: false, error: 'This message has no complete WhatsApp id, so it cannot be deleted on WhatsApp.' });
         }
+        if (waStatus.state !== 'ready') return res.status(503).json({ success: false, error: 'WhatsApp is not connected.' });
+
+        const result = await requestWhatsAppDelete(message.whatsapp_id);
+        if (!result.success) {
+            return res.status(422).json({ success: false, error: result.error || 'WhatsApp did not delete the message.' });
+        }
+        await chatActions.archiveDeleteById(message.id, { userId: req.user?.userId });
+        emitToChat(io, 'message_deleted', { id: message.id, whatsappId: message.whatsapp_id });
+        res.json({ success: true, message: 'Message deleted for everyone' });
     } catch (err) {
         console.error('[Hub] Message delete error:', err.message);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 
@@ -3504,29 +3573,10 @@ app.post('/api/messages/bulk-delete', async (req, res) => {
             const whatsappId = whatsappIds[i];
 
             try {
-                // Emit delete request to WA service
-                emitToService(io, 'service_delete_message', { whatsappId });
-
-                // Wait for the service to confirm deletion (max 8s timeout)
-                const result = await new Promise((resolve) => {
-                    const handler = (data) => {
-                        if (data.whatsappId === whatsappId) {
-                            io.off('service_delete_result', handler);
-                            resolve(data);
-                        }
-                    };
-                    io.on('service_delete_result', handler);
-                    setTimeout(() => {
-                        io.off('service_delete_result', handler);
-                        resolve({ success: false, error: 'Timeout' });
-                    }, 8000);
-                });
+                const result = await requestWhatsAppDelete(whatsappId, 10000);
 
                 if (result.success) {
-                    // Remove from local DB
-                    await new Promise((resolve) => {
-                        db.run('DELETE FROM messages WHERE whatsapp_id = ?', [whatsappId], () => resolve());
-                    });
+                    const archived = await chatActions.archiveDeleteByWhatsappId(whatsappId, { reason: 'bulk_delete', userId: req.user?.userId });
                     deletedCount++;
                     io.emit('process_update', {
                         message: `Deleted ${deletedCount}/${whatsappIds.length} messages 🗑️`,
@@ -3534,7 +3584,7 @@ app.post('/api/messages/bulk-delete', async (req, res) => {
                         current: i + 1
                     });
                     // Notify all clients to remove the message from UI
-                    io.emit('message_deleted', { id: null, whatsappId });
+                    emitToChat(io, 'message_deleted', { id: archived ? archived.message_id : null, whatsappId });
                 } else {
                     failedCount++;
                     io.emit('process_update', {

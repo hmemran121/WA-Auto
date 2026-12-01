@@ -288,13 +288,36 @@ const AuthenticatedApp: React.FC = () => {
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
-  const handleSendMessage = (phone: string, text: string, mediaUrl?: string, mediaType?: string, quotedMessageId?: string, quotedText?: string, attachments?: any[], templateId?: string | number) => {
+  const handleSendMessage = (phone: string, text: string, mediaUrl?: string, mediaType?: string, quotedMessageId?: string, quotedText?: string, attachments?: any[], templateId?: string | number, retryOfId?: string) => {
     if (socket) {
       if (!phone || phone.length < 5 || phone === '@c.us') {
         console.warn('[App] Blocked send attempt to invalid phone number:', phone);
         return;
       }
+      // Shown at once as "pending" (⏱); the hub's answers carry this id back
+      const correlationId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+        ? crypto.randomUUID()
+        : `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+      const firstMedia = mediaUrl || (attachments && attachments[0] && attachments[0].url) || undefined;
+      const firstType = mediaType || (attachments && attachments[0] && attachments[0].type) || undefined;
+      setMessageLogs(prev => [{
+        id: `tmp_${correlationId}`,
+        contactId: '0',
+        contactName: contacts.find(c => c.phone === phone)?.name || phone,
+        phone,
+        content: text,
+        timestamp: new Date().toISOString(),
+        status: 'pending',
+        type: 'sent',
+        ack: 0,
+        mediaPath: firstMedia,
+        mediaType: firstType,
+        quotedMsg: quotedText,
+        correlationId,
+      } as MessageLog, ...(retryOfId ? prev.filter(l => String(l.id) !== String(retryOfId)) : prev)]);
       socket.emit('send-message', {
+        correlationId,
+        retryOf: retryOfId && /^\d+$/.test(String(retryOfId)) ? retryOfId : undefined,
         to: phone,
         text: text,
         contactName: contacts.find(c => c.phone === phone)?.name || phone,

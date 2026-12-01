@@ -34,7 +34,10 @@ import {
     BarChart3,
     Plus,
     RefreshCw,
-    Users
+    Users,
+    AlertCircle,
+    AlertTriangle,
+    RotateCw
 } from 'lucide-react';
 import { MessageLog, Contact, Template } from '../types';
 import { useModal } from '../services/useModal';
@@ -44,7 +47,7 @@ import { apiFetch } from '../services/apiClient';
 interface ChatBoxProps {
     logs: MessageLog[];
     contacts: Contact[];
-    onSendMessage?: (phone: string, text: string, mediaUrl?: string, mediaType?: string, quotedMessageId?: string, quotedText?: string, attachments?: any[], templateId?: string | number) => void;
+    onSendMessage?: (phone: string, text: string, mediaUrl?: string, mediaType?: string, quotedMessageId?: string, quotedText?: string, attachments?: any[], templateId?: string | number, retryOfId?: string) => void;
     onSendReaction?: (whatsappId: string, reaction: string) => void;
     isConnected: boolean;
     socket: any;
@@ -728,8 +731,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         setActiveTemplateId(null);
     };
 
+    // Re-send a failed message: the failed copy is replaced by the new attempt
+    const handleRetryMessage = (msg: MessageLog) => {
+        if (!onSendMessage || !msg.phone) return;
+        onSendMessage(msg.phone, msg.content || '', msg.mediaPath, msg.mediaType, undefined, undefined, undefined, undefined, String(msg.id));
+    };
+
     const handleDeleteMessage = async (msg: MessageLog) => {
-        if (!msg.id) return;
+        if (!msg.id || !/^\d+$/.test(String(msg.id))) return; // still pending: nothing stored yet
 
         // Premium confirmation modal instead of window.confirm
         const confirmed = await showConfirm({
@@ -1510,7 +1519,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                         </span>
                                                         {isSystem && (
                                                             <div className="flex items-center -ml-0.5">
-                                                                {(msg.status === 'read' || (msg.ack && msg.ack >= 3)) ? (
+                                                                {(msg.status === 'failed' || msg.ack === -1) ? (
+                                                                    <span title={msg.sendError || 'পাঠানো যায়নি'}><AlertCircle size={13} className="text-rose-500" /></span>
+                                                                ) : msg.status === 'pending' ? (
+                                                                    <span title="পাঠানো হচ্ছে…"><Clock size={12} className="text-gray-400 opacity-80" /></span>
+                                                                ) : msg.status === 'unconfirmed' ? (
+                                                                    <span title="WhatsApp নিশ্চিত করেনি — ফোনে দেখে নিন"><AlertTriangle size={13} className="text-amber-500" /></span>
+                                                                ) : (msg.status === 'read' || msg.status === 'played' || (msg.ack && msg.ack >= 3)) ? (
                                                                     <CheckCheck size={13} className="text-[#34B7F1] drop-shadow-sm" />
                                                                 ) : (msg.status === 'delivered' || msg.ack === 2) ? (
                                                                     <CheckCheck size={13} className="text-gray-400 opacity-80" />
@@ -1520,6 +1535,22 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                             </div>
                                                         )}
                                                     </div>
+                                                    {isSystem && (msg.status === 'failed' || msg.ack === -1) && (
+                                                        <div className="mt-1 flex items-center justify-end gap-2 flex-wrap">
+                                                            <span className="text-[10px] text-rose-600 max-w-[220px] truncate" title={msg.sendError || ''}>
+                                                                পাঠানো যায়নি{msg.sendError ? `: ${msg.sendError}` : ''}
+                                                            </span>
+                                                            <button
+                                                                onClick={() => handleRetryMessage(msg)}
+                                                                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold"
+                                                            >
+                                                                <RotateCw size={11} /> আবার পাঠান
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                    {isSystem && msg.status === 'unconfirmed' && (
+                                                        <div className="mt-1 text-right text-[10px] text-amber-600">WhatsApp নিশ্চিত করেনি — আবার পাঠানোর আগে ফোনে দেখে নিন</div>
+                                                    )}
                                                     {msg.reaction && (
                                                         <div className={`absolute -bottom-3 ${isSystem ? 'left-2' : 'right-2'} p-1 bg-white shadow-md rounded-full text-xs animate-bounce`}>
                                                             {msg.reaction}
