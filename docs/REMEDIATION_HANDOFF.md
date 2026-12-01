@@ -53,7 +53,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Negative stock is allowed, with a clear UI/API warning.
 - Fish stock: deduct estimated **gross** weight at order confirmation; record actual-weight differences at `/manifest` as ledger + stock adjustments.
 - Operator discount cap: **min(৳50, 2% of items)**; above needs `order.discount` (manager/superadmin). *(Enforced since A-3.)*
-- **`ledger.adjust`** (lowering/correcting a recorded payment, reason required) is superadmin + manager only; accountants record payments but cannot lower them. *(A-8; revisit if accountants need to fix their own typos.)*
+- **`ledger.adjust`** (lowering/correcting a recorded payment, reason required) is superadmin + manager only; accountants record payments but cannot lower them; a manager makes corrections. *(A-8; confirmed 2026-12-01.)*
 - Stop creating new order-to-order debt-transfer chains once `customer_ledger_entries` exists; keep old chains for display only.
 - Message text retention ≥ 2 years.
 - Catalog `price` columns stay text (scraper display strings); Phase B adds a numeric `unit_price` for server-side pricing.
