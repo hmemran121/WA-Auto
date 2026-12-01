@@ -178,6 +178,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     /* activeButtons state removed */
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [hasMoreHistory, setHasMoreHistory] = useState(true);
+    // Inbox list from /api/conversations (all WhatsApp threads, newest first, paginated)
+    const [conversations, setConversations] = useState<any[]>([]);
+    const [convCursor, setConvCursor] = useState<string | null>(null);
+    const [loadingConvs, setLoadingConvs] = useState(false);
+    const convRequestRef = useRef(0);
     // Older messages that exist only on the phone (manual, best effort): idle | asking | info | end
     const [phoneHistory, setPhoneHistory] = useState<{ state: 'idle' | 'asking' | 'info' | 'end'; message?: string }>({ state: 'idle' });
     const [aiStatus, setAiStatus] = useState({ ai_paused: 0, handover_requested: 0 });
@@ -205,6 +210,44 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         };
         fetchTemplates();
     }, [showTemplates]); // Refresh when opening templates
+
+    // Conversation list: first page (reset) or next page (append). Search runs on the server.
+    const loadConversations = async (reset: boolean, search = '') => {
+        const reqId = ++convRequestRef.current;
+        setLoadingConvs(true);
+        try {
+            const params = new URLSearchParams({ limit: '50' });
+            if (!reset && convCursor) params.set('cursor', convCursor);
+            if (search.trim()) params.set('search', search.trim());
+            const res = await apiFetch(`/api/conversations?${params.toString()}`);
+            const data = await res.json();
+            if (reqId !== convRequestRef.current || !data.success) return; // a newer request won
+            setConversations(prev => {
+                if (reset) return data.conversations;
+                const seen = new Set(prev.map((c: any) => c.chat_key));
+                return [...prev, ...data.conversations.filter((c: any) => !seen.has(c.chat_key))];
+            });
+            setConvCursor(data.nextCursor);
+        } catch (err) {
+            console.error('Failed to load conversations:', err);
+        } finally {
+            if (reqId === convRequestRef.current) setLoadingConvs(false);
+        }
+    };
+
+    useEffect(() => {
+        const t = setTimeout(() => loadConversations(true, searchQuery), searchQuery ? 300 : 0);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchQuery]);
+
+    useEffect(() => {
+        if (!socket) return;
+        const refresh = () => loadConversations(true, searchQuery);
+        socket.on('inbox_chats_loaded', refresh);
+        return () => { socket.off('inbox_chats_loaded', refresh); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [socket, searchQuery]);
 
     // Auto-sync active WhatsApp chats on mount / connection
     useEffect(() => {
@@ -247,7 +290,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     });
 
     // Active conversation threads (with message history)
-    const activeChatList = Object.entries(chats)
+    const logChatList = Object.entries(chats)
         .filter(([phone]) => {
             if (!phone || phone.length < 7) return false;
             if (phone.includes('status@') || phone.includes('@broadcast')) return false; // raw jids; 'status-updates' is the Status chat
@@ -273,11 +316,39 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             };
         }).sort((a, b) => b.rawTime - a.rawTime);
 
+    // Inbox = server conversations (every WhatsApp thread) merged with chats from live messages;
+    // for each chat the newer of the two wins (a message that just arrived beats the stored row).
+    const kindIconOf = (kind?: string) => kind === 'group' ? '👥 ' : kind === 'status' ? '🟢 ' : kind === 'channel' ? '📢 ' : kind === 'broadcast' ? '📣 ' : '';
+    const activeChatList = (() => {
+        const byPhone = new Map<string, any>();
+        conversations.forEach((c: any) => {
+            const phone = normalizePhone(c.chat_key) || c.chat_key;
+            const savedContact = contacts.find(ct => normalizePhone(ct.phone) === phone);
+            const ts = c.last_message_at ? new Date(c.last_message_at).getTime() : 0;
+            byPhone.set(phone, {
+                phone,
+                name: kindIconOf(c.kind) + (savedContact?.name || c.display_name || phone),
+                lastMessage: c.last_message_preview || '',
+                time: c.last_message_at ? formatTimeHelper(c.last_message_at) : '',
+                rawTime: ts,
+                unread: c.unread_count || 0,
+                isContactOnly: false
+            });
+        });
+        logChatList.forEach((c) => {
+            const existing = byPhone.get(c.phone);
+            if (!existing || c.rawTime > existing.rawTime) {
+                byPhone.set(c.phone, { ...c, unread: existing ? existing.unread : c.unread });
+            }
+        });
+        return Array.from(byPhone.values()).sort((a, b) => b.rawTime - a.rawTime);
+    })();
+
     // Contacts who do NOT have an active chat yet (Address Book)
     const contactsWithoutChats = contacts
         .filter(c => {
             const clean = normalizePhone(c.phone);
-            return clean && clean.length >= 7 && !chats[clean] && !chats[c.phone];
+            return clean && clean.length >= 7 && !chats[clean] && !chats[c.phone] && !conversations.some((cv: any) => cv.chat_key === clean);
         })
         .map(c => ({
             phone: normalizePhone(c.phone) || c.phone,
@@ -988,7 +1059,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 </div>
 
                 {/* Chat and Contact List */}
-                <div className="flex-1 overflow-y-auto p-3 space-y-1.5 bg-wa-light custom-scrollbar">
+                <div
+                    className="flex-1 overflow-y-auto p-3 space-y-1.5 bg-wa-light custom-scrollbar"
+                    onScroll={(e) => {
+                        const el = e.currentTarget;
+                        if (sidebarTab === 'chats' && convCursor && !loadingConvs && el.scrollTop + el.clientHeight >= el.scrollHeight - 200) {
+                            loadConversations(false, searchQuery);
+                        }
+                    }}
+                >
                     {chatList.length === 0 ? (
                         <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3 p-6 text-center">
                             <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400">
@@ -1024,6 +1103,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                 onClick={() => {
                                     setSelectedChat(chat.phone);
                                     if (sidebarTab === 'contacts') setSidebarTab('chats');
+                                    if (chat.unread > 0) {
+                                        setConversations(prev => prev.map((cv: any) => cv.chat_key === chat.phone ? { ...cv, unread_count: 0 } : cv));
+                                        apiFetch(`/api/conversations/${encodeURIComponent(chat.phone)}/read`, { method: 'POST', body: JSON.stringify({}) }).catch(() => {});
+                                    }
                                 }}
                                 className={`w-full p-3 flex items-center gap-3 rounded-xl transition-all text-left relative group ${selectedChat === chat.phone ? 'bg-white shadow-sm ring-1 ring-emerald-500/20' : 'hover:bg-white/60'}`}
                             >

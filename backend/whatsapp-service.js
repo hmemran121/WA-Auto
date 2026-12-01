@@ -1735,100 +1735,98 @@ socket.on('service_sync_contacts', async (data = {}) => {
     }
 });
 
-// --- Active Inbox Chats Fetcher (Lightweight Thread Sync) ---
+// --- Inbox thread index (conversation list) ---
+// ALL 1:1 chats WhatsApp Web knows, newest activity first (was: the first 80 in store order).
+// Only thread metadata is sent (cheap); messages load when a chat is opened. `since` (unix seconds)
+// limits the result to chats with activity after that moment (delta sync).
 socket.on('service_get_inbox_chats', async (data = {}) => {
-    const limit = data.limit || 80;
+    const limit = Math.min(Math.max(parseInt(data.limit, 10) || 5000, 1), 20000);
+    const since = Number(data.since) > 0 ? Number(data.since) : 0;
     if (lastState.state !== 'ready') {
         socket.emit('service_inbox_chats_result', { success: false, error: 'WhatsApp service not ready', chats: [] });
         return;
     }
 
     try {
-        console.log(`[WA-Service] 📥 Fetching top ${limit} active inbox chats directly from WhatsApp Web...`);
+        console.log(`[WA-Service] 📥 Reading inbox threads from WhatsApp Web${since ? ` (changed since ${new Date(since * 1000).toISOString()})` : ''}...`);
         let rawChats = [];
         if (client?.pupPage) {
-            rawChats = await client.pupPage.evaluate((maxLimit) => {
+            rawChats = await client.pupPage.evaluate((maxLimit, sinceSec) => {
                 try {
                     if (!window.Store?.Chat) return [];
                     const models = window.Store.Chat.getModelsArray();
                     const results = [];
                     for (const c of models) {
-                        if (!c || c.isGroup) continue;
-                        const wid = c.id?._serialized || '';
-                        // Only 1:1 chats: c.isGroup is not reliable in current WhatsApp Web, the jid suffix is
+                        const wid = c?.id?._serialized || '';
+                        // Only 1:1 chats (c.isGroup is not reliable in current WhatsApp Web; the jid suffix is)
                         if (!wid.endsWith('@c.us') && !wid.endsWith('@lid')) continue;
+                        const t = Number(c.t) || 0;
+                        if (sinceSec && t < sinceSec) continue;
 
                         let lastMsg = null;
-                        if (c.lastReceivedKey) {
-                            const m = window.Store.Msg.get(c.lastReceivedKey) || (c.msgs && c.msgs.last());
-                            if (m) {
-                                lastMsg = {
-                                    whatsappId: m.id?._serialized || null,
-                                    body: m.body || (m.type !== 'chat' ? `[${m.type}]` : ''),
-                                    timestamp: m.t ? new Date(m.t * 1000).toISOString() : new Date().toISOString(),
-                                    fromMe: !!m.id?.fromMe,
-                                    type: m.type || 'chat'
-                                };
-                            }
-                        } else if (c.msgs && c.msgs.length > 0) {
-                            const m = c.msgs.last();
-                            if (m) {
-                                lastMsg = {
-                                    whatsappId: m.id?._serialized || null,
-                                    body: m.body || (m.type !== 'chat' ? `[${m.type}]` : ''),
-                                    timestamp: m.t ? new Date(m.t * 1000).toISOString() : new Date().toISOString(),
-                                    fromMe: !!m.id?.fromMe,
-                                    type: m.type || 'chat'
-                                };
-                            }
+                        const m = (c.msgs && c.msgs.length > 0) ? c.msgs.last() : null; // only if WhatsApp Web loaded it
+                        if (m) {
+                            lastMsg = {
+                                body: m.body || (m.type !== 'chat' ? `[${m.type}]` : ''),
+                                timestamp: m.t ? new Date(m.t * 1000).toISOString() : null,
+                                fromMe: !!m.id?.fromMe,
+                                type: m.type || 'chat',
+                                hasMedia: !!m.hasMedia,
+                            };
                         }
 
-                        let phone = c.id?.user;
+                        let phone = wid.endsWith('@c.us') ? c.id?.user : null;
                         if (wid.endsWith('@lid') && window.Store?.LidUtils) {
                             try {
                                 const pn = window.Store.LidUtils.getPhoneNumber(c.id);
                                 if (pn?.user) phone = pn.user;
-                            } catch (e) { }
+                            } catch (e) { /* unresolved LID */ }
                         }
 
                         results.push({
-                            chatId: wid,
-                            phone: phone || c.id?.user,
-                            name: c.formattedTitle || c.name || phone || c.id?.user,
-                            unreadCount: c.unreadCount || 0,
-                            timestamp: lastMsg?.timestamp || (c.t ? new Date(c.t * 1000).toISOString() : new Date().toISOString()),
-                            lastMessage: lastMsg
+                            jid: wid,
+                            phone,
+                            name: c.formattedTitle || c.name || c.contact?.name || c.contact?.pushname || null,
+                            unreadCount: c.unreadCount > 0 ? c.unreadCount : 0,
+                            t,
+                            archived: !!c.archive,
+                            pinned: !!c.pin,
+                            lastMessage: lastMsg,
                         });
-
-                        if (results.length >= maxLimit) break;
                     }
-                    return results;
+                    results.sort((a, b) => b.t - a.t);
+                    return results.slice(0, maxLimit);
                 } catch (e) {
                     return [];
                 }
-            }, limit);
+            }, limit, since);
         }
 
         const inboxChats = [];
+        let unresolved = 0;
         for (const item of rawChats) {
-            const pureNumber = phoneFormatter.formatNumber(item.phone || item.chatId);
-            if (!pureNumber || pureNumber.length < 7) continue;
-
+            const pureNumber = item.phone ? phoneFormatter.formatNumber(item.phone) : null;
+            if (!pureNumber || !/^\d{7,}$/.test(pureNumber)) { unresolved += 1; continue; }
+            const preview = item.lastMessage
+                ? (cleanBody({ body: item.lastMessage.body, hasMedia: item.lastMessage.hasMedia }) || (item.lastMessage.hasMedia ? '📎 Media' : ''))
+                : null;
             inboxChats.push({
-                chatId: `${pureNumber}@c.us`,
+                chatId: item.jid,          // the real jid (@c.us or @lid)
                 phone: pureNumber,
-                name: item.name || pureNumber,
-                unreadCount: item.unreadCount || 0,
-                timestamp: item.timestamp,
-                lastMessage: item.lastMessage
+                name: item.name || null,
+                unreadCount: item.unreadCount,
+                timestamp: item.t ? new Date(item.t * 1000).toISOString() : null,
+                archived: item.archived,
+                pinned: item.pinned,
+                lastMessage: item.lastMessage ? { ...item.lastMessage, body: preview } : null,
             });
         }
 
-        console.log(`[WA-Service] ✅ Successfully fetched ${inboxChats.length} active inbox threads.`);
-        socket.emit('service_inbox_chats_result', { success: true, chats: inboxChats });
+        console.log(`[WA-Service] ✅ Inbox threads: ${inboxChats.length}${unresolved ? ` (${unresolved} skipped: phone number not resolvable)` : ''}.`);
+        socket.emit('service_inbox_chats_result', { success: true, chats: inboxChats, since: since || null, total: rawChats.length });
     } catch (err) {
-        console.error('[WA-Service] Failed to get inbox chats:', err.message);
-        socket.emit('service_inbox_chats_result', { success: false, error: err.message, chats: [] });
+        console.error('[WA-Service] Failed to get inbox chats:', describeError(err));
+        socket.emit('service_inbox_chats_result', { success: false, error: describeError(err), chats: [] });
     }
 });
 

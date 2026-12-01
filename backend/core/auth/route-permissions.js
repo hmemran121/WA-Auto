@@ -105,6 +105,8 @@ const RULES = [
     R(WRITE, '/api/templates', any('templates.manage')),
     R(GET, '/api/settings', any('settings.view')),
     R(GET, '/api/wa-sources', any('settings.view')),
+    R(GET, '/api/conversations', any('chat.view')),
+    R(['POST'], '/api/conversations/:key/read', any('chat.view')),
     R(WRITE, '/api/wa-sources/**', any('settings.manage')),
     R(['POST'], '/api/settings', any('settings.manage')),
     R(GET, '/api/settings/scheduler', any('settings.view')),

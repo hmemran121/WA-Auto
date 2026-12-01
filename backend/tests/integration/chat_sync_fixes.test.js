@@ -64,7 +64,10 @@ test('the inbox sync never turns a group into a customer', async () => {
     });
     await sleep(500);
     expect(await count('SELECT count(*)::int AS n FROM customers WHERE number = $1', [GROUP_KEY])).toBe(0);
-    expect(await count('SELECT count(*)::int AS n FROM customers WHERE number = $1', [PERSON])).toBe(1);
+    expect(await count('SELECT count(*)::int AS n FROM conversations WHERE chat_key = $1', [GROUP_KEY])).toBe(0);
+    // A WhatsApp thread is a conversation, not a customer
+    expect(await count('SELECT count(*)::int AS n FROM conversations WHERE chat_key = $1', [PERSON])).toBe(1);
+    expect(await count('SELECT count(*)::int AS n FROM customers WHERE number = $1', [PERSON])).toBe(0);
 });
 
 test('numbers that are not phone numbers are refused', async () => {

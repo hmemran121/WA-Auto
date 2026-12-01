@@ -71,6 +71,7 @@ const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
 const waSources = require('./core/messaging/sources');
+const conversations = require('./core/messaging/conversations');
 const { classifyJid, groupJidFromKey, looksLikeGroupKey } = require('./core/messaging/source-policy');
 const orderService = require('./core/orders/order-service');
 const { OrderInputError } = require('./core/orders/order-items');
@@ -766,6 +767,20 @@ const isTooOld = (ts) => {
 };
 let lastLoggedServiceState = null;
 
+// Inbox thread index: full sync on 'ready' / manual Sync, delta (changed chats) every 10 minutes
+const INBOX_FULL_LIMIT = 5000;
+const INBOX_DELTA_MS = 10 * 60 * 1000;
+let lastThreadSyncSec = 0;
+const requestInboxSync = (delta = false) => {
+    inboxRequestAt = Date.now();
+    const since = delta && lastThreadSyncSec ? lastThreadSyncSec - 60 : 0; // 1 min overlap
+    emitToService(io, 'service_get_inbox_chats', since ? { limit: INBOX_FULL_LIMIT, since } : { limit: INBOX_FULL_LIMIT });
+};
+setInterval(() => {
+    if (waStatus.state !== 'ready' || Date.now() - inboxRequestAt < 15000) return;
+    requestInboxSync(true);
+}, INBOX_DELTA_MS).unref();
+
 const handleSourceMessage = async (data) => {
     const { chatKind, chatKey, jid, text, whatsappId, media, senderNumber, senderName, chatName, quotedMsg, metadata } = data;
     if (!chatKey || !(await waSources.allowedNow(chatKind, jid))) return; // switched off: drop
@@ -873,9 +888,8 @@ io.on('connection', async (socket) => {
             io.emit('ready');
             setTimeout(() => {
                 if (Date.now() - inboxRequestAt < 15000 || Date.now() - inboxCompletedAt < INBOX_COOLDOWN_MS) return; // already asked / just synced
-                inboxRequestAt = Date.now();
-                console.log('[Hub] ⚡ WhatsApp ready: Auto-requesting active inbox threads...');
-                emitToService(io, 'service_get_inbox_chats', { limit: 80 });
+                console.log('[Hub] ⚡ WhatsApp ready: syncing the inbox thread index...');
+                requestInboxSync(false);
             }, 2000);
         }
     });
@@ -1756,12 +1770,11 @@ io.on('connection', async (socket) => {
         if (Date.now() - inboxRequestAt < 15000) return;
         // Cooldown: a sync that finished < 60 s ago is reused (the manual Sync button sends force)
         if (!(data && data.force) && Date.now() - inboxCompletedAt < INBOX_COOLDOWN_MS) {
-            socket.emit('inbox_chats_loaded', { chats: lastInboxChats, cached: true });
+            socket.emit('inbox_chats_loaded', { count: lastInboxChats.length, cached: true });
             return;
         }
-        inboxRequestAt = Date.now();
-        console.log('[Hub] Client requested inbox chats:', data);
-        emitToService(io, 'service_get_inbox_chats', data || { limit: 80 });
+        console.log(`[Hub] Inbox sync requested by a user${data && data.force ? ' (manual)' : ''}`);
+        requestInboxSync(false);
     });
 
     socket.on('request-older-history', async (data = {}) => {
@@ -1824,42 +1837,44 @@ io.on('connection', async (socket) => {
             return;
         }
 
-        console.log(`[Hub] 📥 Ingesting ${chats.length} active inbox threads from WhatsApp...`);
         try {
-            for (const chat of chats) {
-                try {
-                    await db.syncCustomer(chat.name, chat.phone);
-                } catch (cErr) {}
-
-                if (chat.lastMessage && chat.lastMessage.whatsappId) {
-                    try {
-                        const existing = await new Promise(resolve => {
-                            db.get('SELECT id FROM messages WHERE whatsapp_id = ?', [chat.lastMessage.whatsappId], (err, row) => resolve(row));
-                        });
-                        if (!existing) {
-                            const msgType = chat.lastMessage.fromMe ? 'sent' : 'received';
-                            const msgStatus = chat.lastMessage.fromMe ? 'sent' : 'read';
-                            await db.addMessage(
-                                chat.phone,
-                                chat.lastMessage.body,
-                                chat.lastMessage.timestamp,
-                                msgStatus,
-                                msgType,
-                                chat.lastMessage.whatsappId
-                            );
-                        }
-                    } catch (mErr) {}
-                }
-            }
-
+            // Thread metadata only: a WhatsApp chat is a conversation, not a customer (customers are
+            // created by real incoming messages, orders or the contact sync)
+            const written = await conversations.upsertThreads(chats.map((chat) => ({
+                chatKey: chat.phone,
+                jid: chat.chatId,
+                name: chat.name,
+                lastActivityAt: (chat.lastMessage && chat.lastMessage.timestamp) || chat.timestamp,
+                preview: chat.lastMessage ? chat.lastMessage.body : null,
+                direction: chat.lastMessage ? (chat.lastMessage.fromMe ? 'out' : 'in') : null,
+                unread: chat.unreadCount,
+                archived: chat.archived,
+                pinned: chat.pinned,
+            })));
+            console.log(`[Hub] 📥 Inbox: ${written} conversation(s) updated${data.since ? ' (delta)' : ` (full sync, ${data.total ?? chats.length} chats on the phone)`}.`);
+            lastThreadSyncSec = Math.floor(Date.now() / 1000);
             inboxCompletedAt = Date.now();
             lastInboxChats = chats;
-            io.emit('inbox_chats_loaded', { chats });
+            io.emit('inbox_chats_loaded', { count: chats.length, delta: !!data.since });
             io.emit('data_refreshed');
         } catch (err) {
             console.error('[Hub] Error processing inbox chats:', err);
         }
     });
+});
+
+// --- Conversations (inbox list): newest activity first, keyset pagination, server-side search ---
+app.get('/api/conversations', async (req, res) => {
+    try {
+        const { cursor, limit, search, kind } = req.query;
+        res.json({ success: true, ...(await conversations.listConversations({ cursor, limit, search, kind })) });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+});
+
+app.post('/api/conversations/:key/read', async (req, res) => {
+    try {
+        res.json({ success: true, updated: await conversations.markRead(req.params.key) });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
 // --- WhatsApp sources settings (groups / status / channels / broadcast) ---
@@ -1907,7 +1922,7 @@ app.get('/api/whatsapp/chats', async (req, res) => {
         if (waStatus.state !== 'ready') {
             return res.status(503).json({ success: false, error: 'WhatsApp service not ready', chats: [] });
         }
-        emitToService(io, 'service_get_inbox_chats', { limit: 80 });
+        requestInboxSync(false);
         res.json({ success: true, message: 'Inbox chat sync requested' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
