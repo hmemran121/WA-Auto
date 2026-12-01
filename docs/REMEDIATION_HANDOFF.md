@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **319/319 (26 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **331/331 (27 suites)** ·
 Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -33,9 +33,10 @@ and what is left. Keep it current at every checkpoint.
 | `6ce74b1` | A-7 | Order-independent sent-message storage (unique `whatsapp_id`, forward-only status, correlation ids), honest campaign timeouts (C-12) with auto-pause, in-flight crash markers, pause no longer wipes progress, I-4 |
 | `c655f2a` | A-8 | Payment idempotency: `core/payments/payment-service.js` (one PG transaction, order + chain head `FOR UPDATE`), `idempotency_key` UNIQUE, `created_by`, `kind` (payment/adjustment/linked/transfer), corrections need `ledger.adjust` + `reason` (DB CHECK); route takes `amount` = money received (legacy absolute `amount_paid` still works, diff computed under the lock); stale lower totals no longer silently overwrite `amount_paid`; `/api/ai-brain/orders/:id/payment` uses the same service; UI sends one key per collect intent and disables the button while in flight |
 | `6078850` | A-9 | Hardening: SSRF guard `core/net/ssrf-guard.js` (http/https only, no credentials, every resolved address public, enforced again at connect time by the agents incl. redirects and IP literals; Playwright checks every request via `context.route`; scrape route + crawler start URL + profile `main_website_url` validated) (I-9) · template preview escapes before formatting (`frontend/src/utils/whatsappPreview.ts`) + CSP in `deploy/nginx.conf` (I-12) · 500 bodies replaced by a generic message + `requestId`, full detail logged (`core/http/error-responses.js`, final error middleware) (I-15) · `uncaughtException` → log, best-effort cleanup (worker closes Chromium), `exit(1)`; PM2 `exp_backoff_restart_delay` · frontend `geminiService.ts` / `@google/genai` / `VITE_AI_API_KEY` removed, AI generator uses `POST /api/ai/generate` |
+| _B-1a_ | B-1a | Append-only `customer_ledger_entries` + `stock_movements` (UPDATE/DELETE blocked by trigger, `source_key` UNIQUE for idempotent posting, reason required on adjustments, views `customer_ledger_balances` / `stock_levels`). **Nothing reads or writes them yet.** Read-only opening-balance reconcile: `core/ledger/opening-balance.js` + `scripts/reports/opening-balance-reconcile.js` (REPEATABLE READ READ ONLY, rolled back; reports go to git-ignored `backend/reports/`, numbers masked in the .md) |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
-`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency`.
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements`.
 
 ## 3. Locked decisions
 
@@ -61,8 +62,8 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 4 later migrations). Pre-check query for the NUMERIC migration is in its header.
-3. **Clean up test orders** #5 and #7–#44 before cutover (old test data; #5 is a half-merged order from the pre-fix merge bug).
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 5 later migrations). Pre-check query for the NUMERIC migration is in its header.
+3. **Clean up test orders** #5 and #7–#44 before cutover (old test data; #5 is a half-merged order from the pre-fix merge bug), and the `previous_due` they left behind (see B-1 sign-off). Re-run `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) right before cutover.
 4. **Rotate secrets in `backend/.env`:** `JWT_SECRET` and `JWT_REFRESH_SECRET` currently equal public defaults from the git history (production refuses to boot with them). Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Change the live superadmin password (default `Admin@123456`); remove `SUPERADMIN_INITIAL_PASSWORD`. Optionally set `WA_SERVICE_TOKEN` (otherwise derived from `JWT_SECRET`).
 5. **Check `app_settings`** after deploying: upserts were silently ignored before (C-10), so previously "saved" delays/windows may now take effect.
 6. **Deploy hub + WhatsApp worker together** (service-token handshake; old/new cannot talk to each other). Restart both after rotating secrets.
@@ -77,7 +78,16 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Phase A is complete (A-1 … A-9). Next: Phase B.
 
 **Phase B (domain + structure)**
-- B-1 `customer_ledger_entries` + `stock_movements` + opening-balance reconcile report (needs sign-off). (The "merge-payment bug" was a test bug, fixed in A-8; `oms_merge_payment` now passes normally.)
+- B-1 **waiting for sign-off** (B-1a done: tables + read-only reconcile). B-1b after sign-off: ledger/stock posting service, wire OMS + fish + payments + manifest writers, cutover script that posts `opening_balance` / `opening` rows from the signed-off report (idempotent `source_key`), switch due display to the ledger, stop new debt-transfer chains.
+
+  **Reconcile on live (2026-12-01, read-only, 116 customers / 41 orders / 8 products):**
+  as-is Σ opening ৳87,580 (UI shows ৳15,720: 36 duplicate pending test orders); excluding test orders #5, #7–#44 → 2 orders left, Σ opening ৳10,600, but ৳7,860 of it is `previous_due` with no backing order:
+  `…766` ৳1,920 is the `enterprise_api` test fixture (হাসান মাহমুদ) written by tests run against prod before Phase 0; `…986` ৳5,940 equals test order #13's total (the fish route writes `previous_due = net balance`).
+  Real remaining debt looks like order #6 only (৳2,740 incl. ৳1,880 carried from merged #4). Orders #4/#6 show `amount_paid` 100 with no `order_payments` row. 2 products: variant stock ≠ product stock (#16840 4 vs Σ3.4, #16842 7 vs Σ7.5).
+
+  **Questions for sign-off:** (1) opening rule = `previous_due + Σ balance of open, non-transferred orders`; (2) zero `previous_due` of `…766` and `…986` at cleanup (or confirm a real due); (3) go-forward rule: an order is charged to the ledger when staff create it (AI drafts only on confirmation), payments are credits, cancel/return reverses, delivery moves no money; (4) stock opening per variant when variants carry stock (product stock = Σ variants).
+
+  Code findings from the reconcile: fish `/orders/create` takes `previousDue` from the client and overwrites `customers.previous_due` with the net balance (double count with the open order) and records `amountPaid` without a payment row; the UI due shows only the newest active order. All fixed by B-1b/B-2.
 - B-2 Unified `OrderService` (fish + OMS), discount cap kept, `unit_price` numeric column.
 - B-3 AI draft orders (`ai_draft`, `source_message_id` unique, catalog matching, server pricing).
 - B-4 Repositories per domain with `ctx`/`tenant_id`, then delete `db-adapter.js` + `sqlite3`.

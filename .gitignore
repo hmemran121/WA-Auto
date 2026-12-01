@@ -41,3 +41,6 @@ backend/live_out.txt
 backend/price_verification_result.txt
 backend/debug.log
 backend/price_log.txt
+
+# Reconcile / finance reports (contain customer data)
+backend/reports/
