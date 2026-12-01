@@ -1,6 +1,7 @@
 # Phase C — VPS go-live plan
 
-Status: **draft for approval** (2026-12-01). Branch baseline: Phase A + B-1/B-2/B-3 done, backend 364/364,
+Status: **approved, PAUSED until the VPS is provisioned** (approved 2026-12-01). Until then the team tests
+manually on the Windows localhost setup and works on product features; nothing in this plan is implemented yet. Branch baseline: Phase A + B-1/B-2/B-3 done, backend 364/364,
 frontend type-check 54. B-4/B-5/B-6 (repositories, `server.js` split, coverage gate) are **not** go-live
 blockers and are deferred; B-7 cleanup items that touch deployment are folded in below.
 
@@ -78,7 +79,7 @@ Each item ends in something testable on **staging** first. Estimates are focused
 ### Small items folded in (from B-7 / follow-ups)
 - Fix `setup-ubuntu-vps.sh` next steps (node-pg-migrate, no `migrate-sqlite-to-pg`), stop printing the DB password, create the `wa` user.
 - Remove committed `coverage/`, `tmp/`; keep the 39 one-off scripts out of the deployed release (`.deployignore` / release build step).
-- Hide sidebar items by permission (`useAuth().can()`), so staff don't see screens that return 403.
+- ~~Hide sidebar items by permission~~ — done before Phase C (sidebar follows `useAuth().can()`).
 
 ## 3. Order and timeline
 
@@ -89,17 +90,17 @@ Each item ends in something testable on **staging** first. Estimates are focused
 
 Total ≈ 9–10 focused days before go-live, plus the decisions below.
 
-## 4. Decisions needed from you
+## 4. Decisions (chosen 2026-12-01)
 
-| # | Decision | Recommendation |
+| # | Decision | Chosen |
 |---|---|---|
-| D1 | VPS provider & size | 4 vCPU / 8 GB RAM / 80 GB SSD, Singapore or Mumbai region (latency to BD); one VPS for prod, staging on a second small VPS or the same box with strict separation |
-| D2 | Domain / subdomains | `app.<domain>` (prod), `staging.<domain>` |
-| D3 | Off-site backup storage | Cloudflare R2 (no egress fees) with object lock; B2 is a fine alternative |
-| D4 | Where alerts go | Telegram bot or email to the owner (not WhatsApp: the alert must work when WhatsApp is down) |
-| D5 | Test WhatsApp number for staging | A separate SIM; staging must never use the business number |
-| D6 | Go-live window | Low-traffic hours, staff informed; Windows PC kept as 30-day fallback |
-| D7 | Chromium sandbox | Try sandboxed Chrome under the `wa` user; accept `--no-sandbox` (non-root) only if it fails on 24.04 |
+| D1 | VPS provider & size | 4 vCPU / 8 GB RAM VPS in **Singapore** (provider picked at purchase) |
+| D2 | Domain / subdomains | `app.<domain>` (production), `staging.<domain>` (staging) |
+| D3 | Off-site backup storage | **Cloudflare R2**, with object lock / versioning |
+| D4 | Where alerts go | **Telegram** (works when WhatsApp is down) |
+| D5 | Test WhatsApp number for staging | A **separate staging SIM**; staging never uses the business number |
+| D6 | Go-live window | **Low-traffic night** cutover, staff informed; Windows PC kept read-only as 30-day fallback |
+| D7 | Chromium sandbox | **Sandboxed Chrome under the non-root `wa` user first**; `--no-sandbox` (still non-root) only if 24.04 blocks it, documented |
 
 ## 5. Out of scope for go-live
 

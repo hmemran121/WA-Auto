@@ -40,6 +40,7 @@ import FloatingActiveExecutions from './components/FloatingActiveExecutions';
 import { ShieldCheck, Truck, Wallet, Crown, LogOut, Fish, Store } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
+import { canSeeTab } from './navPermissions';
 import LoginView from './components/LoginView';
 import SuperAdminView from './components/SuperAdminView';
 import FishBusinessView from './components/FishBusinessView';
@@ -87,9 +88,15 @@ interface ProcessState {
  * so nothing is fetched before login and a different user always starts with fresh data.
  */
 const AuthenticatedApp: React.FC = () => {
-  const { isAuthenticated, isLoading, user, logout } = useAuth();
+  const { isAuthenticated, isLoading, user, logout, can } = useAuth();
   const { isPluginActive } = usePlugins();
   const [activeTab, setActiveTab] = useState<AppTab>(AppTab.DASHBOARD);
+  const canSee = (tab: AppTab) => canSeeTab(tab, can, user?.role);
+
+  // Never stay on a section this user may not use (e.g. navigated there from another screen)
+  useEffect(() => {
+    if (!canSeeTab(activeTab, can, user?.role)) setActiveTab(AppTab.DASHBOARD);
+  }, [activeTab, can, user?.role]);
 
   useEffect(() => {
     if (activeTab === AppTab.FISH_BUSINESS && !isPluginActive('fish-business')) {
@@ -468,23 +475,27 @@ const AuthenticatedApp: React.FC = () => {
           </div>
 
           <nav className="flex-1 mt-4 overflow-y-auto custom-scrollbar">
-            <SidebarItem
-              icon={<LayoutDashboard size={20} />}
-              label="Dashboard"
-              active={activeTab === AppTab.DASHBOARD}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.DASHBOARD)}
-            />
+            {canSee(AppTab.DASHBOARD) && (
+              <SidebarItem
+                icon={<LayoutDashboard size={20} />}
+                label="Dashboard"
+                active={activeTab === AppTab.DASHBOARD}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.DASHBOARD)}
+              />
+            )}
             {/* Extensions & Marketplace */}
-            <SidebarItem
-              icon={<Store size={20} className="text-teal-400" />}
-              label="Extensions & Store"
-              active={activeTab === AppTab.PLUGINS}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.PLUGINS)}
-            />
+            {canSee(AppTab.PLUGINS) && (
+              <SidebarItem
+                icon={<Store size={20} className="text-teal-400" />}
+                label="Extensions & Store"
+                active={activeTab === AppTab.PLUGINS}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.PLUGINS)}
+              />
+            )}
             {/* Dynamic Industry Vertical: Fish Market Pro */}
-            {isPluginActive('fish-business') && (
+            {isPluginActive('fish-business') && canSee(AppTab.FISH_BUSINESS) && (
               <SidebarItem
                 icon={<Fish size={20} className="text-emerald-400" />}
                 label="Fish Market"
@@ -493,105 +504,133 @@ const AuthenticatedApp: React.FC = () => {
                 onClick={() => setActiveTab(AppTab.FISH_BUSINESS)}
               />
             )}
-            <SidebarItem
-              icon={<PackageCheck size={20} />}
-              label="OMS (Orders)"
-              active={activeTab === AppTab.OMS}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.OMS)}
-              alert={backOrderCount > 0 ? backOrderCount : undefined}
-            />
-            <SidebarItem
-              icon={<QrCode size={20} />}
-              label="Connect"
-              active={activeTab === AppTab.CONNECT}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.CONNECT)}
-            />
-            <SidebarItem
-              icon={<Users size={20} />}
-              label="Contacts"
-              active={activeTab === AppTab.CONTACTS}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.CONTACTS)}
-            />
-            <SidebarItem
-              icon={<Send size={20} />}
-              label="Campaigns"
-              active={activeTab === AppTab.CAMPAIGN}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.CAMPAIGN)}
-            />
-            <SidebarItem
-              icon={<FileText size={20} />}
-              label="Templates"
-              active={activeTab === AppTab.TEMPLATES}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.TEMPLATES)}
-            />
-            <SidebarItem
-              icon={<History size={20} />}
-              label="History"
-              active={activeTab === AppTab.HISTORY}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.HISTORY)}
-            />
-            <SidebarItem
-              icon={<MessageSquare size={20} />}
-              label="Messages"
-              active={activeTab === AppTab.MESSAGES}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.MESSAGES)}
-            />
-            <SidebarItem
-              icon={<BarChart3 size={20} />}
-              label="Analytics"
-              active={activeTab === AppTab.ANALYTICS}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.ANALYTICS)}
-            />
-            <SidebarItem
-              icon={<BrainCircuit size={20} />}
-              label="AI Brain"
-              active={activeTab === AppTab.AIBRAIN}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.AIBRAIN)}
-            />
-            <SidebarItem
-              icon={<Zap size={20} />}
-              label="Intelligence"
-              active={activeTab === AppTab.INTELLIGENCE}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.INTELLIGENCE)}
-            />
-            <SidebarItem
-              icon={<ShieldCheck size={20} />}
-              label="AI Failover"
-              active={activeTab === AppTab.AI_FAILOVER}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.AI_FAILOVER)}
-            />
-            <SidebarItem
-              icon={<ShoppingCart size={20} />}
-              label="Purchases"
-              active={activeTab === AppTab.PURCHASES}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.PURCHASES)}
-            />
-            <SidebarItem
-              icon={<Truck size={20} />}
-              label="Suppliers"
-              active={activeTab === AppTab.SUPPLIERS}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.SUPPLIERS)}
-            />
-            <SidebarItem
-              icon={<Wallet size={20} />}
-              label="Finance"
-              active={activeTab === AppTab.FINANCE}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.FINANCE)}
-            />
+            {canSee(AppTab.OMS) && (
+              <SidebarItem
+                icon={<PackageCheck size={20} />}
+                label="OMS (Orders)"
+                active={activeTab === AppTab.OMS}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.OMS)}
+                alert={backOrderCount > 0 ? backOrderCount : undefined}
+              />
+            )}
+            {canSee(AppTab.CONNECT) && (
+              <SidebarItem
+                icon={<QrCode size={20} />}
+                label="Connect"
+                active={activeTab === AppTab.CONNECT}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.CONNECT)}
+              />
+            )}
+            {canSee(AppTab.CONTACTS) && (
+              <SidebarItem
+                icon={<Users size={20} />}
+                label="Contacts"
+                active={activeTab === AppTab.CONTACTS}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.CONTACTS)}
+              />
+            )}
+            {canSee(AppTab.CAMPAIGN) && (
+              <SidebarItem
+                icon={<Send size={20} />}
+                label="Campaigns"
+                active={activeTab === AppTab.CAMPAIGN}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.CAMPAIGN)}
+              />
+            )}
+            {canSee(AppTab.TEMPLATES) && (
+              <SidebarItem
+                icon={<FileText size={20} />}
+                label="Templates"
+                active={activeTab === AppTab.TEMPLATES}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.TEMPLATES)}
+              />
+            )}
+            {canSee(AppTab.HISTORY) && (
+              <SidebarItem
+                icon={<History size={20} />}
+                label="History"
+                active={activeTab === AppTab.HISTORY}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.HISTORY)}
+              />
+            )}
+            {canSee(AppTab.MESSAGES) && (
+              <SidebarItem
+                icon={<MessageSquare size={20} />}
+                label="Messages"
+                active={activeTab === AppTab.MESSAGES}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.MESSAGES)}
+              />
+            )}
+            {canSee(AppTab.ANALYTICS) && (
+              <SidebarItem
+                icon={<BarChart3 size={20} />}
+                label="Analytics"
+                active={activeTab === AppTab.ANALYTICS}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.ANALYTICS)}
+              />
+            )}
+            {canSee(AppTab.AIBRAIN) && (
+              <SidebarItem
+                icon={<BrainCircuit size={20} />}
+                label="AI Brain"
+                active={activeTab === AppTab.AIBRAIN}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.AIBRAIN)}
+              />
+            )}
+            {canSee(AppTab.INTELLIGENCE) && (
+              <SidebarItem
+                icon={<Zap size={20} />}
+                label="Intelligence"
+                active={activeTab === AppTab.INTELLIGENCE}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.INTELLIGENCE)}
+              />
+            )}
+            {canSee(AppTab.AI_FAILOVER) && (
+              <SidebarItem
+                icon={<ShieldCheck size={20} />}
+                label="AI Failover"
+                active={activeTab === AppTab.AI_FAILOVER}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.AI_FAILOVER)}
+              />
+            )}
+            {canSee(AppTab.PURCHASES) && (
+              <SidebarItem
+                icon={<ShoppingCart size={20} />}
+                label="Purchases"
+                active={activeTab === AppTab.PURCHASES}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.PURCHASES)}
+              />
+            )}
+            {canSee(AppTab.SUPPLIERS) && (
+              <SidebarItem
+                icon={<Truck size={20} />}
+                label="Suppliers"
+                active={activeTab === AppTab.SUPPLIERS}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.SUPPLIERS)}
+              />
+            )}
+            {canSee(AppTab.FINANCE) && (
+              <SidebarItem
+                icon={<Wallet size={20} />}
+                label="Finance"
+                active={activeTab === AppTab.FINANCE}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.FINANCE)}
+              />
+            )}
             {/* Platform SuperAdmin Control Plane (Restricted to SuperAdmin role) */}
             {user?.role === 'superadmin' && (
               <SidebarItem
@@ -602,13 +641,15 @@ const AuthenticatedApp: React.FC = () => {
                 onClick={() => setActiveTab(AppTab.SUPERADMIN)}
               />
             )}
-            <SidebarItem
-              icon={<Settings size={20} />}
-              label="Settings"
-              active={activeTab === AppTab.SETTINGS}
-              isOpen={isSidebarOpen}
-              onClick={() => setActiveTab(AppTab.SETTINGS)}
-            />
+            {canSee(AppTab.SETTINGS) && (
+              <SidebarItem
+                icon={<Settings size={20} />}
+                label="Settings"
+                active={activeTab === AppTab.SETTINGS}
+                isOpen={isSidebarOpen}
+                onClick={() => setActiveTab(AppTab.SETTINGS)}
+              />
+            )}
           </nav>
 
 
@@ -639,13 +680,13 @@ const AuthenticatedApp: React.FC = () => {
                 <p className="text-xs text-gray-400">{user?.email || 'Connected'}</p>
               </div>
 
-              <button
+              {canSee(AppTab.SETTINGS) && <button
                 onClick={() => setActiveTab(AppTab.SETTINGS)}
                 title="Settings"
                 className="w-10 h-10 bg-gray-50 rounded-full flex items-center justify-center border border-gray-100 hover:bg-wa-teal/10 hover:text-wa-teal transition-all cursor-pointer"
               >
                 <Settings size={20} />
-              </button>
+              </button>}
 
               <button
                 onClick={logout}

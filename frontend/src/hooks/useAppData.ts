@@ -3,6 +3,7 @@ import { Socket } from 'socket.io-client';
 import { getSocket, closeSocket } from '../services/socket';
 import { Contact, Group, MessageLog, ScheduledCampaign } from '../components/campaign/types';
 import { apiFetch } from '../services/apiClient';
+import { useAuth } from '../context/AuthContext';
 
 export interface AppData {
     contacts: Contact[];
@@ -29,8 +30,13 @@ export const useAppData = () => {
     const [isConnected, setIsConnected] = useState(false);
     const [socket, setSocket] = useState<Socket | null>(null);
     const [selectedChat, setSelectedChat] = useState<string | null>(null);
+    // Only load what this role may read (avoids 403 noise for e.g. accountants)
+    const { can } = useAuth();
+    const canCampaigns = can('campaign.view');
+    const canChat = can('chat.view');
 
     const fetchScheduled = useCallback(async () => {
+        if (!canCampaigns) return;
         try {
             const res = await apiFetch('/api/campaigns/scheduled');
             const data = await res.json();
@@ -38,10 +44,11 @@ export const useAppData = () => {
         } catch (err) {
             console.error('Failed to fetch scheduled campaigns:', err);
         }
-    }, []);
+    }, [canCampaigns]);
 
     useEffect(() => {
         const fetchLogs = async () => {
+            if (!canChat) return;
             try {
                 const response = await apiFetch('/api/messages');
                 // 401/403 (e.g. a role without chat access) simply means: no logs to show
