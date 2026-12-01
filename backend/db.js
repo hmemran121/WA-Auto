@@ -2750,7 +2750,8 @@ ta.template_id,
             const { hash, url, type, filename, is_protected = 0 } = asset;
             db.run(
                 `INSERT INTO media_assets(hash, url, type, filename, is_protected, created_at) VALUES(?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                 ON CONFLICT (hash) DO UPDATE SET url = EXCLUDED.url, type = EXCLUDED.type, filename = EXCLUDED.filename, is_protected = EXCLUDED.is_protected`,
+                 ON CONFLICT (hash) DO UPDATE SET url = EXCLUDED.url, type = EXCLUDED.type, filename = EXCLUDED.filename, is_protected = EXCLUDED.is_protected
+                 RETURNING hash`, // media_assets has no id column: without this the adapter appends RETURNING id and the insert fails
                 [hash, url, type, filename, is_protected],
                 function (err) {
                     if (err) reject(err);

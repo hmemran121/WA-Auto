@@ -21,23 +21,8 @@ console.log('[WA-PRO] FFprobe Path:', finalFfprobePath);
 
 // Crash policy is installed below, once the WhatsApp client exists (Phase A-9).
 
-// --- ENTERPRISE SELF-HEALING: Patch Store.js for WA Web 2026+ Compatibility ---
-try {
-    const storePath = path.join(__dirname, 'node_modules', 'whatsapp-web.js', 'src', 'util', 'Injected', 'Store.js');
-    if (fs.existsSync(storePath)) {
-        let storeContent = fs.readFileSync(storePath, 'utf8');
-        if (storeContent.includes("setPushname: window.require('WAWebSetPushnameConnAction').setPushname")) {
-            storeContent = storeContent.replace(
-                "setPushname: window.require('WAWebSetPushnameConnAction').setPushname",
-                "setPushname: window.require('WAWebSetPushnameConnAction')?.setPushname"
-            );
-            fs.writeFileSync(storePath, storeContent, 'utf8');
-            console.log('[WA-Service] 🛡️ Auto-patched whatsapp-web.js Store.js for WA Web update compatibility.');
-        }
-    }
-} catch (e) {
-    console.error('[WA-Service] Store.js patch guard error:', e.message);
-}
+// whatsapp-web.js fixes (Store.js setPushname guard, v1.34.8 media-send fix) are applied at
+// install time from patches/whatsapp-web.js+1.34.6.patch (npm postinstall -> patch-package).
 
 const phoneFormatter = require('./utils/phoneFormatter');
 const { DEFAULT_POLICY, classifyJid, isAllowed, shouldDownloadMedia } = require('./core/messaging/source-policy');
@@ -64,6 +49,49 @@ setInterval(() => {
     if (parts.length) console.log(`[WA-Service] Filtered (switched off in Settings) in the last 5 min: ${parts.join(', ')}`);
     Object.keys(filteredCounts).forEach((k) => { filteredCounts[k] = 0; });
 }, 5 * 60 * 1000).unref();
+
+// Media download for current WhatsApp Web (same approach as whatsapp-web.js v1.34.8
+// resolveMediaBlob: let WhatsApp download/decrypt the file, then read it from its in-memory
+// cache). whatsapp-web.js 1.34.6's own downloadMedia() fails on current WhatsApp Web ("r").
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+const downloadMediaSafe = async (msg) => {
+    let reason = null;
+    try {
+        const res = await client.pupPage.evaluate(async (msgId, maxBytes) => {
+            if (typeof window.require !== 'function') return { error: 'window.require is not available' };
+            const { Msg } = window.require('WAWebCollections');
+            const m = Msg.get(msgId) || (await Msg.getMessagesById([msgId]))?.messages?.[0];
+            if (!m || !m.mediaData) return { error: 'message has no media data' };
+            if (m.mediaData.mediaStage === 'REUPLOADING') return { error: 'media is being re-uploaded by the sender' };
+            await m.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1, isUserInitiated: true });
+            const stage = String(m.mediaData.mediaStage || '');
+            if (stage.includes('ERROR') || stage === 'FETCHING') return { error: `media not downloadable (stage ${stage})` };
+            let blob = null;
+            try { blob = window.require('WAWebMediaInMemoryBlobCache').InMemoryMediaBlobCache.get(m.mediaObject?.filehash); } catch (e) { /* cache module moved */ }
+            if (!blob && m.mediaObject?.mediaBlob) blob = m.mediaObject.mediaBlob.forceToBlob();
+            if (!blob) return { error: 'media blob not available' };
+            if (blob.size > maxBytes) return { error: `media too large (${blob.size} bytes)` };
+            const data = await new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = () => resolve(String(r.result).split(',')[1] || '');
+                r.onerror = () => reject(r.error);
+                r.readAsDataURL(blob);
+            });
+            return { data, mimetype: m.mimetype || blob.type, filename: m.filename || null };
+        }, msg.id._serialized, MAX_MEDIA_BYTES);
+        if (res && res.data) return res;
+        reason = res && res.error;
+    } catch (err) {
+        reason = describeError(err);
+    }
+    try {
+        const media = await msg.downloadMedia(); // library path (older WhatsApp Web builds)
+        if (media && media.data) return { data: media.data, mimetype: media.mimetype, filename: media.filename || null };
+    } catch (err) {
+        reason = `${reason || 'download failed'}; fallback: ${describeError(err)}`;
+    }
+    throw new Error(reason || 'media unavailable');
+};
 
 // phone number -> resolved jid (often @lid): avoids a WhatsApp lookup on every history request
 const jidCache = new Map();
@@ -733,7 +761,7 @@ client.on('message', async (msg) => {
 
     if (msg.hasMedia) {
         try {
-            const media = await msg.downloadMedia();
+            const media = await downloadMediaSafe(msg);
             if (media) {
                 mediaData = {
                     mimetype: media.mimetype,
@@ -802,7 +830,7 @@ const forwardSourceMessage = async (msg, source) => {
         let mediaData = null;
         if (msg.hasMedia && shouldDownloadMedia(sourcePolicy, source.kind, source.jid)) {
             try {
-                const media = await msg.downloadMedia();
+                const media = await downloadMediaSafe(msg);
                 if (media) mediaData = { mimetype: media.mimetype, data: media.data };
             } catch (err) {
                 console.error(`[WA-Service] Media download failed (${source.kind} ${source.chatKey}, type=${msg.type}, id=${msg.id?.id}): ${describeError(err)}`);
@@ -1587,7 +1615,11 @@ socket.on('service_request_older_history', async (data = {}) => {
                 const started = Date.now();
                 while (Date.now() - started < 15000) {
                     await new Promise((r) => setTimeout(r, 1500));
-                    try { await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs); } catch (e) { /* retried */ }
+                    try {
+                        const mod = typeof window.require === 'function' ? window.require('WAWebChatLoadMessages') : null;
+                        if (mod && typeof mod.loadEarlierMsgs === 'function') await mod.loadEarlierMsgs({ chat });
+                        else await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs);
+                    } catch (e) { /* retried */ }
                     if ((chat.msgs?.length || 0) > before) break;
                 }
                 const after = chat.msgs?.length || 0;
@@ -1995,6 +2027,16 @@ socket.on('service_fetch_more_history', async (data) => {
                     // 3. Robust Adaptive Historical Loading via WhatsApp Web Stores
                     if (c) {
                         const loadEarlier = async (chat) => {
+                            try {
+                                // Current WhatsApp Web (whatsapp-web.js v1.34.8 uses this)
+                                const mod = typeof window.require === 'function' ? window.require('WAWebChatLoadMessages') : null;
+                                if (mod && typeof mod.loadEarlierMsgs === 'function') {
+                                    const res = await mod.loadEarlierMsgs({ chat });
+                                    if (Array.isArray(res)) return res.length;
+                                    if (res && Array.isArray(res.msgs)) return res.msgs.length;
+                                    return 0;
+                                }
+                            } catch (e) { loadErrors.push(String((e && e.message) || e)); }
                             try {
                                 if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
                                     // Official whatsapp-web.js signature: (chat, chat.msgs)
