@@ -70,6 +70,8 @@ const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
+const waSources = require('./core/messaging/sources');
+const { classifyJid, groupJidFromKey } = require('./core/messaging/source-policy');
 const orderService = require('./core/orders/order-service');
 const { OrderInputError } = require('./core/orders/order-items');
 const { buildOrderMemo } = require('./core/orders/memo');
@@ -743,7 +745,43 @@ app.get('/api/location', async (req, res) => {
 });
 
 // Internal communication with WA-Service
+// ── WhatsApp sources (groups / status / channels / broadcast) ─────────────────────────────
+// Non-direct chats are kept only when switched on in Settings > WhatsApp sources. They are stored as
+// their own chats (messages.chat_kind), never as customers, and the AI never answers them.
+const sourceRefreshWaiters = new Set();
+let inboxRequestAt = 0; // in-flight guard: one inbox sync at a time (UI used to ask twice)
+
+const handleSourceMessage = async (data) => {
+    const { chatKind, chatKey, jid, text, whatsappId, media, senderNumber, senderName, chatName, quotedMsg, metadata } = data;
+    if (!chatKey || !(await waSources.allowedNow(chatKind, jid))) return; // switched off: drop
+    if (chatKind === 'group' && chatName) await waSources.upsertSeen([{ jid, chatKey, kind: 'group', name: chatName }]);
+
+    let mediaPath = null;
+    if (media && media.data) {
+        const filename = storedFilename(media.mimetype); // server-generated name (A-5)
+        await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), media.data, 'base64');
+        mediaPath = `/uploads/${filename}`;
+    }
+    const cleanSender = senderNumber ? (phoneFormatter.formatNumber(senderNumber) || senderNumber) : null;
+    const row = await waSources.storeSourceMessage({
+        chatKind, chatKey, text, whatsappId, mediaPath, mediaType: media ? media.mimetype : null,
+        senderNumber: cleanSender, senderName, quotedMsg, metadata: metadata ? (typeof metadata === 'string' ? JSON.parse(metadata) : metadata) : null,
+        timestamp: new Date().toISOString(),
+    });
+    if (!row) return; // already stored
+    const source = await waSources.sourceByKey(chatKey);
+    io.emit('new_message', {
+        id: row.id, number: chatKey, text, timestamp: row.timestamp, status: 'received', type: 'received',
+        contactName: (source && source.name) || chatName || chatKey, whatsapp_id: whatsappId,
+        media_path: mediaPath, media_type: row.media_type, quotedMsg,
+        chat_kind: chatKind, sender_number: cleanSender, sender_name: senderName,
+        sender_customer_name: await waSources.customerNameFor(cleanSender),
+    });
+};
+
 io.on('connection', async (socket) => {
+    // The WhatsApp worker filters groups/status/channels with the policy from Settings (pushed on connect)
+    if (socket.isService) waSources.pushPolicy(socket);
     // Must run before any handler is registered: every event is checked against socket-policy.js
     enforceEventPolicy(socket);
     console.log('Socket Client connected:', socket.id, socket.isService ? '(wa-service)' : `(${socket.user && socket.user.role})`);
@@ -813,8 +851,11 @@ io.on('connection', async (socket) => {
         io.emit('status_update', waStatus);
         if (data.state === 'qr') io.emit('qr', data.data);
         if (data.state === 'ready') {
+            emitToService(io, 'service_list_sources', {});
             io.emit('ready');
             setTimeout(() => {
+                if (Date.now() - inboxRequestAt < 15000) return; // a browser already asked (in-flight guard)
+                inboxRequestAt = Date.now();
                 console.log('[Hub] ⚡ WhatsApp ready: Auto-requesting active inbox threads...');
                 emitToService(io, 'service_get_inbox_chats', { limit: 80 });
             }, 2000);
@@ -854,6 +895,10 @@ io.on('connection', async (socket) => {
 
 
     socket.on('service_new_message', async (data) => {
+        if (data && data.chatKind && data.chatKind !== 'direct') {
+            try { await handleSourceMessage(data); } catch (e) { console.error('[Hub] Source message error:', e.message); }
+            return;
+        }
         const { from, text, whatsappId, media, notifyName, quotedMsg, metadata } = data;
         let mediaPath = null;
         let mediaType = null;
@@ -1224,6 +1269,17 @@ io.on('connection', async (socket) => {
     // older rows (e.g. a failed send), after which the new message was never stored.
     socket.on('service_outgoing_message_created', async (data) => {
         const { whatsappId, to, body, ack } = data || {};
+        if (data && data.chatKind && data.chatKind !== 'direct') {
+            try {
+                if (!whatsappId || !data.chatKey || !(await waSources.allowedNow(data.chatKind, data.jid))) return;
+                await waSources.storeSourceMessage({
+                    chatKind: data.chatKind, chatKey: data.chatKey, text: body, whatsappId, type: 'sent',
+                    status: messageStore.STATUS_FROM_ACK(ack || 1),
+                    timestamp: data.timestamp ? new Date(data.timestamp * 1000).toISOString() : null,
+                });
+            } catch (e) { console.error('[Hub] Source outgoing message error:', e.message); }
+            return;
+        }
         const cleanNumber = phoneFormatter.formatNumber(to);
         if (!whatsappId || !cleanNumber) return; // groups/broadcasts are not stored here
         try {
@@ -1351,10 +1407,19 @@ io.on('connection', async (socket) => {
     });
 
     // --- FROM DASHBOARD ---
-    socket.on('send-message', (data) => {
+    socket.on('send-message', async (data) => {
         const { to, text, mediaUrl, mediaType, quotedMessageId, attachments = [], templateId } = data;
         const cleanNumber = phoneFormatter.formatNumber(to);
-        const chatId = `${cleanNumber}@c.us`;
+        let chatId = `${cleanNumber}@c.us`;
+        // Group chat (switched on in Settings): reply into the group; switched-off groups get nothing
+        const groupSource = await waSources.sourceByKey(String(to || '').replace(/[^\d-]/g, ''));
+        if (groupSource && groupSource.kind === 'group') {
+            if (!(await waSources.allowedNow('group', groupSource.jid))) {
+                socket.emit('message_send_error', { to, error: 'This WhatsApp group is switched off in Settings.' });
+                return;
+            }
+            chatId = groupSource.jid;
+        }
 
         let finalText = text;
         /* Button formatting logic removed */
@@ -1434,6 +1499,11 @@ io.on('connection', async (socket) => {
         }
 
         const cleanNumber = phoneFormatter.formatNumber(chatId);
+        const histSource = await waSources.sourceByKey(String(chatId).replace(/[^\d-]/g, '')).catch(() => null);
+        if (histSource && !(await waSources.allowedNow(histSource.kind, histSource.jid))) {
+            socket.emit('history_loaded', { chatId: cleanNumber, rawChatId: data?.rawChatId || chatId, messages: [] });
+            return;
+        }
         console.log(`[Hub] Requesting more history for ${cleanNumber} (Last ID: ${lastMsgId})`);
 
         try {
@@ -1494,7 +1564,9 @@ io.on('connection', async (socket) => {
                 rawChatId: data.rawChatId || chatId, 
                 lastMsgId: waLastMsgId, 
                 beforeTimestamp, 
-                limit: Math.max(limit, 40) 
+                limit: Math.max(limit, 40),
+                // groups: the worker opens the group itself instead of resolving a phone number
+                ...(histSource ? { jid: histSource.jid, chatKind: histSource.kind } : {}),
             });
         } catch (err) {
             console.error('[Hub] Local history fetch error:', err);
@@ -1585,6 +1657,26 @@ io.on('connection', async (socket) => {
 
         console.log(`[Hub] Received ${messages.length} messages for chat ${cleanNumber}`);
 
+        if (data.chatKind && data.chatKind !== 'direct') {
+            try {
+                const saved = [];
+                for (const msg of messages) {
+                    if (!msg.text) continue;
+                    const fromMe = !!msg.fromMe;
+                    const senderNumber = fromMe ? null : (msg.authorNumber ? (phoneFormatter.formatNumber(msg.authorNumber) || msg.authorNumber) : null);
+                    const row = await waSources.storeSourceMessage({
+                        chatKind: data.chatKind, chatKey: cleanNumber, text: msg.text, whatsappId: msg.whatsappId,
+                        type: fromMe ? 'sent' : 'received', status: msg.status || (fromMe ? 'sent' : 'read'),
+                        timestamp: typeof msg.timestamp === 'number' ? new Date(msg.timestamp * 1000).toISOString() : msg.timestamp,
+                        senderNumber, senderName: msg.authorName || null,
+                    });
+                    if (row) saved.push({ ...row, phone: cleanNumber, sender_customer_name: await waSources.customerNameFor(senderNumber) });
+                }
+                io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: saved });
+            } catch (e) { console.error('[Hub] Group history store error:', e.message); }
+            return;
+        }
+
         try {
             const savedMessages = [];
             for (const msg of messages) {
@@ -1641,12 +1733,29 @@ io.on('connection', async (socket) => {
 
     // --- Active Inbox Chats Sync Engine ---
     socket.on('get-inbox-chats', (data) => {
+        // In-flight guard: one inbox sync at a time (the UI asks on mount AND on connect)
+        if (Date.now() - inboxRequestAt < 15000) return;
+        inboxRequestAt = Date.now();
         console.log('[Hub] Client requested inbox chats:', data);
         emitToService(io, 'service_get_inbox_chats', data || { limit: 80 });
     });
 
+    socket.on('service_sources_result', async (data) => {
+        try {
+            const added = await waSources.upsertSeen((data && data.sources) || []);
+            if (added) console.log(`[Hub] WhatsApp sources: ${added} new group(s)/channel(s) registered (switched OFF).`);
+            io.emit('wa_sources_changed');
+        } catch (e) {
+            console.error('[Hub] Could not store WhatsApp sources:', e.message);
+        } finally {
+            sourceRefreshWaiters.forEach((done) => done());
+            sourceRefreshWaiters.clear();
+        }
+    });
+
     socket.on('service_inbox_chats_result', async (data) => {
         const { success, chats, error } = data;
+        inboxRequestAt = 0;
         if (!success || !Array.isArray(chats)) {
             io.emit('inbox_chats_error', { error: error || 'Failed to fetch chats' });
             return;
@@ -1686,6 +1795,45 @@ io.on('connection', async (socket) => {
             console.error('[Hub] Error processing inbox chats:', err);
         }
     });
+});
+
+// --- WhatsApp sources settings (groups / status / channels / broadcast) ---
+app.get('/api/wa-sources', async (req, res) => {
+    try {
+        res.json({ success: true, policy: await waSources.loadPolicy(), sources: await waSources.listSources() });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+});
+
+app.put('/api/wa-sources/policy', async (req, res) => {
+    try {
+        const policy = await waSources.setPolicy(req.body || {});
+        await waSources.pushPolicy({ emit: (ev, payload) => emitToService(io, ev, payload) });
+        io.emit('wa_sources_changed');
+        res.json({ success: true, policy });
+    } catch (e) { res.status(e.status || 500).json({ success: false, error: e.message }); }
+});
+
+app.patch('/api/wa-sources/:jid', async (req, res) => {
+    try {
+        const { enabled, download_media } = req.body || {};
+        const source = await waSources.setSource(req.params.jid, { enabled, downloadMedia: download_media }, req.user?.userId);
+        await waSources.pushPolicy({ emit: (ev, payload) => emitToService(io, ev, payload) });
+        io.emit('wa_sources_changed');
+        res.json({ success: true, source });
+    } catch (e) { res.status(e.status || 500).json({ success: false, error: e.message }); }
+});
+
+// Ask the worker for the current list of groups/channels (waits up to 10 s for the answer)
+app.post('/api/wa-sources/refresh', async (req, res) => {
+    try {
+        if (waStatus.state !== 'ready') return res.status(503).json({ success: false, error: 'WhatsApp is not connected.' });
+        await new Promise((resolve) => {
+            const timer = setTimeout(resolve, 10000);
+            sourceRefreshWaiters.add(() => { clearTimeout(timer); resolve(); });
+            emitToService(io, 'service_list_sources', {});
+        });
+        res.json({ success: true, sources: await waSources.listSources() });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
 // --- REST Endpoint for WhatsApp Inbox Sync ---

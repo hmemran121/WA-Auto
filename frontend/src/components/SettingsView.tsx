@@ -19,6 +19,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import PremiumDateTimePicker from './common/PremiumDateTimePicker';
 import { apiFetch } from '../services/apiClient';
+import WhatsAppSourcesSettings from './settings/WhatsAppSourcesSettings';
 
 interface Window {
     start: string;
@@ -592,6 +593,11 @@ const SettingsView: React.FC = () => {
                         </div>
                     </div>
                 </section>
+
+                {/* WhatsApp sources: groups / status / channels / broadcast (hybrid on/off) */}
+                <div className="xl:col-span-2">
+                    <WhatsAppSourcesSettings />
+                </div>
             </div>
 
             <AnimatePresence>

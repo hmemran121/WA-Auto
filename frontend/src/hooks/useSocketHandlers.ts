@@ -78,7 +78,10 @@ export const useSocketHandlers = ({
                         mediaPath: data.media_path,
                         mediaType: data.media_type,
                         quotedMsg: data.quotedMsg,
-                        metadata: data.metadata
+                        metadata: data.metadata,
+                        chatKind: data.chat_kind,
+                        senderName: data.sender_customer_name || data.sender_name || undefined,
+                        senderNumber: data.sender_number || undefined
                     };
                     return [newLog, ...prev];
                 });
@@ -140,7 +143,10 @@ export const useSocketHandlers = ({
                         mediaPath: data.media_path,
                         mediaType: data.media_type,
                         quotedMsg: data.quotedMsg,
-                        metadata: data.metadata
+                        metadata: data.metadata,
+                        chatKind: data.chat_kind,
+                        senderName: data.sender_customer_name || data.sender_name || undefined,
+                        senderNumber: data.sender_number || undefined
                     };
                     if (data.type !== 'sent' && onNewIncomingMessage) {
                         onNewIncomingMessage({
@@ -182,7 +188,10 @@ export const useSocketHandlers = ({
                             mediaPath: m.media_path || m.mediaPath,
                             mediaType: m.media_type || m.mediaType,
                             quotedMsg: m.quotedMsg || m.quoted_msg_body,
-                            metadata: m.metadata
+                            metadata: m.metadata,
+                            chatKind: m.chat_kind,
+                            senderName: m.sender_customer_name || m.sender_name || undefined,
+                            senderNumber: m.sender_number || undefined
                         };
                     });
 

@@ -104,6 +104,8 @@ const RULES = [
     R(WRITE, '/api/templates/**', any('templates.manage')),
     R(WRITE, '/api/templates', any('templates.manage')),
     R(GET, '/api/settings', any('settings.view')),
+    R(GET, '/api/wa-sources', any('settings.view')),
+    R(WRITE, '/api/wa-sources/**', any('settings.manage')),
     R(['POST'], '/api/settings', any('settings.manage')),
     R(GET, '/api/settings/scheduler', any('settings.view')),
     R(['PATCH'], '/api/settings/scheduler', any('settings.manage')),

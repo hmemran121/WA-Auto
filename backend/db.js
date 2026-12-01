@@ -873,6 +873,10 @@ const dbUtils = {
         if (!hasText && !hasMedia) {
             return { id: null, skipped: true };
         }
+        // A WhatsApp group id is never a customer (group chats go through core/messaging/sources.js)
+        if (require('./core/messaging/source-policy').looksLikeGroupKey(cleanNumber)) {
+            return { id: null, skipped: true };
+        }
 
         try { await dbUtils.syncCustomer(null, cleanNumber); } catch (e) { }
 
@@ -946,9 +950,13 @@ const dbUtils = {
     getMessages: () => {
         return new Promise((resolve, reject) => {
             db.all(`
-                SELECT m.*, m.quoted_msg_body as quotedMsg, c.name as contactName 
+                SELECT m.*, m.quoted_msg_body as quotedMsg, COALESCE(c.name, ws.name) as "contactName", -- quoted: PostgreSQL lowercases bare aliases
+                       sc.name as sender_customer_name
                 FROM messages m 
-                LEFT JOIN customers c ON m.number = c.number 
+                LEFT JOIN customers c ON m.number = c.number AND m.chat_kind = 'direct'
+                LEFT JOIN wa_sources ws ON ws.chat_key = m.number AND m.chat_kind <> 'direct'
+                LEFT JOIN customers sc ON sc.number = m.sender_number
+                WHERE wa_source_visible(m.chat_kind, m.number)
                 ORDER BY m.id DESC LIMIT 500
         `, (err, rows) => {
                 if (err) reject(err);
@@ -1053,10 +1061,14 @@ const dbUtils = {
                 }
 
                 let query = `
-                    SELECT m.*, m.quoted_msg_body as quotedMsg, c.name as contactName 
+                    SELECT m.*, m.quoted_msg_body as quotedMsg, COALESCE(c.name, ws.name) as "contactName", -- quoted: PostgreSQL lowercases bare aliases
+                           sc.name as sender_customer_name
                     FROM messages m 
-                    LEFT JOIN customers c ON m.number = c.number 
+                    LEFT JOIN customers c ON m.number = c.number AND m.chat_kind = 'direct'
+                    LEFT JOIN wa_sources ws ON ws.chat_key = m.number AND m.chat_kind <> 'direct'
+                    LEFT JOIN customers sc ON sc.number = m.sender_number
                     WHERE m.number = ?
+                      AND wa_source_visible(m.chat_kind, m.number)
                       AND ((m.text IS NOT NULL AND TRIM(m.text) != '') OR (m.media_path IS NOT NULL AND TRIM(m.media_path) != ''))
                 `;
                 const params = [cleanNumber];

@@ -55,6 +55,11 @@ export interface MessageLog {
   quotedMsg?: string;
   templateId?: string | number;
   metadata?: string;
+  /** 'direct' (customer chat) | 'group' | 'status' | 'channel' | 'broadcast' (WhatsApp sources) */
+  chatKind?: string;
+  /** Group chats: who wrote it (customer name when the number is a known customer) */
+  senderName?: string;
+  senderNumber?: string;
 }
 
 export enum AppTab {

@@ -70,7 +70,10 @@ export const useAppData = () => {
                     mediaType: m.media_type || m.mediaType,
                     reaction: m.reaction,
                     quotedMsg: m.quoted_msg_body || m.quotedMsg,
-                    metadata: m.metadata
+                    metadata: m.metadata,
+                    chatKind: m.chat_kind,
+                    senderName: m.sender_customer_name || m.sender_name || undefined,
+                    senderNumber: m.sender_number || undefined
                 })));
             } catch (err) {
                 console.error('Failed to fetch logs:', err);

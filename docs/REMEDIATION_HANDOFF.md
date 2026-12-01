@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **364/364 (30 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **377/377 (32 suites)** ·
 Frontend: type-check ratchet **54 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -38,9 +38,10 @@ and what is left. Keep it current at every checkpoint.
 | `f20cb91` | B-2 | Unified `core/orders/order-service.js` for OMS + fish (one transaction, rows locked): create (idempotent `idempotency_key`), status, manifest. **No new debt chains** (`due_added` 0), **no `previous_due` writes** (create, status, payments); a new order to the same open address is **added into that order** (same number) instead of merge+transfer; legacy merged ancestors can still be re-activated on cancel. Server pricing via new numeric `unit_price` (derived from plain price strings, strings untouched; operators get catalog price, managers may override, logged). Stock movements labelled `order_deduct` / `order_return` / `weight_adjustment` / `purchase`; fish stock by gross weight at creation, actual weight at `/manifest` gives a `weight_adjustment` in stock and ledger. Bangla memo from the ledger (`core/orders/memo.js`: today's total, previous due/credit, paid, total due; `GET /api/oms/orders/:id/memo` preview), financial timeline + DNA due from the ledger with running balance. `orders.packaging_charge` + `order_source` columns |
 | `11dd3d6` | B-3 | AI orders are drafts: the auto-reply hook calls `core/orders/ai-draft.js` instead of the legacy `db.addOrder`. Only items / quantities / address are taken from the AI (prices, totals, discounts and delivery from the LLM are dropped); items are matched to the catalog by name (Bangla/English, kg / gram / piece; an LLM product id is used only if its name matches; ambiguous names are not guessed) and priced by OrderService. Status `ai_draft`: no stock, no ledger. `orders.source_message_id` UNIQUE (one draft per WhatsApp message, also under retries / concurrency), `needs_review` when an item has no match/price. The customer gets a fixed Bangla reply listing what was understood, never a total. Staff confirm via `POST /api/oms/orders/:id/confirm-draft` (optional items / delivery / discount edits, then pending = stock + ledger) or cancel; drafts cannot skip to processing/shipped. Prompt: extraction schema without money, fixed ORDER MONEY RULE, quantity questions answered with unit rates only. `POST /api/ai-brain/orders` now uses OrderService. OMS UI: AI Drafts filter, Confirm / Reject. Type-check baseline 60 to 54 |
 | `26fa62c` | UX | Sidebar shows only the sections a role may use (`frontend/src/navPermissions.ts` mirrors the backend route rules; header Settings button and the active tab follow it); app-level campaign/message loads skipped for roles without access (no 403 noise). Checked in the browser on the test DB: operator 9 sections, accountant 8, superadmin all 19 |
+| _SRC_ | WhatsApp sources | Hybrid on/off for groups / status / channels / broadcast (Settings > WhatsApp Sources; migration `1765065600000_whatsapp_sources`). Groups: off / selected (per-group switch, new groups OFF) / all; per-group media switch (default off); status, channels, broadcast off by default. The worker drops switched-off sources **before** media download (`core/messaging/source-policy.js`, policy pushed by the hub); the hub re-checks. Group chats are stored as `messages.chat_kind='group'` with `sender_number/sender_name` (known customers marked), never as customers; the AI never replies in groups; staff replies go to the group jid. Data fix: group ids saved as customers before are converted (groups registered OFF, fake customers removed). Also: watchdog starts on `ready` (was restarted by every history fetch), readable media errors, one inbox sync at a time (UI + auto-request on ready used to double it), group history opens the group itself |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
-`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service` · `1764892800000_ai_draft_orders`.
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service` · `1764892800000_ai_draft_orders` · `1765065600000_whatsapp_sources`.
 
 ## 3. Locked decisions
 
@@ -85,7 +86,7 @@ must be changed from the public default before then.
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 8 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 9 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
    a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
    b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.
@@ -135,6 +136,7 @@ must be changed from the public default before then.
 **Phase D (SaaS later)**: composite `(tenant_id, …)` uniqueness, per-tenant WhatsApp workers, tenant onboarding/quotas, per-tenant AI keys, Postgres RLS, per-permission/per-tenant socket rooms, cookieless media subdomain.
 
 **Small follow-ups noted along the way**
+- WhatsApp sources: status updates are kept text-only in one "Status updates" chat; channel/status media is never downloaded. Group chats still show the customer side panel (order creation from a group chat is not blocked yet). Old WhatsApp-Web automation limits remain (Cloud API evaluation is P3).
 - Rollout: check `app_settings` keys `ai_funnel_rules` / `ai_stage3_template` / `ai_custom_instructions` on live (read-only). A saved custom text that tells the AI to state totals conflicts with B-3; the fixed ORDER MONEY RULE overrides it, but clean the text so the prompt is not contradictory.
 - AI draft matching uses product names only; add synonyms/aliases per product if staff see many `needs_review` drafts for common local names.
 - `db.addOrder` is unused since B-3 (delete in B-4).

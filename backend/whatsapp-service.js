@@ -40,6 +40,13 @@ try {
 }
 
 const phoneFormatter = require('./utils/phoneFormatter');
+const { DEFAULT_POLICY, classifyJid, isAllowed, shouldDownloadMedia } = require('./core/messaging/source-policy');
+
+// WhatsApp sources policy (Settings > WhatsApp sources), pushed by the hub. Until it arrives only
+// direct chats are accepted, so a group/status/channel can never leak in during start-up.
+let sourcePolicy = { ...DEFAULT_POLICY };
+const groupNameCache = new Map(); // group jid -> subject
+const describeError = (err) => (err && (err.message || err.name)) || (typeof err === 'object' ? JSON.stringify(err) : String(err));
 
 ffmpeg.setFfmpegPath(finalFfmpegPath);
 ffmpeg.setFfprobePath(finalFfprobePath);
@@ -567,6 +574,40 @@ socket.on('disconnect', () => {
     console.log('[WA-Service] Disconnected from API Hub. Reconnecting...');
 });
 
+socket.on('service_source_policy', (policy) => {
+    if (!policy || typeof policy !== 'object') return;
+    sourcePolicy = { ...DEFAULT_POLICY, ...policy, allowedGroups: policy.allowedGroups || {} };
+    const groups = sourcePolicy.groups === 'selected' ? `${Object.keys(sourcePolicy.allowedGroups).length} selected` : sourcePolicy.groups;
+    console.log(`[WA-Service] Source policy: groups=${groups}, status=${sourcePolicy.status}, channels=${sourcePolicy.channels}, broadcast=${sourcePolicy.broadcast}`);
+});
+
+// Groups / channels this account is in, for the Settings list (new ones are registered OFF by the hub)
+socket.on('service_list_sources', async () => {
+    try {
+        if (!client?.pupPage || lastState.state !== 'ready') return socket.emit('service_sources_result', { sources: [] });
+        const sources = await client.pupPage.evaluate(() => {
+            const out = [];
+            const models = window.Store?.Chat?.getModelsArray ? window.Store.Chat.getModelsArray() : [];
+            for (const c of models) {
+                const jid = c?.id?._serialized || '';
+                if (jid.endsWith('@g.us') || jid.endsWith('@newsletter')) {
+                    out.push({ jid, name: c.formattedTitle || c.name || c.groupMetadata?.subject || null });
+                }
+            }
+            return out;
+        });
+        const mapped = sources.map((src) => {
+            const { kind, chatKey } = classifyJid(src.jid);
+            if (src.name) groupNameCache.set(src.jid, src.name);
+            return { jid: src.jid, chatKey, kind, name: src.name };
+        });
+        socket.emit('service_sources_result', { sources: mapped });
+    } catch (err) {
+        console.error('[WA-Service] Could not list groups/channels:', describeError(err));
+        socket.emit('service_sources_result', { sources: [] });
+    }
+});
+
 console.log('[WA-Service] Starting WhatsApp Service...');
 
 client.on('qr', async (qr) => {
@@ -603,6 +644,7 @@ client.on('ready', async () => {
     }
 
     updateState('ready', accountInfo);
+    startWatchdog();
 });
 
 client.on('authenticated', () => {
@@ -642,6 +684,12 @@ client.on('auth_failure', (msg) => {
 });
 
 client.on('message', async (msg) => {
+    // Source filter FIRST: switched-off groups/status/channels/broadcasts cost nothing (no media
+    // download, no contact lookup) and never reach the hub.
+    const source = classifyJid(msg.from);
+    if (!isAllowed(sourcePolicy, source.kind, source.jid)) return;
+    if (source.kind !== 'direct') return forwardSourceMessage(msg, source);
+
     console.log('[WA-Service] Message received from:', msg.from);
     let from = await resolveRealPhoneNumber(msg.from, msg);
     const text = msg.body;
@@ -670,7 +718,7 @@ client.on('message', async (msg) => {
                 };
             }
         } catch (err) {
-            console.error('[WA-Service] Media download error:', err);
+            console.error(`[WA-Service] Media download failed (direct chat, type=${msg.type}, id=${msg.id?.id}): ${describeError(err)}`);
         }
     }
 
@@ -717,6 +765,50 @@ client.on('message', async (msg) => {
 
 /* Button/Carousel response handler removed */
 
+/** Group / status / channel / broadcast message that the policy allows: forward with sender + chat info. */
+const forwardSourceMessage = async (msg, source) => {
+    try {
+        const authorJid = msg.author || msg.id?.participant?._serialized || null;
+        const senderNumber = authorJid ? await resolveRealPhoneNumber(authorJid, msg) : null;
+        let chatName = groupNameCache.get(source.jid) || null;
+        if (!chatName && source.kind === 'group') {
+            try { chatName = (await msg.getChat())?.name || null; } catch (e) { /* name is optional */ }
+            if (chatName) groupNameCache.set(source.jid, chatName);
+        }
+        let mediaData = null;
+        if (msg.hasMedia && shouldDownloadMedia(sourcePolicy, source.kind, source.jid)) {
+            try {
+                const media = await msg.downloadMedia();
+                if (media) mediaData = { mimetype: media.mimetype, data: media.data };
+            } catch (err) {
+                console.error(`[WA-Service] Media download failed (${source.kind} ${source.chatKey}, type=${msg.type}, id=${msg.id?.id}): ${describeError(err)}`);
+            }
+        }
+        const label = { image: '📷 Photo', video: '🎥 Video', audio: '🎵 Voice message', ptt: '🎵 Voice message', document: '📄 Document', sticker: '🏷️ Sticker' };
+        const text = msg.body || (msg.hasMedia && !mediaData ? (label[msg.type] || '📎 Media') : '');
+        if (!text && !mediaData) return;
+        let quotedMsg = null;
+        if (msg.hasQuotedMsg) {
+            try { quotedMsg = (await msg.getQuotedMessage())?.body || null; } catch (e) { /* optional */ }
+        }
+        emitOrQueueMessage('service_new_message', {
+            chatKind: source.kind,
+            chatKey: source.chatKey,
+            jid: source.jid,
+            chatName,
+            from: source.chatKey,
+            text,
+            whatsappId: msg.id._serialized,
+            media: mediaData,
+            senderNumber: senderNumber || null,
+            senderName: msg._data?.notifyName || null,
+            quotedMsg,
+        });
+    } catch (err) {
+        console.error(`[WA-Service] ${source.kind} message error: ${describeError(err)}`);
+    }
+};
+
 client.on('message_reaction', async (reaction) => {
     console.log('[WA-Service] Message reaction received');
     socket.emit('service_message_reaction', {
@@ -728,6 +820,16 @@ client.on('message_reaction', async (reaction) => {
 
 client.on('message_create', async (msg) => {
     if (msg.fromMe) {
+        // Typed on the phone into a group/channel: store it only if that source is switched on
+        const target = classifyJid(msg.to?._serialized || msg.to);
+        if (target.kind !== 'direct') {
+            if (!isAllowed(sourcePolicy, target.kind, target.jid)) return;
+            socket.emit('service_outgoing_message_created', {
+                chatKind: target.kind, chatKey: target.chatKey, jid: target.jid,
+                whatsappId: msg.id?._serialized || msg.id?.id, body: msg.body, ack: msg.ack || 1, timestamp: msg.timestamp,
+            });
+            return;
+        }
         try {
             let recipient = msg.to ? await resolveRealPhoneNumber(msg.to, msg) : '';
             socket.emit('service_outgoing_message_created', {
@@ -1689,12 +1791,12 @@ socket.on('service_fetch_more_history', async (data) => {
         return;
     }
 
-    const { chatId, rawChatId, lastMsgId, beforeTimestamp, limit = 40 } = data;
+    const { chatId, rawChatId, lastMsgId, beforeTimestamp, limit = 40, jid: sourceJid = null, chatKind = 'direct' } = data;
     console.log(`[WA-Service] Fetching ${limit} messages for ${chatId}${lastMsgId ? ' before ' + lastMsgId : (beforeTimestamp ? ' before ' + beforeTimestamp : ' (latest)')}`);
 
     try {
         const cleanNumber = phoneFormatter.formatNumber(chatId) || String(chatId).replace(/[^\d]/g, '');
-        const finalChatId = await resolveChatId(chatId);
+        const finalChatId = sourceJid || await resolveChatId(chatId);
         
         console.log(`[WA-Service] History resolution: raw=${chatId}, clean=${cleanNumber}, finalJid=${finalChatId}`);
 
@@ -2007,7 +2109,9 @@ socket.on('service_fetch_more_history', async (data) => {
                             ack: m.ack !== undefined ? m.ack : (m.id?.fromMe ? (status === 'read' ? 3 : (status === 'delivered' ? 2 : 1)) : 3),
                             hasMedia: !!m.hasMedia,
                             mediaType: m.mimetype || null,
-                            filename: m.filename || null
+                            filename: m.filename || null,
+                            authorJid: m.author?._serialized || m.id?.participant?._serialized || null,
+                            authorName: m.notifyName || m.senderObj?.pushname || null
                         });
                     }
 
@@ -2031,6 +2135,15 @@ socket.on('service_fetch_more_history', async (data) => {
             if (browserResult?.success && Array.isArray(browserResult.messages)) {
                 console.log(`[WA-Service] ✅ Successfully fetched ${browserResult.messages.length} messages directly from WhatsApp Web`);
                 mappedMessages = browserResult.messages;
+                // Group history: resolve who wrote each message (LID -> phone) once per author
+                if (chatKind === 'group') {
+                    const authors = new Map();
+                    for (const m of mappedMessages) {
+                        if (!m.authorJid || authors.has(m.authorJid)) continue;
+                        authors.set(m.authorJid, await resolveRealPhoneNumber(m.authorJid).catch(() => null));
+                    }
+                    mappedMessages = mappedMessages.map((m) => ({ ...m, authorNumber: m.authorJid ? authors.get(m.authorJid) : null }));
+                }
             } else {
                 console.warn(`[WA-Service] WhatsApp Web store query returned 0 messages. Reason: ${browserResult?.reason || 'none'}`);
             }
@@ -2040,13 +2153,13 @@ socket.on('service_fetch_more_history', async (data) => {
 
         socket.emit('service_history_result', {
             success: true,
+            chatKind,
             chatId,
             rawChatId: rawChatId || chatId,
             messages: mappedMessages,
             debug: browserResult?.debug
         });
 
-        startWatchdog();
         flushQueue();
     } catch (err) {
         console.error('[WA-Service] History fetch error:', err);

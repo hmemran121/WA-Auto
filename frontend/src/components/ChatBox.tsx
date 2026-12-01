@@ -248,7 +248,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const activeChatList = Object.entries(chats)
         .filter(([phone]) => {
             if (!phone || phone.length < 7) return false;
-            if (phone.includes('status') || phone.includes('broadcast')) return false;
+            if (phone.includes('status@') || phone.includes('@broadcast')) return false; // raw jids; 'status-updates' is the Status chat
             if (/^[a-zA-Z]$/.test(phone)) return false;
             return chats[phone].length > 0;
         })
@@ -256,7 +256,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             const messages = messagesRaw as MessageLog[];
             const lastMsg = messages[messages.length - 1];
             const savedContact = contacts.find(c => normalizePhone(c.phone) === normalizePhone(phone) || c.phone === phone);
-            const displayName = savedContact?.name || lastMsg.contactName || phone || 'Unknown';
+            const kind = messages.find(m => m.chatKind && m.chatKind !== 'direct')?.chatKind;
+            const kindIcon = kind === 'group' ? '👥 ' : kind === 'status' ? '🟢 ' : kind === 'channel' ? '📢 ' : kind === 'broadcast' ? '📣 ' : '';
+            const displayName = kindIcon + (savedContact?.name || lastMsg.contactName || (kind === 'status' ? 'Status updates' : phone) || 'Unknown');
 
             return {
                 phone,
@@ -1264,6 +1266,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                         </div>
                                                     </div>
 
+                                                    {msg.type !== 'sent' && msg.chatKind && msg.chatKind !== 'direct' && (msg.senderName || msg.senderNumber) && (
+                                                        <div className="mb-1 text-[11px] font-bold text-wa-teal truncate">
+                                                            {msg.senderName || msg.senderNumber}
+                                                        </div>
+                                                    )}
                                                     {msg.quotedMsg && (
                                                         <div className="mb-2 p-3 bg-black/5 rounded-xl border-l-4 border-wa-teal text-xs italic opacity-80 line-clamp-2">
                                                             {msg.quotedMsg}

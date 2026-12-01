@@ -48,6 +48,7 @@ const SERVICE_EVENTS = new Set([
     'service_contacts_sync_result',
     'service_history_result',
     'service_inbox_chats_result',
+    'service_sources_result', // groups/channels the account is in (WhatsApp sources settings)
     'service_direct_inspect_chat_result',
     'service_delete_result',
     'service_registration_result',
