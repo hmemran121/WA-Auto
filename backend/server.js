@@ -71,7 +71,7 @@ const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
 const waSources = require('./core/messaging/sources');
-const { classifyJid, groupJidFromKey } = require('./core/messaging/source-policy');
+const { classifyJid, groupJidFromKey, looksLikeGroupKey } = require('./core/messaging/source-policy');
 const orderService = require('./core/orders/order-service');
 const { OrderInputError } = require('./core/orders/order-items');
 const { buildOrderMemo } = require('./core/orders/memo');
@@ -749,7 +749,22 @@ app.get('/api/location', async (req, res) => {
 // Non-direct chats are kept only when switched on in Settings > WhatsApp sources. They are stored as
 // their own chats (messages.chat_kind), never as customers, and the AI never answers them.
 const sourceRefreshWaiters = new Set();
-let inboxRequestAt = 0; // in-flight guard: one inbox sync at a time (UI used to ask twice)
+let inboxRequestAt = 0;       // in-flight guard: one inbox sync at a time
+let inboxCompletedAt = 0;     // cooldown: a finished sync is reused for 60 s
+let lastInboxChats = [];
+const INBOX_COOLDOWN_MS = 60 * 1000;
+const HISTORY_RETENTION_DAYS = 730; // Q6: message text is kept >= 2 years; older WhatsApp history is not imported
+
+// "Load older messages from the phone": manual and rate-limited (WhatsApp may flag aggressive syncing)
+const OLDER_HISTORY_PER_CHAT_MS = 60 * 1000;
+const OLDER_HISTORY_PER_HOUR = 10;
+const olderHistoryLastByChat = new Map();
+let olderHistoryWindow = [];
+const isTooOld = (ts) => {
+    const t = typeof ts === 'number' ? ts * 1000 : new Date(ts).getTime();
+    return Number.isFinite(t) && Date.now() - t > HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+};
+let lastLoggedServiceState = null;
 
 const handleSourceMessage = async (data) => {
     const { chatKind, chatKey, jid, text, whatsappId, media, senderNumber, senderName, chatName, quotedMsg, metadata } = data;
@@ -835,7 +850,10 @@ io.on('connection', async (socket) => {
 
     socket.on('service_status_update', (data) => {
         socket.isWaService = true;
-        console.log(`[Hub] Service Status Update: ${data.state}`);
+        if (data.state !== lastLoggedServiceState) {
+            console.log(`[Hub] Service Status Update: ${data.state}`);
+            lastLoggedServiceState = data.state;
+        }
         
         // Preserve accountInfo if not provided in the update
         const currentAccount = waStatus.accountInfo;
@@ -854,7 +872,7 @@ io.on('connection', async (socket) => {
             emitToService(io, 'service_list_sources', {});
             io.emit('ready');
             setTimeout(() => {
-                if (Date.now() - inboxRequestAt < 15000) return; // a browser already asked (in-flight guard)
+                if (Date.now() - inboxRequestAt < 15000 || Date.now() - inboxCompletedAt < INBOX_COOLDOWN_MS) return; // already asked / just synced
                 inboxRequestAt = Date.now();
                 console.log('[Hub] ⚡ WhatsApp ready: Auto-requesting active inbox threads...');
                 emitToService(io, 'service_get_inbox_chats', { limit: 80 });
@@ -1661,7 +1679,7 @@ io.on('connection', async (socket) => {
             try {
                 const saved = [];
                 for (const msg of messages) {
-                    if (!msg.text) continue;
+                    if (!msg.text || isTooOld(msg.timestamp)) continue;
                     const fromMe = !!msg.fromMe;
                     const senderNumber = fromMe ? null : (msg.authorNumber ? (phoneFormatter.formatNumber(msg.authorNumber) || msg.authorNumber) : null);
                     const row = await waSources.storeSourceMessage({
@@ -1672,7 +1690,7 @@ io.on('connection', async (socket) => {
                     });
                     if (row) saved.push({ ...row, phone: cleanNumber, sender_customer_name: await waSources.customerNameFor(senderNumber) });
                 }
-                io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: saved });
+                io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: saved, hasOlderOnPhone: !!data.hasOlderOnPhone });
             } catch (e) { console.error('[Hub] Group history store error:', e.message); }
             return;
         }
@@ -1680,6 +1698,7 @@ io.on('connection', async (socket) => {
         try {
             const savedMessages = [];
             for (const msg of messages) {
+                if (isTooOld(msg.timestamp)) continue; // outside the retention window (Q6)
                 let mediaPath = null;
                 if (msg.media) {
                     // Phase A-5 (C-4): server-generated name, never the payload's filename
@@ -1725,7 +1744,7 @@ io.on('connection', async (socket) => {
                 });
             }
 
-            io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: savedMessages });
+            io.emit('history_loaded', { chatId: cleanNumber, rawChatId: data.rawChatId || chatId, messages: savedMessages, hasOlderOnPhone: !!data.hasOlderOnPhone });
         } catch (err) {
             console.error('[Hub] History DB sync error:', err);
         }
@@ -1735,9 +1754,49 @@ io.on('connection', async (socket) => {
     socket.on('get-inbox-chats', (data) => {
         // In-flight guard: one inbox sync at a time (the UI asks on mount AND on connect)
         if (Date.now() - inboxRequestAt < 15000) return;
+        // Cooldown: a sync that finished < 60 s ago is reused (the manual Sync button sends force)
+        if (!(data && data.force) && Date.now() - inboxCompletedAt < INBOX_COOLDOWN_MS) {
+            socket.emit('inbox_chats_loaded', { chats: lastInboxChats, cached: true });
+            return;
+        }
         inboxRequestAt = Date.now();
         console.log('[Hub] Client requested inbox chats:', data);
         emitToService(io, 'service_get_inbox_chats', data || { limit: 80 });
+    });
+
+    socket.on('request-older-history', async (data = {}) => {
+        const chatKey = String(data.chatId || '').replace(/[^\d-]/g, '');
+        const answer = (status, message) => socket.emit('older_history_status', { chatId: chatKey, status, message });
+        if (!chatKey) return answer('error', 'Unknown chat');
+        if (waStatus.state !== 'ready') return answer('error', 'WhatsApp is not connected.');
+        const now = Date.now();
+        if (now - (olderHistoryLastByChat.get(chatKey) || 0) < OLDER_HISTORY_PER_CHAT_MS) {
+            return answer('limited', 'Please wait a minute before asking the phone again for this chat.');
+        }
+        olderHistoryWindow = olderHistoryWindow.filter((t) => now - t < 60 * 60 * 1000);
+        if (olderHistoryWindow.length >= OLDER_HISTORY_PER_HOUR) {
+            return answer('limited', `At most ${OLDER_HISTORY_PER_HOUR} phone history requests per hour.`);
+        }
+        const source = await waSources.sourceByKey(chatKey).catch(() => null);
+        if (source && !(await waSources.allowedNow(source.kind, source.jid))) return answer('error', 'This source is switched off.');
+        olderHistoryLastByChat.set(chatKey, now);
+        olderHistoryWindow.push(now);
+        answer('requested', 'Asking the phone for older messages…');
+        emitToService(io, 'service_request_older_history', {
+            chatId: chatKey, ...(source ? { jid: source.jid } : {}), requestId: `${chatKey}:${now}`,
+        });
+    });
+
+    socket.on('service_older_history_result', (data = {}) => {
+        const chatKey = String(data.chatId || '');
+        const messages = {
+            done: 'Older messages arrived from the phone.',
+            pending: 'The phone has not answered yet (is it online?). Try again in a minute.',
+            end: 'This is the beginning of the chat.',
+            unavailable: 'This WhatsApp Web version cannot fetch older messages.',
+            error: data.reason || 'Could not fetch older messages.',
+        };
+        io.emit('older_history_status', { chatId: chatKey, status: data.status || 'error', message: messages[data.status] || messages.error });
     });
 
     socket.on('service_sources_result', async (data) => {
@@ -1754,8 +1813,12 @@ io.on('connection', async (socket) => {
     });
 
     socket.on('service_inbox_chats_result', async (data) => {
-        const { success, chats, error } = data;
+        const { success, error } = data;
         inboxRequestAt = 0;
+        // 1:1 chats only: a group must never become a customer (recognised by jid, not by isGroup)
+        const chats = Array.isArray(data.chats)
+            ? data.chats.filter((c) => !String(c.chatId || '').endsWith('@g.us') && !looksLikeGroupKey(c.phone))
+            : null;
         if (!success || !Array.isArray(chats)) {
             io.emit('inbox_chats_error', { error: error || 'Failed to fetch chats' });
             return;
@@ -1789,6 +1852,8 @@ io.on('connection', async (socket) => {
                 }
             }
 
+            inboxCompletedAt = Date.now();
+            lastInboxChats = chats;
             io.emit('inbox_chats_loaded', { chats });
             io.emit('data_refreshed');
         } catch (err) {

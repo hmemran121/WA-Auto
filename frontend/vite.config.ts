@@ -6,7 +6,7 @@ export default defineConfig(() => {
     return {
       server: {
         port: 3000,
-        host: '0.0.0.0',
+        host: process.env.VITE_HOST || 'localhost', // LAN access only when VITE_HOST is set
         strictPort: true,
         proxy: {
           '/api': {

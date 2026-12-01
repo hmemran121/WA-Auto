@@ -178,6 +178,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     /* activeButtons state removed */
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [hasMoreHistory, setHasMoreHistory] = useState(true);
+    // Older messages that exist only on the phone (manual, best effort): idle | asking | info | end
+    const [phoneHistory, setPhoneHistory] = useState<{ state: 'idle' | 'asking' | 'info' | 'end'; message?: string }>({ state: 'idle' });
     const [aiStatus, setAiStatus] = useState({ ai_paused: 0, handover_requested: 0 });
     const [profileData, setProfileData] = useState<any>(null);
     const [isFetchingProfile, setIsFetchingProfile] = useState(false);
@@ -225,7 +227,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const handleSyncInbox = () => {
         if (!socket || !isConnected || isSyncingInbox) return;
         setIsSyncingInbox(true);
-        socket.emit('get-inbox-chats', { limit: 80 });
+        socket.emit('get-inbox-chats', { limit: 80, force: true });
         setTimeout(() => setIsSyncingInbox(false), 5000); // Failsafe unlock
     };
 
@@ -346,6 +348,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     useEffect(() => {
         setLoadingHistory(false);
         setHasMoreHistory(true);
+        setPhoneHistory({ state: 'idle' });
         recentFetchIdRef.current = null;
         scrollAnchoringRef.current = null;
         
@@ -576,6 +579,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         socket.on('history_loaded', handleHistoryLoaded);
         socket.on('history_error', handleHistoryError);
 
+        const handleOlderHistoryStatus = (data: { chatId: string; status: string; message?: string }) => {
+            if (normalizePhone(data.chatId) !== normalizePhone(selectedChat)) return;
+            if (data.status === 'requested') {
+                setPhoneHistory({ state: 'asking', message: data.message });
+            } else if (data.status === 'done') {
+                // New older messages are now in WhatsApp Web: load them like a normal scroll-up
+                setPhoneHistory({ state: 'info', message: 'পুরোনো মেসেজ এসেছে — উপরে স্ক্রল করুন বা "Click or Scroll up" চাপুন।' });
+                recentFetchIdRef.current = null;
+                setHasMoreHistory(true);
+            } else if (data.status === 'end') {
+                setPhoneHistory({ state: 'end', message: data.message });
+            } else {
+                setPhoneHistory({ state: 'info', message: data.message });
+            }
+        };
+        socket.on('older_history_status', handleOlderHistoryStatus);
+
         socket.on('handover_alert', (data: { number: string, name: string }) => {
             if (data.number === selectedChat) {
                 setAiStatus(prev => ({ ...prev, handover_requested: 1 }));
@@ -592,6 +612,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         return () => {
             socket.off('history_loaded', handleHistoryLoaded);
             socket.off('history_error', handleHistoryError);
+            socket.off('older_history_status', handleOlderHistoryStatus);
             socket.off('handover_alert');
         };
     }, [selectedChat, socket]);
@@ -1154,6 +1175,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     >
                                         {hasMoreHistory ? 'Click or Scroll up for more' : 'End-to-End Encrypted'}
                                     </button>
+                                )}
+                                {!loadingHistory && !hasMoreHistory && phoneHistory.state !== 'end' && (
+                                    <button
+                                        onClick={() => {
+                                            if (!socket || !selectedChat || phoneHistory.state === 'asking') return;
+                                            setPhoneHistory({ state: 'asking', message: 'ফোন থেকে পুরোনো মেসেজ আনা হচ্ছে…' });
+                                            socket.emit('request-older-history', { chatId: normalizePhone(selectedChat) || selectedChat });
+                                        }}
+                                        disabled={phoneHistory.state === 'asking'}
+                                        title="Best effort: the phone must be online; WhatsApp sends older messages in small batches."
+                                        className="mt-2 px-4 py-1.5 bg-white/80 rounded-xl text-[11px] font-bold text-wa-teal border border-wa-teal/30 shadow-sm hover:bg-wa-teal/10 transition-all disabled:opacity-60"
+                                    >
+                                        {phoneHistory.state === 'asking' ? 'ফোন থেকে আনা হচ্ছে…' : '📱 ফোন থেকে পুরোনো মেসেজ আনুন'}
+                                    </button>
+                                )}
+                                {phoneHistory.message && phoneHistory.state !== 'asking' && (
+                                    <span className="mt-1 block text-[10px] text-gray-500">{phoneHistory.message}</span>
                                 )}
                             </div>
 

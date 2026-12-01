@@ -873,8 +873,9 @@ const dbUtils = {
         if (!hasText && !hasMedia) {
             return { id: null, skipped: true };
         }
-        // A WhatsApp group id is never a customer (group chats go through core/messaging/sources.js)
-        if (require('./core/messaging/source-policy').looksLikeGroupKey(cleanNumber)) {
+        // A WhatsApp group id is never a customer (group chats go through core/messaging/sources.js),
+        // and neither is something that is not a phone number at all ('0', '')
+        if (require('./core/messaging/source-policy').looksLikeGroupKey(cleanNumber) || !/^\d{6,}$/.test(String(cleanNumber || ''))) {
             return { id: null, skipped: true };
         }
 
@@ -1302,6 +1303,10 @@ const dbUtils = {
     },
     syncCustomer: (name, number) => {
         const cleanNumber = formatNumber(number);
+        // Groups and non-numbers are never customers (see core/messaging/source-policy.js)
+        if (require('./core/messaging/source-policy').looksLikeGroupKey(cleanNumber) || !/^\d{6,}$/.test(String(cleanNumber || ''))) {
+            return Promise.resolve({ id: null, action: 'skipped' });
+        }
         return new Promise((resolve, reject) => {
             // First, find if we have this number
             db.get('SELECT * FROM customers WHERE number = ?', [cleanNumber], (err, row) => {

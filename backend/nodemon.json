@@ -10,7 +10,11 @@
         "scratch/**",
         "tmp/**",
         "*.log",
-        "debug.log"
+        "debug.log",
+        "reports/**",
+        "backups/**",
+        "tests/**",
+        "coverage/**"
     ],
     "ext": "js,jsx,json,ts,tsx",
     "delay": "2000"

@@ -26,6 +26,7 @@ const BROWSER_EVENTS = Object.freeze({
     get_status: 'dashboard.view',
     'get-inbox-chats': 'chat.view',
     'fetch-more-history': 'chat.view',
+    'request-older-history': 'chat.view', // ask the phone for older messages (rate-limited)
     'send-message': 'chat.send',
     'send-reaction': 'chat.send',
     'restart-service': 'whatsapp.manage',
@@ -49,6 +50,7 @@ const SERVICE_EVENTS = new Set([
     'service_history_result',
     'service_inbox_chats_result',
     'service_sources_result', // groups/channels the account is in (WhatsApp sources settings)
+    'service_older_history_result',
     'service_direct_inspect_chat_result',
     'service_delete_result',
     'service_registration_result',

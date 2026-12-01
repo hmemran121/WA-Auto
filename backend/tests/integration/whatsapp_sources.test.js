@@ -153,17 +153,25 @@ test('legacy path: a group id never becomes a customer', async () => {
     expect(cust.rows[0].n).toBe(0);
 });
 
-test('only one inbox sync at a time', async () => {
+test('inbox sync: no second request while one is running or within 60 s; manual sync forces', async () => {
     const before = inboxRequests;
-    browser.emit('get-inbox-chats', { limit: 80 });
-    browser.emit('get-inbox-chats', { limit: 80 });
+    browser.emit('get-inbox-chats', { limit: 80, force: true }); // (the automatic one finished in beforeAll)
+    browser.emit('get-inbox-chats', { limit: 80, force: true }); // in flight: dropped
     await new Promise((r) => setTimeout(r, 300));
     expect(inboxRequests - before).toBe(1);
-    worker.emit('service_inbox_chats_result', { success: true, chats: [] }); // releases the guard
+    worker.emit('service_inbox_chats_result', { success: true, chats: [] });
     await new Promise((r) => setTimeout(r, 200));
-    browser.emit('get-inbox-chats', { limit: 80 });
+
+    const cached = new Promise((resolve) => browser.once('inbox_chats_loaded', resolve));
+    browser.emit('get-inbox-chats', { limit: 80 }); // within the cooldown: answered from cache
+    expect(await cached).toMatchObject({ cached: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(inboxRequests - before).toBe(1);
+
+    browser.emit('get-inbox-chats', { limit: 80, force: true }); // manual Sync button
     await new Promise((r) => setTimeout(r, 300));
     expect(inboxRequests - before).toBe(2);
+    worker.emit('service_inbox_chats_result', { success: true, chats: [] });
 });
 
 test('refresh asks the worker for its groups and returns the list', async () => {

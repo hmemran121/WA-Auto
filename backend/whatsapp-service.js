@@ -48,6 +48,27 @@ let sourcePolicy = { ...DEFAULT_POLICY };
 const groupNameCache = new Map(); // group jid -> subject
 const describeError = (err) => (err && (err.message || err.name)) || (typeof err === 'object' ? JSON.stringify(err) : String(err));
 
+// Some media messages carry the JPEG thumbnail as base64 in `body`: never store that as text.
+const BASE64_BODY = /^(\/9j\/|iVBORw0KGgo|UklGR)[A-Za-z0-9+/=\s]{200,}$/;
+const cleanBody = (msg) => {
+    const body = typeof msg?.body === 'string' ? msg.body : '';
+    if (!body) return '';
+    if (msg.hasMedia && (BASE64_BODY.test(body) || (body.length > 1000 && !/\s/.test(body)))) return '';
+    return body;
+};
+
+// Messages dropped because their source is switched off: one summary line every 5 minutes.
+const filteredCounts = {};
+setInterval(() => {
+    const parts = Object.entries(filteredCounts).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`);
+    if (parts.length) console.log(`[WA-Service] Filtered (switched off in Settings) in the last 5 min: ${parts.join(', ')}`);
+    Object.keys(filteredCounts).forEach((k) => { filteredCounts[k] = 0; });
+}, 5 * 60 * 1000).unref();
+
+// phone number -> resolved jid (often @lid): avoids a WhatsApp lookup on every history request
+const jidCache = new Map();
+const JID_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
 ffmpeg.setFfmpegPath(finalFfmpegPath);
 ffmpeg.setFfprobePath(finalFfprobePath);
 
@@ -687,12 +708,15 @@ client.on('message', async (msg) => {
     // Source filter FIRST: switched-off groups/status/channels/broadcasts cost nothing (no media
     // download, no contact lookup) and never reach the hub.
     const source = classifyJid(msg.from);
-    if (!isAllowed(sourcePolicy, source.kind, source.jid)) return;
+    if (!isAllowed(sourcePolicy, source.kind, source.jid)) {
+        filteredCounts[source.kind] = (filteredCounts[source.kind] || 0) + 1;
+        return;
+    }
     if (source.kind !== 'direct') return forwardSourceMessage(msg, source);
 
     console.log('[WA-Service] Message received from:', msg.from);
     let from = await resolveRealPhoneNumber(msg.from, msg);
-    const text = msg.body;
+    const text = cleanBody(msg);
 
     let notifyName = msg._data?.notifyName || null;
     try {
@@ -785,7 +809,7 @@ const forwardSourceMessage = async (msg, source) => {
             }
         }
         const label = { image: '📷 Photo', video: '🎥 Video', audio: '🎵 Voice message', ptt: '🎵 Voice message', document: '📄 Document', sticker: '🏷️ Sticker' };
-        const text = msg.body || (msg.hasMedia && !mediaData ? (label[msg.type] || '📎 Media') : '');
+        const text = cleanBody(msg) || (msg.hasMedia && !mediaData ? (label[msg.type] || '📎 Media') : '');
         if (!text && !mediaData) return;
         let quotedMsg = null;
         if (msg.hasQuotedMsg) {
@@ -989,11 +1013,14 @@ const resolveChatId = async (id) => {
     // 2. Format phone number to international standard (e.g. 017... -> 88017...)
     const pureNumber = phoneFormatter.formatNumber(rawDigits) || rawDigits;
 
-    // 3. Proactive Resolution via whatsapp-web.js getNumberId
+    // 3. Proactive Resolution via whatsapp-web.js getNumberId (cached: one lookup per number per 6 h)
+    const cached = jidCache.get(pureNumber);
+    if (cached && Date.now() - cached.at < JID_CACHE_TTL_MS) return cached.jid;
     try {
         const numberId = await client.getNumberId(pureNumber);
         if (numberId && numberId._serialized) {
             console.log(`[WA-PRO] JID Resolved via getNumberId: ${cleanId} -> ${numberId._serialized}`);
+            jidCache.set(pureNumber, { jid: numberId._serialized, at: Date.now() });
             return numberId._serialized;
         }
     } catch (e) {
@@ -1535,6 +1562,47 @@ socket.on('service_send_message', async (data) => {
     await handleSendMessage(data);
 });
 
+// Older messages that exist only on the phone ("get older messages from your phone" in WhatsApp
+// Web): ask the phone for them, wait up to 15 s, report. Manual and rate-limited by the hub.
+socket.on('service_request_older_history', async (data = {}) => {
+    const { chatId, jid = null, requestId } = data;
+    const reply = (r) => socket.emit('service_older_history_result', { chatId, requestId, ...r });
+    if (lastState.state !== 'ready' || !client?.pupPage) return reply({ status: 'error', reason: 'WhatsApp is not connected' });
+    try {
+        const target = jid || await resolveChatId(chatId);
+        if (!target) return reply({ status: 'error', reason: 'Unknown chat' });
+        const res = await client.pupPage.evaluate(async (targetJid) => {
+            try {
+                if (!window.Store?.Chat || !window.Store?.HistorySync?.sendPeerDataOperationRequest) {
+                    return { status: 'unavailable', reason: 'History sync is not available in this WhatsApp Web version' };
+                }
+                const wid = window.Store.WidFactory.createWid(targetJid);
+                const chat = window.Store.Chat.get(wid) || (await window.Store.Chat.find(wid));
+                if (!chat) return { status: 'error', reason: 'Chat not found' };
+                const before = chat.msgs?.length || 0;
+                if (chat.endOfHistoryTransferType !== 0) {
+                    return { status: 'end', before, endOfHistoryTransferType: chat.endOfHistoryTransferType };
+                }
+                await window.Store.HistorySync.sendPeerDataOperationRequest(3, { chatId: chat.id });
+                const started = Date.now();
+                while (Date.now() - started < 15000) {
+                    await new Promise((r) => setTimeout(r, 1500));
+                    try { await window.Store.ConversationMsgs.loadEarlierMsgs(chat, chat.msgs); } catch (e) { /* retried */ }
+                    if ((chat.msgs?.length || 0) > before) break;
+                }
+                const after = chat.msgs?.length || 0;
+                return { status: after > before ? 'done' : 'pending', before, after, endOfHistoryTransferType: chat.endOfHistoryTransferType };
+            } catch (e) {
+                return { status: 'error', reason: (e && e.message) || String(e) };
+            }
+        }, target);
+        console.log(`[WA-Service] Older history for ${chatId}: ${res.status} (${res.before ?? '?'} -> ${res.after ?? '?'}, endType=${res.endOfHistoryTransferType})${res.reason ? ` - ${res.reason}` : ''}`);
+        reply(res);
+    } catch (err) {
+        reply({ status: 'error', reason: describeError(err) });
+    }
+});
+
 socket.on('service_send_reaction', async (data) => {
     const { messageId, reaction } = data;
     try {
@@ -1580,7 +1648,7 @@ socket.on('service_sync_contacts', async (data = {}) => {
             const chats = await client.getChats();
             // Filter out groups and retrieve contacts for each chat
             const chatContacts = await Promise.all(chats.map(async chat => {
-                if (chat.isGroup) return null;
+                if (chat.isGroup || String(chat.id?._serialized || '').endsWith('@g.us')) return null;
                 try {
                     return await chat.getContact();
                 } catch (err) {
@@ -1592,7 +1660,7 @@ socket.on('service_sync_contacts', async (data = {}) => {
             contacts = await client.getContacts();
         }
 
-        const validContacts = contacts.filter(c => (c.isMyContact || c.name || c.pushname || c.id?.user) && !c.isGroup && (c.number || c.id?.user));
+        const validContacts = contacts.filter(c => (c.isMyContact || c.name || c.pushname || c.id?.user) && !c.isGroup && !String(c.id?._serialized || '').endsWith('@g.us') && (c.number || c.id?.user));
 
         // --- HYBRID INTELLIGENT DEDUPLICATION ---
         const contactGroups = new Map(); // Name -> Array of Contacts
@@ -1687,7 +1755,8 @@ socket.on('service_get_inbox_chats', async (data = {}) => {
                     for (const c of models) {
                         if (!c || c.isGroup) continue;
                         const wid = c.id?._serialized || '';
-                        if (wid.includes('broadcast') || wid.includes('newsletter')) continue;
+                        // Only 1:1 chats: c.isGroup is not reliable in current WhatsApp Web, the jid suffix is
+                        if (!wid.endsWith('@c.us') && !wid.endsWith('@lid')) continue;
 
                         let lastMsg = null;
                         if (c.lastReceivedKey) {
@@ -1916,6 +1985,7 @@ socket.on('service_fetch_more_history', async (data) => {
                         return -1;
                     };
 
+                    const loadErrors = []; // reported in the debug meta (a failure is not 'end of chat')
                     // 2. Open chat bottom to trigger lazy load in WhatsApp Web if not loaded
                     if (c && window.Store.Cmd?.openChatBottom) {
                         try {
@@ -1935,7 +2005,7 @@ socket.on('service_fetch_more_history', async (data) => {
                                     if (res && Array.isArray(res.msgs)) return res.msgs.length;
                                     if (res && typeof res === 'object') return 1;
                                 }
-                            } catch (e) {}
+                            } catch (e) { loadErrors.push(String((e && e.message) || e)); }
                             try {
                                 if (typeof chat.loadEarlierMsgs === 'function') {
                                     const res = await chat.loadEarlierMsgs();
@@ -1943,14 +2013,14 @@ socket.on('service_fetch_more_history', async (data) => {
                                     if (res && Array.isArray(res.msgs)) return res.msgs.length;
                                     return 1;
                                 }
-                            } catch (e) {}
+                            } catch (e) { loadErrors.push(String((e && e.message) || e)); }
                             try {
                                 if (window.Store.ConversationMsgs?.loadEarlierMsgs) {
                                     const res = await window.Store.ConversationMsgs.loadEarlierMsgs({ chat });
                                     if (Array.isArray(res)) return res.length;
                                     if (res && Array.isArray(res.msgs)) return res.msgs.length;
                                 }
-                            } catch (e) {}
+                            } catch (e) { loadErrors.push(String((e && e.message) || e)); }
                             return 0;
                         };
 
@@ -2119,6 +2189,9 @@ socket.on('service_fetch_more_history', async (data) => {
                         cFound: !!c,
                         cId: c?.id?._serialized,
                         cMsgsCount: c?.msgs?.length,
+                        // 0 = the phone has older messages that WhatsApp Web has not received yet
+                        endOfHistoryTransferType: c?.endOfHistoryTransferType,
+                        loadErrors: loadErrors.slice(0, 3),
                         returnedCount: results.length
                     };
 
@@ -2130,6 +2203,9 @@ socket.on('service_fetch_more_history', async (data) => {
 
             if (browserResult?.debug) {
                 console.log('[WA-Service] 🔬 Store Debug Meta:', JSON.stringify(browserResult.debug));
+                if (browserResult.debug.loadErrors && browserResult.debug.loadErrors.length) {
+                    console.warn(`[WA-Service] Loading earlier messages failed: ${browserResult.debug.loadErrors.join(' | ')}`);
+                }
             }
 
             if (browserResult?.success && Array.isArray(browserResult.messages)) {
@@ -2154,6 +2230,7 @@ socket.on('service_fetch_more_history', async (data) => {
         socket.emit('service_history_result', {
             success: true,
             chatKind,
+            hasOlderOnPhone: browserResult?.debug?.endOfHistoryTransferType === 0,
             chatId,
             rawChatId: rawChatId || chatId,
             messages: mappedMessages,
