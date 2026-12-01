@@ -107,7 +107,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - B-6 Real coverage gate (services/repositories/scheduler); strengthen `oms_production_integrity` (logs instead of asserting); bundle code-splitting (2.1 MB).
 - B-7 Cleanup: 39 one-off scripts in `backend/`, `tmp/`, committed `coverage/`, dead `QRCodeView.jsx`; `crawler_frontier` unique `(process_id, url_hash)`.
 
-**Phase C (VPS go-live)**
+**Phase C (VPS go-live)** — detailed plan, findings and open decisions in `docs/PHASE_C_PLAN.md` (draft for approval). B-4/B-5/B-6 deferred until after go-live.
 - C-1 Linux Chromium lifecycle (orphan cleanup is Windows-only today), non-root `wa` user, Chromium sandbox, `pm2-logrotate`.
 - C-2 nginx headers at server level, CSP, certbot order.
 - C-3 Backups: `wal-g` to R2/B2 + nightly `pg_dump -Fc | age`, `pipefail`, uploads sync, monthly restore test.
