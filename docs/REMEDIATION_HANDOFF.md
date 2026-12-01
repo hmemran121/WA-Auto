@@ -1,0 +1,98 @@
+# WA-Auto remediation — living handoff
+
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **252/252 (23 suites)** ·
+Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
+
+Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
+and what is left. Keep it current at every checkpoint.
+
+---
+
+## 1. Ground rules (unchanged since Phase 0)
+
+- **Tests only touch `wa_auto_test`.** `core/database/test-db-guard.js` makes `db-pg.js` refuse any
+  non-`*_test` DB under Jest. `npm test` rebuilds `wa_auto_test` from `backend/migrations/` + fixtures.
+- **Never touch the live DB (`wa_auto_prod`) or `backend/.wwebjs_auth`.** Read-only checks only
+  (`SET default_transaction_read_only = on`). Never start the real WhatsApp worker.
+- `npm run db:migrate` targets the DB in `backend/.env` (= live). Only run it with an explicit
+  `PG_DATABASE=wa_auto_test` during development. `down` is blocked unless `ALLOW_MIGRATE_DOWN=1`.
+- Dev preview against the test DB: `.claude/launch.json` (`backend-testdb`, `frontend`), uncommitted.
+- Verify at each checkpoint: `npm test` (backend), `npm run typecheck:ratchet` + `vite build` (frontend).
+- Quarantine / known failures: `backend/tests/QUARANTINE.md`.
+
+## 2. Completed checkpoints
+
+| Commit | Slice | Summary |
+|---|---|---|
+| `54a7455` | Phase 0 | Test-DB guard, `node-pg-migrate` baseline (identical to live schema), quarantine, CI (`.github/workflows/ci.yml`), frontend tsconfig + type-check ratchet |
+| `576c1a2` | A slice 1 | Real PG transactions through the adapter (C-9), NUMERIC stock/totals (N-2/N-3), explicit upserts (C-10), SQLite date translation (I-5), JSONB parsing, OMS merge `oldItems` fix |
+| `b830f68` | A-1 | Same-origin frontend: 216 hardcoded `localhost:3001` URLs → `apiFetch` + relative paths, `/api/*` aliases for legacy routes, single shared socket, Vite proxy |
+| `caa471b` | A-2 + A-3 | HttpOnly cookie sessions, rotating refresh tokens with reuse detection, CSRF header, login rate limit; permission map + default-deny route gate for all 195 routes (C-5/C-6/C-7 fixed) |
+| `9111f12` | A-4 | Authenticated Socket.io (user cookie / worker service token), origin check, per-event policy, worker-only commands; fish memos sent `message` instead of `text` (fixed) |
+| `3351a90` | A-5 | Media paths confined to `uploads/` (C-3), server-generated filenames (C-4), upload allowlist + size limit (C-8), authenticated `/uploads` + safe headers, nginx proxies `/uploads` |
+| `6ce74b1` | A-7 | Order-independent sent-message storage (unique `whatsapp_id`, forward-only status, correlation ids), honest campaign timeouts (C-12) with auto-pause, in-flight crash markers, pause no longer wipes progress, I-4 |
+
+Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity`.
+
+## 3. Locked decisions
+
+**Q1–Q8 (architecture)**
+1. **Launch single-tenant** (Fresh Flow BD) with real auth; keep `tenant_id` columns and tenant-ready code paths. Multi-WhatsApp sessions and composite `(tenant_id, number)` uniqueness are Phase D.
+2. **Roles via a permission map** (`backend/core/auth/permissions.js`), not role arrays: superadmin (everything incl. AI keys, plugins, managers) · manager (daily ops, creates operator/accountant only) · operator (inbox, contacts view/edit, create/fulfil orders, view templates/catalog) · accountant (payments, dues ledger, purchases, suppliers, finance; no chat/campaigns).
+3. **One transactional OrderService** for fish + OMS; `fish-service.js` keeps only math/memos; append-only `customer_ledger_entries` and `stock_movements` (Phase B).
+4. **AI orders are drafts** (`ai_draft`): LLM extracts items/qty/address only; prices computed server-side from the catalog; no LLM discounts; AI replies never state totals.
+5. **Campaign timeouts:** unconfirmed (never "sent"), never auto-retried, auto-pause on 3 in a row / >20% of last 20 / WhatsApp not ready. *(Done in A-7.)*
+6. **Retention & backups:** keep orders/payments/ledger forever; message text ≥ 2 years; protect order/payment media forever, purge other media after 60–90 days; purge only behind a summary watermark; daily encrypted dumps + WAL archiving off-site (R2/B2), monthly restore test; `.wwebjs_auth` not backed up.
+7. **Drop SQLite** incrementally (repositories per domain, then delete `db-adapter.js`).
+8. **Same-domain hosting, HttpOnly cookies, CSRF header, authenticated `/uploads`.** *(Done in A-2/A-5.)*
+
+**Approved business rules**
+- Negative stock is allowed, with a clear UI/API warning.
+- Fish stock: deduct estimated **gross** weight at order confirmation; record actual-weight differences at `/manifest` as ledger + stock adjustments.
+- Operator discount cap: **min(৳50, 2% of items)**; above needs `order.discount` (manager/superadmin). *(Enforced since A-3.)*
+- Stop creating new order-to-order debt-transfer chains once `customer_ledger_entries` exists; keep old chains for display only.
+- Message text retention ≥ 2 years.
+- Catalog `price` columns stay text (scraper display strings); Phase B adds a numeric `unit_price` for server-side pricing.
+
+## 4. Live rollout checklist (do together, after a backup)
+
+1. **Backup** `wa_auto_prod` (+ `uploads/`).
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 3 later migrations). Pre-check query for the NUMERIC migration is in its header.
+3. **Clean up test orders** #5 and #7–#44 before cutover (old test data; #5 is a half-merged order from the pre-fix merge bug).
+4. **Rotate secrets in `backend/.env`:** `JWT_SECRET` and `JWT_REFRESH_SECRET` currently equal public defaults from the git history (production refuses to boot with them). Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Change the live superadmin password (default `Admin@123456`); remove `SUPERADMIN_INITIAL_PASSWORD`. Optionally set `WA_SERVICE_TOKEN` (otherwise derived from `JWT_SECRET`).
+5. **Check `app_settings`** after deploying: upserts were silently ignored before (C-10), so previously "saved" delays/windows may now take effect.
+6. **Deploy hub + WhatsApp worker together** (service-token handshake; old/new cannot talk to each other). Restart both after rotating secrets.
+7. nginx: `/uploads` must be proxied to the backend (not `alias`); SSL lines need certbot first.
+8. Behaviour changes users will notice: everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
+
+## 5. Remaining backlog
+
+**Phase A (finish)**
+- **A-8 Payment idempotency:** `order_payments.idempotency_key` (unique) + `created_by`; payment route records the *difference* inside `withTransaction` with `SELECT … FOR UPDATE`; lowering a payment needs `ledger.adjust` + reason; double-submit test.
+- **A-9 Hardening:** scraper SSRF guard (http/https only, block private/loopback/link-local after DNS resolution, `ai.brain` only — I-9); escape template preview before formatting + CSP (I-12); generic 500 messages to clients with details in logs (I-15); `uncaughtException` → log and exit so PM2 restarts; remove `VITE_AI_API_KEY` / `geminiService.ts` direct calls in favour of backend AI routes.
+
+**Phase B (domain + structure)**
+- B-1 `customer_ledger_entries` + `stock_movements` + opening-balance reconcile report (needs sign-off). Fixes the known merge-payment bug (`oms_merge_payment` is `test.failing`).
+- B-2 Unified `OrderService` (fish + OMS), discount cap kept, `unit_price` numeric column.
+- B-3 AI draft orders (`ai_draft`, `source_message_id` unique, catalog matching, server pricing).
+- B-4 Repositories per domain with `ctx`/`tenant_id`, then delete `db-adapter.js` + `sqlite3`.
+- B-5 Split `server.js` into route modules + `socket/hub.js` (no behaviour change).
+- B-6 Real coverage gate (services/repositories/scheduler); strengthen `oms_production_integrity` (logs instead of asserting); bundle code-splitting (2.1 MB).
+- B-7 Cleanup: 39 one-off scripts in `backend/`, `tmp/`, committed `coverage/`, dead `QRCodeView.jsx`; `crawler_frontier` unique `(process_id, url_hash)`.
+
+**Phase C (VPS go-live)**
+- C-1 Linux Chromium lifecycle (orphan cleanup is Windows-only today), non-root `wa` user, Chromium sandbox, `pm2-logrotate`.
+- C-2 nginx headers at server level, CSP, certbot order.
+- C-3 Backups: `wal-g` to R2/B2 + nightly `pg_dump -Fc | age`, `pipefail`, uploads sync, monthly restore test.
+- C-4 Retention worker (summary watermark, batches, dry-run first, kill switch).
+- C-5 Observability: pino logs, `/healthz`, alerts; investigate PG connection timeouts seen at boot.
+- C-6 Staging rehearsal with a test WhatsApp number + cutover runbook.
+
+**Phase D (SaaS later)**: composite `(tenant_id, …)` uniqueness, per-tenant WhatsApp workers, tenant onboarding/quotas, per-tenant AI keys, Postgres RLS, per-permission/per-tenant socket rooms, cookieless media subdomain.
+
+**Small follow-ups noted along the way**
+- Hide sidebar items by permission with `useAuth().can()` (backend already enforces).
+- `tenant_plugins.tenant_id` is `VARCHAR` while `tenants.id` is `UUID` (tenants inherit `'default'` plugin config for now).
+- Lower the frontend type-error baseline as errors are fixed (several are missing type definitions, e.g. `OrderStatus` lacks `'merged'`).
+- `real_data_campaign.test.js` stays quarantined until a `*_test` clone-of-prod script exists.
