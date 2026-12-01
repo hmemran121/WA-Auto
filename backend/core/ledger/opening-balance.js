@@ -176,11 +176,13 @@ const computeReconcile = (snap, { excludeOrderIds = new Set() } = {}) => {
         let variants = p.variants;
         if (typeof variants === 'string') { try { variants = JSON.parse(variants); } catch { variants = []; } }
         const items = Array.isArray(variants) ? variants : (variants && Array.isArray(variants.items) ? variants.items : []);
-        const withStock = items.filter((v) => v && v.stock !== undefined && v.stock !== null && v.stock !== '');
-        const variantRows = withStock.map((v, i) => ({
-            name: String(v.name || (v.type && v.value ? `${v.type}: ${v.value}` : (v.value || v.type || v.sku || `Variant ${i + 1}`))).trim(),
-            stock: r3(num(v.stock)),
-        }));
+        const variantRows = items
+            .map((v, i) => ({ v, i }))
+            .filter(({ v }) => v && typeof v === 'object' && v.stock !== undefined && v.stock !== null && v.stock !== '')
+            .map(({ v, i }) => ({
+                name: String((v.name && String(v.name).trim()) || (v.type && v.value ? `${v.type}: ${v.value}` : (v.value || v.type || v.sku || `Variant ${i + 1}`))).trim(),
+                stock: r3(num(v.stock)),
+            }));
         const variantSum = r3(variantRows.reduce((s, v) => s + v.stock, 0));
         const flags = [];
         if (stock < 0 || variantRows.some((v) => v.stock < 0)) flags.push('NEGATIVE_STOCK');
@@ -225,12 +227,8 @@ const computeReconcile = (snap, { excludeOrderIds = new Set() } = {}) => {
  * Loads everything needed, inside a READ ONLY transaction that is always rolled back.
  * @param {import('pg').Pool|import('pg').Client} pool
  */
-const loadSnapshot = async (pool) => {
-    const isPool = pool && pool.idleCount !== undefined; // pg.Pool vs an already-connected pg.Client
-    const client = isPool ? await pool.connect() : pool;
-    try {
-        await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-        await client.query("SET LOCAL statement_timeout = '60s'");
+/** Reads the snapshot with the caller's client and transaction (used by the cutover). */
+const readSnapshot = async (client) => {
         const [customers, orders, payments, products, db] = await Promise.all([
             client.query('SELECT id, number, name, previous_due FROM customers ORDER BY id'),
             client.query(`SELECT id, customer_number, status, total_amount, amount_paid, payment_status, due_added,
@@ -248,6 +246,15 @@ const loadSnapshot = async (pool) => {
             paymentsLoaded: true,
             products: products.rows,
         };
+};
+
+const loadSnapshot = async (pool) => {
+    const isPool = pool && pool.idleCount !== undefined; // pg.Pool vs an already-connected pg.Client
+    const client = isPool ? await pool.connect() : pool;
+    try {
+        await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        await client.query("SET LOCAL statement_timeout = '60s'");
+        return await readSnapshot(client);
     } finally {
         await client.query('ROLLBACK').catch(() => {});
         if (isPool) client.release();
@@ -344,5 +351,5 @@ const renderCustomersCsv = (report) => {
 };
 
 module.exports = {
-    computeReconcile, loadSnapshot, renderMarkdown, renderCustomersCsv, parseIdList, FLAG_INFO, STOCK_FLAG_INFO, CLOSED,
+    computeReconcile, loadSnapshot, readSnapshot, renderMarkdown, renderCustomersCsv, parseIdList, FLAG_INFO, STOCK_FLAG_INFO, CLOSED,
 };

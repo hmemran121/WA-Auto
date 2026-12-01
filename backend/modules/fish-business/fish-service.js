@@ -6,6 +6,7 @@
  * ==============================================================================
  */
 
+const { customerDueSql } = require('../../core/ledger/balances'); // B-1b: dues from the ledger once live
 const { query } = require('../../core/database/db-pg');
 const phoneFormatter = require('../../utils/phoneFormatter');
 const { emitToService } = require('../../core/auth/socket-policy');
@@ -290,10 +291,12 @@ const saveRateSheetTemplate = async ({ tenantId, title, content }) => {
 const searchCustomers = async (searchQuery, tenantId) => {
     const term = `%${searchQuery.trim()}%`;
     const res = await query(`
-        SELECT id, name, number, address, previous_due, last_purchase, funnel_notes as notes
-        FROM customers
-        WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001')
-          AND (name ILIKE $2 OR number ILIKE $2)
+        SELECT * FROM (
+            SELECT id, name, number, address, ${customerDueSql('c')} AS previous_due, last_purchase, funnel_notes as notes
+            FROM customers c
+            WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001' OR tenant_id IS NULL) -- single-tenant launch: OMS-created customers have no tenant yet
+              AND (name ILIKE $2 OR number ILIKE $2)
+        ) x
         ORDER BY previous_due DESC, name ASC
         LIMIT 20;
     `, [tenantId, term]);
@@ -306,10 +309,12 @@ const searchCustomers = async (searchQuery, tenantId) => {
  */
 const getDueCustomers = async (tenantId, minDue = 50) => {
     const res = await query(`
-        SELECT id, name, number, company_name, previous_due, last_purchase
-        FROM customers
-        WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001')
-          AND previous_due >= $2
+        SELECT * FROM (
+            SELECT id, name, number, company_name, ${customerDueSql('c')} AS previous_due, last_purchase
+            FROM customers c
+            WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001' OR tenant_id IS NULL) -- single-tenant launch: OMS-created customers have no tenant yet
+        ) x
+        WHERE previous_due >= $2
         ORDER BY previous_due DESC;
     `, [tenantId, minDue]);
 

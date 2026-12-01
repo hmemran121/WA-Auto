@@ -4034,7 +4034,7 @@ ta.template_id,
 
                             if (parseFloat(old.amount_paid) > 0) {
                                 await new Promise(res => db.run(
-                                    "INSERT INTO order_payments (order_id, amount, method, notes) VALUES (?, ?, 'transfer', ?)",
+                                    "INSERT INTO order_payments (order_id, amount, method, notes, kind) VALUES (?, ?, 'transfer', ?, 'transfer')",
                                     [master.id, old.amount_paid, `[LINKED] From Merged Order #${old.id}`],
                                     () => res()
                                 ));
@@ -4526,7 +4526,7 @@ ta.template_id,
                                 const linkedNote = `[LINKED] Payment from Predecessor Order #${orderId}. ${notes || ''}`;
                                 
                                 // Record linked payment on Head
-                                db.run("INSERT INTO order_payments (order_id, amount, method, notes) VALUES (?, ?, ?, ?)",
+                                db.run("INSERT INTO order_payments (order_id, amount, method, notes, kind) VALUES (?, ?, ?, ?, 'linked')",
                                     [head.id, amountVal, method, linkedNote]);
                                 
                                 // Update Head's paid amount and status

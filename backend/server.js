@@ -69,6 +69,7 @@ const { isValidServiceToken } = require('./core/auth/service-token');
 const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth/socket-policy');
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
+const { getLedgerDueMap } = require('./core/ledger/balances');
 const { assertSafeUrl, assertSafeUrlShape, SsrfError } = require('./core/net/ssrf-guard');
 
 const isAllowedSocketOrigin = (origin, host) => {
@@ -2824,7 +2825,10 @@ app.get(['/api/customers', '/customers'], async (req, res) => {
         // But for OMS search, accuracy is key.
         const orders = await db.getOrders(); // Get all orders to calculate balances
         
+        // B-1b: once the ledger is live it is the only source of what a customer owes
+        const ledgerDue = await getLedgerDueMap();
         const augmented = customers.map(cust => {
+            if (ledgerDue) return { ...cust, previous_due: ledgerDue.get(cust.number) || 0 };
             const customerOrders = (orders || []).filter(o => o.customer_number === cust.number && !['cancelled', 'delivered', 'merged'].includes(o.status));
             const latestOrder = customerOrders.length > 0 ? customerOrders[0] : null;
             
@@ -3308,8 +3312,11 @@ app.get('/api/contacts/profile/:number', async (req, res) => {
             activeOrdersBalance = Math.max(0, total - paid);
         }
 
-        // Augment contact with real-time active balance
-        contact.previous_due = (parseFloat(contact.previous_due) || 0) + activeOrdersBalance;
+        // Augment contact with real-time active balance (B-1b: the ledger, once live)
+        const ledgerDue = await getLedgerDueMap([contact.number]);
+        contact.previous_due = ledgerDue
+            ? (ledgerDue.get(contact.number) || 0)
+            : (parseFloat(contact.previous_due) || 0) + activeOrdersBalance;
         
         if (contact) {
             contact.phone = contact.number; // Compatibility for frontend

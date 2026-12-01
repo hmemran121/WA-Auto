@@ -9,6 +9,7 @@
 
 const bcrypt = require('bcryptjs');
 const { Client } = require('pg');
+const { performCutover } = require('../../core/ledger/cutover');
 
 const TEST_TENANT_ID = '00000000-0000-0000-0000-000000000001';
 const TEST_SUPERADMIN = { email: 'admin@fishbusiness.com', password: 'Admin@123456' };
@@ -40,6 +41,9 @@ const seedTestDb = async (cfg) => {
              VALUES ($1, 'রুই মাছ (Test Rui)', '450', 100, 'manual')`,
             [TEST_TENANT_ID]
         );
+        // A fresh test DB starts with the ledger already live (Phase B-1b): every test runs with the
+        // posting triggers on. Tests that need the pre-cutover state delete the ledger_state row.
+        await performCutover(client);
         await client.query('COMMIT');
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});

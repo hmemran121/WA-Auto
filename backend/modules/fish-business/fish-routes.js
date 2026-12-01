@@ -284,6 +284,16 @@ router.post('/orders/create', async (req, res) => {
 
         const order = orderInsert.rows[0];
 
+        // B-1b: money taken with the order is a real payment row (the ledger credits it); it used to
+        // live only in orders.amount_paid, invisible to payment history and the ledger.
+        if (calc.amountPaid > 0) {
+            await query(
+                `INSERT INTO order_payments (order_id, amount, method, notes, kind, created_by)
+                 VALUES ($1, $2, 'cash', 'Paid with fish order', 'payment', $3)`,
+                [order.id, calc.amountPaid, req.user ? req.user.userId : null]
+            );
+        }
+
         // 4. Generate memo
         const { memoText } = fishService.formatFishMemo({
             customerName,

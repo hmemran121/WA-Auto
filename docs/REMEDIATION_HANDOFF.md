@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **331/331 (27 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **341/341 (28 suites)** ·
 Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -34,9 +34,10 @@ and what is left. Keep it current at every checkpoint.
 | `c655f2a` | A-8 | Payment idempotency: `core/payments/payment-service.js` (one PG transaction, order + chain head `FOR UPDATE`), `idempotency_key` UNIQUE, `created_by`, `kind` (payment/adjustment/linked/transfer), corrections need `ledger.adjust` + `reason` (DB CHECK); route takes `amount` = money received (legacy absolute `amount_paid` still works, diff computed under the lock); stale lower totals no longer silently overwrite `amount_paid`; `/api/ai-brain/orders/:id/payment` uses the same service; UI sends one key per collect intent and disables the button while in flight |
 | `6078850` | A-9 | Hardening: SSRF guard `core/net/ssrf-guard.js` (http/https only, no credentials, every resolved address public, enforced again at connect time by the agents incl. redirects and IP literals; Playwright checks every request via `context.route`; scrape route + crawler start URL + profile `main_website_url` validated) (I-9) · template preview escapes before formatting (`frontend/src/utils/whatsappPreview.ts`) + CSP in `deploy/nginx.conf` (I-12) · 500 bodies replaced by a generic message + `requestId`, full detail logged (`core/http/error-responses.js`, final error middleware) (I-15) · `uncaughtException` → log, best-effort cleanup (worker closes Chromium), `exit(1)`; PM2 `exp_backoff_restart_delay` · frontend `geminiService.ts` / `@google/genai` / `VITE_AI_API_KEY` removed, AI generator uses `POST /api/ai/generate` |
 | `288050e` | B-1a | Append-only `customer_ledger_entries` + `stock_movements` (UPDATE/DELETE blocked by trigger, `source_key` UNIQUE for idempotent posting, reason required on adjustments, views `customer_ledger_balances` / `stock_levels`). **Nothing reads or writes them yet.** Read-only opening-balance reconcile: `core/ledger/opening-balance.js` + `scripts/reports/opening-balance-reconcile.js` (REPEATABLE READ READ ONLY, rolled back; reports go to git-ignored `backend/reports/`, numbers masked in the .md) |
+| _B-1b_ | B-1b | Ledger live via triggers (migration `1764720000000_ledger_posting`): order charge follows `total − due_added` (0 when cancelled/returned/merged/ai_draft, difference posted on any change), `order_payments` kind payment/adjustment → credit (linked/transfer post nothing), catalog stock changes → `stock_movements` per variant. Gated by `ledger_state`; `core/ledger/cutover.js` + `scripts/ledger/cutover.js` (dry run unless `--apply`, `--db` required) cleans up, aligns product stock to variants, posts openings with the report's code, sets `orders.ledger_baseline`, verifies sums. Customer list, contact profile and fish dues read the ledger once live. Fish order down payment is now an `order_payments` row; legacy transfer/linked inserts tagged; fish dues book now lists OMS-created (NULL-tenant) customers |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
-`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements`.
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting`.
 
 ## 3. Locked decisions
 
@@ -54,6 +55,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Negative stock is allowed, with a clear UI/API warning.
 - Fish stock: deduct estimated **gross** weight at order confirmation; record actual-weight differences at `/manifest` as ledger + stock adjustments.
 - Operator discount cap: **min(৳50, 2% of items)**; above needs `order.discount` (manager/superadmin). *(Enforced since A-3.)*
+- **Ledger (B-1 sign-off, 2026-12-01):** opening balance = `previous_due + Σ (total − paid) of open, non-transferred orders`; the leftover `previous_due` of `…766` (test fixture) and `…986` (= test order #13) is zeroed at cleanup; an order is charged to the ledger when staff create it (AI drafts only on confirmation), payments are credits, cancel/return/merge reverses, delivery moves no money; opening stock is per variant where variants carry stock (product stock = Σ variants).
 - **`ledger.adjust`** (lowering/correcting a recorded payment, reason required) is superadmin + manager only; accountants record payments but cannot lower them; a manager makes corrections. *(A-8; confirmed 2026-12-01.)*
 - Stop creating new order-to-order debt-transfer chains once `customer_ledger_entries` exists; keep old chains for display only.
 - Message text retention ≥ 2 years.
@@ -62,8 +64,12 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 5 later migrations). Pre-check query for the NUMERIC migration is in its header.
-3. **Clean up test orders** #5 and #7–#44 before cutover (old test data; #5 is a half-merged order from the pre-fix merge bug), and the `previous_due` they left behind (see B-1 sign-off). Re-run `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) right before cutover.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 6 later migrations). Pre-check query for the NUMERIC migration is in its header.
+3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
+   a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
+   b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.
+   c. Same command with `--apply`. It runs once (refuses if `ledger_state` exists) and verifies ledger/stock sums before committing.
+   Starting the app on a migrated DB without the cutover is safe but shows the legacy dues and posts nothing.
 4. **Rotate secrets in `backend/.env`:** `JWT_SECRET` and `JWT_REFRESH_SECRET` currently equal public defaults from the git history (production refuses to boot with them). Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Change the live superadmin password (default `Admin@123456`); remove `SUPERADMIN_INITIAL_PASSWORD`. Optionally set `WA_SERVICE_TOKEN` (otherwise derived from `JWT_SECRET`).
 5. **Check `app_settings`** after deploying: upserts were silently ignored before (C-10), so previously "saved" delays/windows may now take effect.
 6. **Deploy hub + WhatsApp worker together** (service-token handshake; old/new cannot talk to each other). Restart both after rotating secrets.
@@ -78,7 +84,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Phase A is complete (A-1 … A-9). Next: Phase B.
 
 **Phase B (domain + structure)**
-- B-1 **waiting for sign-off** (B-1a done: tables + read-only reconcile). B-1b after sign-off: ledger/stock posting service, wire OMS + fish + payments + manifest writers, cutover script that posts `opening_balance` / `opening` rows from the signed-off report (idempotent `source_key`), switch due display to the ledger, stop new debt-transfer chains.
+- B-1 **done** (signed off 2026-12-01; B-1a tables + reconcile, B-1b posting + cutover). Left for B-2: stop creating debt-transfer chains and the legacy `previous_due` writes, memo/financial timeline from the ledger, label stock movements (`app.stock_movement` = order_deduct/order_return/purchase) instead of `catalog_sync`, fish gross-weight deduction at confirmation + `/manifest` weight adjustments.
 
   **Reconcile on live (2026-12-01, read-only, 116 customers / 41 orders / 8 products):**
   as-is Σ opening ৳87,580 (UI shows ৳15,720: 36 duplicate pending test orders); excluding test orders #5, #7–#44 → 2 orders left, Σ opening ৳10,600, but ৳7,860 of it is `previous_due` with no backing order:

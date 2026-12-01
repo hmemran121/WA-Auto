@@ -67,7 +67,7 @@ describe('opening balances under today\'s rules', () => {
         expect(rowFor(report, B)).toMatchObject({ proposed_opening: 500, flags: [] });
     });
 
-    test('fish order with previous due: flagged as possible double count and missing payment rows', async () => {
+    test('fish order with previous due: flagged as possible double count (legacy previous_due overwrite)', async () => {
         const res = await api.post('/api/v1/fish/orders/create').send({
             customerNumber: FISH, customerName: 'Fish Test', shippingAddress: 'Mirpur 10, Dhaka',
             items: [{ name: 'Rui', grossWeightKg: 2, pricePerKg: 500, cutStyle: 'whole' }],
@@ -79,10 +79,9 @@ describe('opening balances under today\'s rules', () => {
         const row = rowFor(report, FISH);
         // The fish route writes previous_due = net balance AND keeps that balance on the open order
         expect(row.profile_due).toBe(row.open_balance);
-        expect(row.flags).toEqual(expect.arrayContaining(['DOUBLE_COUNT_SUSPECT', 'PAYMENTS_MISMATCH']));
-        expect(report.order_issues).toEqual(expect.arrayContaining([
-            expect.objectContaining({ order_id: order.id, code: 'PAYMENTS_MISMATCH' }),
-        ]));
+        expect(row.flags).toContain('DOUBLE_COUNT_SUSPECT');
+        // Since B-1b the down payment is a real order_payments row, so amount_paid matches the payments
+        expect(report.order_issues.filter((i) => i.order_id === order.id && i.code === 'PAYMENTS_MISMATCH')).toEqual([]);
     });
 
     test('a debt-transferred order pointing at a missing successor is a broken chain', async () => {
