@@ -58,6 +58,7 @@ const RULES = [
     R(GET, '/api/oms/customers/:number/active-orders', any('orders.view')),
     R(['POST'], '/api/oms/orders', any('orders.create')),
     R(['PATCH'], '/api/oms/orders/:id/status', any('orders.manage')),
+    R(['POST'], '/api/oms/orders/:id/confirm-draft', any('orders.manage')),
     R(['PATCH'], '/api/oms/orders/:id/verify', any('orders.manage')),
     R(['PATCH'], '/api/oms/orders/:id/manifest', any('orders.manage')),
     R(['PATCH'], '/api/oms/orders/:id/meta', any('orders.manage')),

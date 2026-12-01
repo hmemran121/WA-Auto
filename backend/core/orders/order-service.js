@@ -112,7 +112,8 @@ const recordPayment = async (client, { orderId, amount, method, key, user, note 
  * @param {{userId?:string, role:string, tenantId?:string}} input.user
  */
 const createOrder = async (input) => {
-    const { source = 'oms', customer = {}, items: rawItems, notes = '', idempotencyKey = null, allowMerge = true, user } = input;
+    const { source = 'oms', customer = {}, items: rawItems, notes = '', idempotencyKey = null, allowMerge = true, user,
+        sourceMessageId = null, needsReview = false } = input;
     const number = formatNumber(String(customer.number || '').trim());
     if (!number) throw new OrderInputError('Customer number is required.');
     if (idempotencyKey !== null && idempotencyKey !== undefined && !KEY_PATTERN.test(String(idempotencyKey))) {
@@ -130,6 +131,12 @@ const createOrder = async (input) => {
     return withTransaction(async (client) => {
         if (user && user.userId) await setLocal(client, 'app.user_id', user.userId);
 
+        // AI drafts: one draft per WhatsApp message, however often the message is processed (B-3)
+        if (sourceMessageId) {
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`order-msg:${sourceMessageId}`]);
+            const prior = await client.query('SELECT * FROM orders WHERE source_message_id = $1', [String(sourceMessageId)]);
+            if (prior.rows[0]) return { order: prior.rows[0], replayed: true, merged: false, customerNumber: prior.rows[0].customer_number };
+        }
         if (idempotencyKey) {
             await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`order-create:${idempotencyKey}`]);
             const prior = await client.query(
@@ -188,10 +195,11 @@ const createOrder = async (input) => {
             if (total < 0) throw new OrderInputError('Discount is larger than the order.');
             const { rows } = await client.query(
                 `INSERT INTO orders (tenant_id, customer_number, status, total_amount, amount_paid, payment_status, items,
-                                     delivery_charge, packaging_charge, discount, due_added, order_notes, shipping_address, order_source, created_at)
-                 VALUES ($1, $2, $3, $4, 0, 'pending', $5::jsonb, $6, $7, $8, 0, $9, $10, $11, NOW()) RETURNING *`,
+                                     delivery_charge, packaging_charge, discount, due_added, order_notes, shipping_address, order_source,
+                                     source_message_id, needs_review, created_at)
+                 VALUES ($1, $2, $3, $4, 0, 'pending', $5::jsonb, $6, $7, $8, 0, $9, $10, $11, $12, $13, NOW()) RETURNING *`,
                 [(user && user.tenantId) || null, number, status, total, JSON.stringify(items), delivery, packaging, discount,
-                    String(notes || ''), customer.address || null, source]
+                    String(notes || ''), customer.address || null, source, sourceMessageId ? String(sourceMessageId) : null, !!needsReview]
             );
             order = rows[0];
             await addLog(client, order.id, 'creation', 'none', status, `🆕 ${source === 'fish' ? 'Fish order' : 'Order'} created for ${number} (৳${total}).`);
@@ -238,6 +246,13 @@ const changeStatus = async ({ orderId, status, trackingId = null, reactivateOrde
             throw new OrderInputError(`Shipping address required before moving to ${status}`);
         }
         if (status === 'ai_draft' && oldStatus !== 'ai_draft') throw new OrderInputError('An order cannot go back to draft.');
+        // A draft is confirmed (-> pending, via confirmDraft) or rejected (-> cancelled); it never skips to shipping
+        if (oldStatus === 'ai_draft' && !['pending', 'cancelled'].includes(status)) {
+            throw new OrderInputError('Confirm the AI draft first (it becomes pending), or cancel it.', 409, 'draft');
+        }
+        if (oldStatus === 'ai_draft' && status === 'pending' && order.needs_review) {
+            throw new OrderInputError('This AI draft has items without a catalog match or price. Fix them before confirming.', 409, 'needs_review');
+        }
 
         const items = parseJson(order.items, []);
         const wasActive = !INACTIVE.includes(oldStatus) && oldStatus !== 'ai_draft';
@@ -317,7 +332,8 @@ const updateItems = async ({ orderId, items: rawItems, deliveryCharge, packaging
         const canOverridePrice = !!(user && hasPermission(user.role, 'order.discount'));
         const priced = rawItems.map((it) => {
             const before = oldItems.find((o) => o && it && o.id !== undefined && String(o.id) === String(it.id));
-            if (!before || canOverridePrice) return it;
+            // AI drafts are priced now (catalog price, or the price staff give an unmatched item)
+            if (!before || canOverridePrice || order.status === 'ai_draft') return it;
             return before.kind === 'weight' || before.pricePerKg !== undefined
                 ? { ...it, pricePerKg: before.pricePerKg, _keepPrice: true } : { ...it, price: before.price, _keepPrice: true };
         });
@@ -343,8 +359,9 @@ const updateItems = async ({ orderId, items: rawItems, deliveryCharge, packaging
         if (weighed) await setLocal(client, 'app.ledger_entry_type', 'weight_adjustment');
         const { rows: upd } = await client.query(
             `UPDATE orders SET items = $2::jsonb, total_amount = $3, delivery_charge = $4, packaging_charge = $5, discount = $6,
-                    payment_status = $7 WHERE id = $1 RETURNING *`,
-            [id, JSON.stringify(items), total, delivery, packaging, disc, paymentStatusFor(Number(order.amount_paid) || 0, total)]
+                    payment_status = $7, needs_review = $8 WHERE id = $1 RETURNING *`,
+            [id, JSON.stringify(items), total, delivery, packaging, disc, paymentStatusFor(Number(order.amount_paid) || 0, total),
+                items.some((it) => !(it.lineTotal > 0))]
         );
         await setLocal(client, 'app.ledger_entry_type', '');
         await addLog(client, id, weighed ? 'weight_adjustment' : 'manifest', order.status, order.status,

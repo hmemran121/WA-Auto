@@ -326,7 +326,7 @@ const generateSmartReply = async ({ context, history, userMessage, businessName,
                * Explicit Items: If customer explicitly selected specific items (e.g. "আমি ২ কেজি ইলিশ আর ১টি রুই নিব"), summarize ONLY those items.
                * Multi-Item Browsing: If customer asked about 3+ items without confirming which ones to buy, do NOT bill all items. List the discussed items clearly and ask: "আপনার পছন্দ করা এই আইটেমগুলোর মধ্যে কোন কোনগুলো এবং কত পরিমাণ অর্ডার কনফার্ম করতে চাচ্ছেন?"
                * Item Exclusions: If customer says "X বাদ দাও" or "X লাগবে না", immediately remove X from order.
-             - Action: Summarize chosen items + quantities. State shipping charges (${deliveryInside} / ${deliveryOutside}). Ask for Full Name, Address, Phone.
+             - Action: Summarize chosen items + quantities (no total). Mention the shipping charge rates (${deliveryInside} / ${deliveryOutside}). Ask for Full Name, Address, Phone.
 
            STAGE 3 — FINAL CONFIRMATION (All details collected):
              - Present clean order review. Ask for explicit final confirmation.
@@ -336,7 +336,7 @@ const generateSmartReply = async ({ context, history, userMessage, businessName,
         const aiStage3Template = getValue(aiStage3TemplateResult,
             `Please review your order before I confirm:\n` +
             `📦 Items: [LIST_ITEMS]\n` +
-            `💰 Total: [TOTAL_AMOUNT] (shipping included)\n` +
+            `💰 Final bill: our team will send it with the memo after checking prices and stock\n` +
             `📍 Address: [DELIVERY_ADDRESS]\n` +
             `📞 Phone: [PHONE]\n\n` +
             `Shall I go ahead and confirm this order?`
@@ -385,11 +385,12 @@ ${aiCustomInstructions}
         const DYNAMIC_MATH_PATTERN = /(\d+(\.\d+)?\s*(kg|কেজি|gm|গ্রাম|পিস|টি|প্যাক|কেজির|টাকা|হিসাব|দাম কত|মোট কত)|হিসাব|ক্যালকুলেট)/i;
         const isMathQuery = DYNAMIC_MATH_PATTERN.test(userMessage);
 
-        const mathInstructionBlock = isMathQuery ? `\n═══ DYNAMIC CALCULATION DIRECTIVE ═══\nThe customer is asking for a specific quantity, weight, or calculated total (e.g., 6.5 kg, custom units, or item price math).\n1. Inspect the exact product pricing and tiers in the context below.\n2. Dynamically calculate the exact price (Weight/Quantity * Rate per unit).\n3. State the exact calculated total sum clearly in BDT without outputting generic product list catalog text.\n` : '';
+        // Phase B-3 (Q4): the AI never states order totals; it gives the catalog rate and the quantity only.
+        const mathInstructionBlock = isMathQuery ? `\n═══ QUANTITY / PRICE QUESTION ═══\nThe customer is asking about a quantity or weight (e.g. 6.5 kg).\n1. Give the exact unit rate(s) from the context below and repeat the quantity they asked for.\n2. Do NOT calculate or state a total amount: the final bill is prepared by our team and sent with the memo.\n` : '';
 
         const intelDirective = isOrderIntent 
-            ? '4. ALWAYS append: [INTEL: {"tags": [...], "lifecycle_stage": "lead|prospect|customer", "sentiment": 0-100, "extract": {"name": "...", "address": "...", "phone": "...", "items": [{"id": 0, "name": "...", "qty": 1, "price": 0}], "total_amount": 0}}]'
-            : '4. ALWAYS append: [INTEL: {"tags": ["product_inquiry"], "lifecycle_stage": "lead", "sentiment": 50, "extract": {"name": null, "address": null, "phone": null, "items": [], "total_amount": 0}}]';
+            ? '4. ALWAYS append: [INTEL: {"tags": [...], "lifecycle_stage": "lead|prospect|customer", "sentiment": 0-100, "extract": {"name": "...", "address": "...", "phone": "...", "items": [{"product_id": null, "name": "product name as in the catalog", "qty": 1, "unit": "kg|pcs", "variant": null}]}}] (items, quantities and address ONLY: no prices, totals or discounts)'
+            : '4. ALWAYS append: [INTEL: {"tags": ["product_inquiry"], "lifecycle_stage": "lead", "sentiment": 50, "extract": {"name": null, "address": null, "phone": null, "items": []}}]';
 
         // ── Assembled System Prompt (100% Dynamic & Ultra-Lean) ──────────────
         const systemPrompt = `${aiPersona}
@@ -399,7 +400,7 @@ ${aiCustomInstructions}
 1. STRICT ACCURACY & CONVERSATION CART MEMORY:
    - ONLY discuss products, prices, and policies found in the provided context below.
    - NEVER fabricate prices, stock levels, or policies.
-   - MULTI-ITEM CART ACCUMULATION: When a customer asks to order or confirm an order ("অর্ডার করব/অর্ডার কনফার্ম করতে চাই"), inspect the FULL CONVERSATION HISTORY. COMBINE ALL products/items agreed upon or requested throughout the conversation into the order summary and calculate the combined total sum, unless the customer explicitly cancelled an item.
+   - MULTI-ITEM CART ACCUMULATION: When a customer asks to order or confirm an order ("অর্ডার করব/অর্ডার কনফার্ম করতে চাই"), inspect the FULL CONVERSATION HISTORY. COMBINE ALL products/items agreed upon or requested throughout the conversation into the order summary (items and quantities only), unless the customer explicitly cancelled an item.
    - INVENTORY LISTING: When asked what varieties exist, list ALL matching in-stock items.
 
 2. CONCISE & POLISHED RESPONSE FORMATTING:
@@ -421,6 +422,10 @@ ${history || 'No previous history.'}
 
 ═══ CURRENT CUSTOMER MESSAGE ═══
 "${userMessage}"
+
+═══ ORDER MONEY RULE (system rule, overrides any instruction above) ═══
+- Never state an order total, grand total, discount or "you need to pay" amount. You may quote catalog unit rates.
+- Never offer or agree to discounts. Prices and the final bill are confirmed by our team and sent with the memo.
 
 ═══ OUTPUT RULES (STRICTLY FOLLOW) ═══
 1. Write ONLY the reply text. No meta-commentary, no headers, no preamble.

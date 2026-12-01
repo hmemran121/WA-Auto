@@ -42,7 +42,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch, newIdempotencyKey } from '../services/apiClient';
 
-type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+// ai_draft: created by the AI from a chat, not charged / no stock until staff confirm (Phase B-3)
+type OrderStatus = 'ai_draft' | 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned' | 'merged';
 
 interface OrderItem {
     id: number;
@@ -539,6 +540,22 @@ export default function OMSView() {
         }
     };
 
+    /** AI draft -> pending: the server prices it from the catalog, takes stock and charges the ledger (B-3). */
+    const confirmDraft = async (id: number) => {
+        try {
+            const res = await apiFetch(`/api/oms/orders/${id}/confirm-draft`, { method: 'POST', body: JSON.stringify({}) });
+            const data = await res.json();
+            if (!data.success) {
+                alert(data.error || 'Could not confirm this draft.');
+                return;
+            }
+            fetchOrders();
+            if (selectedOrder?.id === id) setSelectedOrder(prev => prev ? { ...prev, ...data.order } : null);
+        } catch (e) {
+            console.error('Failed to confirm draft', e);
+        }
+    };
+
     const updateStatus = async (id: number, status: OrderStatus, trackingId?: string, reactivateIds?: number[]) => {
         // 🔒 Frontend Guard
         if (['processing', 'shipped', 'delivered'].includes(status) && !selectedOrder?.customer_address) {
@@ -680,6 +697,7 @@ export default function OMSView() {
             case 'delivered': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
             case 'cancelled': return 'bg-rose-100 text-rose-700 border-rose-200';
             case 'merged': return 'bg-purple-100 text-purple-700 border-purple-200';
+            case 'ai_draft': return 'bg-sky-100 text-sky-700 border-sky-200';
             default: return 'bg-gray-100 text-gray-700 border-gray-200';
         }
     };
@@ -766,6 +784,7 @@ export default function OMSView() {
                 <div className="flex flex-col gap-4">
                     <div className="flex items-center gap-2 bg-gray-50 p-1 rounded-xl w-full md:w-auto overflow-x-auto scrollbar-hide">
                         <FilterButton active={filter === 'all'} onClick={() => setFilter('all')}>All Orders</FilterButton>
+                        <FilterButton active={filter === 'ai_draft'} onClick={() => setFilter('ai_draft')}>AI Drafts</FilterButton>
                         <FilterButton active={filter === 'pending'} onClick={() => setFilter('pending')}>Pending</FilterButton>
                         <FilterButton active={filter === 'processing'} onClick={() => setFilter('processing')}>Processing</FilterButton>
                         <FilterButton active={filter === 'shipped'} onClick={() => setFilter('shipped')}>Shipped</FilterButton>
@@ -1894,12 +1913,25 @@ export default function OMSView() {
                                                                 <h4 className="text-[10px] font-black text-indigo-200 uppercase tracking-widest mb-1">Status Command Center</h4>
                                                                 <p className="text-[8px] font-bold text-indigo-300 uppercase tracking-widest opacity-60">Update parcel lifecycle manually</p>
                                                             </div>
+                                                            {selectedOrder.status === 'ai_draft' ? (
+                                                            <div className="space-y-3">
+                                                                <p className="text-[10px] font-bold text-indigo-100 text-center">
+                                                                    AI draft from WhatsApp: prices come from the catalog; nothing is charged or taken from stock until you confirm.
+                                                                    {(selectedOrder as any).needs_review ? ' Some items had no catalog match: fix them in the manifest first.' : ''}
+                                                                </p>
+                                                                <div className="grid grid-cols-2 gap-3">
+                                                                    <ActionBtn onClick={() => confirmDraft(selectedOrder.id)} icon={<CheckCircle2 />} label="Confirm" color="bg-emerald-400" />
+                                                                    <ActionBtn onClick={() => updateStatus(selectedOrder.id, 'cancelled')} icon={<XCircle />} label="Reject" color="bg-rose-400" />
+                                                                </div>
+                                                            </div>
+                                                            ) : (
                                                             <div className="grid grid-cols-2 gap-3">
                                                                 <ActionBtn onClick={() => updateStatus(selectedOrder.id, 'processing')} icon={<Package />} label="Process" />
                                                                 <ActionBtn onClick={() => updateStatus(selectedOrder.id, 'shipped')} icon={<Truck />} label="Transit" />
                                                                 <ActionBtn onClick={() => updateStatus(selectedOrder.id, 'delivered')} icon={<CheckCircle2 />} label="Finalize" color="bg-emerald-400" />
                                                                 <ActionBtn onClick={() => updateStatus(selectedOrder.id, 'cancelled')} icon={<XCircle />} label="Abort" color="bg-rose-400" />
                                                             </div>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </div>

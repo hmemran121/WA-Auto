@@ -1,7 +1,7 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **353/353 (29 suites)** ·
-Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **364/364 (30 suites)** ·
+Frontend: type-check ratchet **54 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
 and what is left. Keep it current at every checkpoint.
@@ -36,9 +36,10 @@ and what is left. Keep it current at every checkpoint.
 | `288050e` | B-1a | Append-only `customer_ledger_entries` + `stock_movements` (UPDATE/DELETE blocked by trigger, `source_key` UNIQUE for idempotent posting, reason required on adjustments, views `customer_ledger_balances` / `stock_levels`). **Nothing reads or writes them yet.** Read-only opening-balance reconcile: `core/ledger/opening-balance.js` + `scripts/reports/opening-balance-reconcile.js` (REPEATABLE READ READ ONLY, rolled back; reports go to git-ignored `backend/reports/`, numbers masked in the .md) |
 | `113e456` | B-1b | Ledger live via triggers (migration `1764720000000_ledger_posting`): order charge follows `total − due_added` (0 when cancelled/returned/merged/ai_draft, difference posted on any change), `order_payments` kind payment/adjustment → credit (linked/transfer post nothing), catalog stock changes → `stock_movements` per variant. Gated by `ledger_state`; `core/ledger/cutover.js` + `scripts/ledger/cutover.js` (dry run unless `--apply`, `--db` required) cleans up, aligns product stock to variants, posts openings with the report's code, sets `orders.ledger_baseline`, verifies sums. Customer list, contact profile and fish dues read the ledger once live. Fish order down payment is now an `order_payments` row; legacy transfer/linked inserts tagged; fish dues book now lists OMS-created (NULL-tenant) customers |
 | `f20cb91` | B-2 | Unified `core/orders/order-service.js` for OMS + fish (one transaction, rows locked): create (idempotent `idempotency_key`), status, manifest. **No new debt chains** (`due_added` 0), **no `previous_due` writes** (create, status, payments); a new order to the same open address is **added into that order** (same number) instead of merge+transfer; legacy merged ancestors can still be re-activated on cancel. Server pricing via new numeric `unit_price` (derived from plain price strings, strings untouched; operators get catalog price, managers may override, logged). Stock movements labelled `order_deduct` / `order_return` / `weight_adjustment` / `purchase`; fish stock by gross weight at creation, actual weight at `/manifest` gives a `weight_adjustment` in stock and ledger. Bangla memo from the ledger (`core/orders/memo.js`: today's total, previous due/credit, paid, total due; `GET /api/oms/orders/:id/memo` preview), financial timeline + DNA due from the ledger with running balance. `orders.packaging_charge` + `order_source` columns |
+| _B-3_ | B-3 | AI orders are drafts: the auto-reply hook calls `core/orders/ai-draft.js` instead of the legacy `db.addOrder`. Only items / quantities / address are taken from the AI (prices, totals, discounts and delivery from the LLM are dropped); items are matched to the catalog by name (Bangla/English, kg / gram / piece; an LLM product id is used only if its name matches; ambiguous names are not guessed) and priced by OrderService. Status `ai_draft`: no stock, no ledger. `orders.source_message_id` UNIQUE (one draft per WhatsApp message, also under retries / concurrency), `needs_review` when an item has no match/price. The customer gets a fixed Bangla reply listing what was understood, never a total. Staff confirm via `POST /api/oms/orders/:id/confirm-draft` (optional items / delivery / discount edits, then pending = stock + ledger) or cancel; drafts cannot skip to processing/shipped. Prompt: extraction schema without money, fixed ORDER MONEY RULE, quantity questions answered with unit rates only. `POST /api/ai-brain/orders` now uses OrderService. OMS UI: AI Drafts filter, Confirm / Reject. Type-check baseline 60 to 54 |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
-`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service`.
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service` · `1764892800000_ai_draft_orders`.
 
 ## 3. Locked decisions
 
@@ -58,6 +59,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Operator discount cap: **min(৳50, 2% of items)**; above needs `order.discount` (manager/superadmin). *(Enforced since A-3.)*
 - **Ledger (B-1 sign-off, 2026-12-01):** opening balance = `previous_due + Σ (total − paid) of open, non-transferred orders`; the leftover `previous_due` of `…766` (test fixture) and `…986` (= test order #13) is zeroed at cleanup; an order is charged to the ledger when staff create it (AI drafts only on confirmation), payments are credits, cancel/return/merge reverses, delivery moves no money; opening stock is per variant where variants carry stock (product stock = Σ variants).
 - **Orders (B-2):** an item linked to a catalog product is priced from `unit_price` (or the variant's numeric price); only `order.discount` holders (manager/superadmin) may set a different price, and it is logged. Items already on an order keep the price they were sold at when edited. A second order for a customer's open (pending/processing) order to the same address joins that order (one shipment, one delivery charge, the newer one if given; discounts and packaging add up).
+- **AI orders (B-3):** an AI order is a draft (`ai_draft`) that staff confirm; the AI reply lists items and quantities only and says the team will send the bill. Unmatched or ambiguous items are left for staff (`needs_review`), never guessed. Delivery charge is set by staff at confirmation.
 - **`ledger.adjust`** (lowering/correcting a recorded payment, reason required) is superadmin + manager only; accountants record payments but cannot lower them; a manager makes corrections. *(A-8; confirmed 2026-12-01.)*
 - Stop creating new order-to-order debt-transfer chains once `customer_ledger_entries` exists; keep old chains for display only.
 - Message text retention ≥ 2 years.
@@ -66,7 +68,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 7 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 8 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
    a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
    b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.
@@ -78,7 +80,8 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 7. nginx: `/uploads` must be proxied to the backend (not `alias`); SSL lines need certbot first. The new CSP header (A-9) is enforcing: after deploy, open the app once and check the browser console for CSP violations (expected sources: self, Google Fonts, `https:` images, mixkit sounds).
    PM2: reload `deploy/ecosystem.config.js` (`pm2 startOrReload`) so `exp_backoff_restart_delay` applies — the hub and worker now exit on uncaught exceptions.
    Remove `VITE_AI_API_KEY` from `frontend/.env` on every machine (no longer read; it used to ship the key inside the JS bundle) and rotate that key if a real one was ever set.
-8. Behaviour changes users will notice (B-2): operators can no longer type their own price for catalog products (they use the capped discount); a second order to the same open address joins the existing order number; memos are in Bangla and show today's total, previous due from the ledger, paid and total due; new orders no longer include old debt in their total.
+8. Behaviour changes users will notice (B-3): AI-taken orders appear under **AI Drafts** and must be confirmed (or rejected) by staff before stock and the customer's due change; the AI no longer tells customers a total or agrees to discounts.
+   (B-2): operators can no longer type their own price for catalog products (they use the capped discount); a second order to the same open address joins the existing order number; memos are in Bangla and show today's total, previous due from the ledger, paid and total due; new orders no longer include old debt in their total.
    Earlier behaviour changes: lowering a recorded payment now needs a manager and a reason (A-8); everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
 
 ## 5. Remaining backlog
@@ -98,7 +101,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 
   Code findings from the reconcile: fish `/orders/create` takes `previousDue` from the client and overwrites `customers.previous_due` with the net balance (double count with the open order) and records `amountPaid` without a payment row; the UI due shows only the newest active order. All fixed by B-1b/B-2.
 - B-2 **done** (see section 2). Still on the legacy path: `POST /api/ai-brain/orders` (`db.addOrder`), handled in B-3.
-- B-3 AI draft orders (`ai_draft`, `source_message_id` unique, catalog matching, server pricing).
+- B-3 **done** (see section 2). Check-in point before B-4/B-5/B-6 (Phase C may come first).
 - B-4 Repositories per domain with `ctx`/`tenant_id`, then delete `db-adapter.js` + `sqlite3`.
 - B-5 Split `server.js` into route modules + `socket/hub.js` (no behaviour change).
 - B-6 Real coverage gate (services/repositories/scheduler); strengthen `oms_production_integrity` (logs instead of asserting); bundle code-splitting (2.1 MB).
@@ -115,6 +118,9 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 **Phase D (SaaS later)**: composite `(tenant_id, …)` uniqueness, per-tenant WhatsApp workers, tenant onboarding/quotas, per-tenant AI keys, Postgres RLS, per-permission/per-tenant socket rooms, cookieless media subdomain.
 
 **Small follow-ups noted along the way**
+- Rollout: check `app_settings` keys `ai_funnel_rules` / `ai_stage3_template` / `ai_custom_instructions` on live (read-only). A saved custom text that tells the AI to state totals conflicts with B-3; the fixed ORDER MONEY RULE overrides it, but clean the text so the prompt is not contradictory.
+- AI draft matching uses product names only; add synonyms/aliases per product if staff see many `needs_review` drafts for common local names.
+- `db.addOrder` is unused since B-3 (delete in B-4).
 - Unused since B-2 (delete in B-4): `db.createOrder`, `db.updateOrderStatus`, `db.updateOrderManifest`, `db.consolidatePendingOrders`, debt-chain processing, `db.updateCustomerDue` / `incrementCustomerDue` / `adjustOrderBalance`, `fishService.formatFishMemo`.
 - Legacy fish orders (pre-B-2) have the ice-box fee inside `total_amount` but `packaging_charge` 0: editing one at `/manifest` drops that fee (the ledger shows the difference). Re-enter it as packaging when editing such an order.
 - `/api/v1/fish/calculate*` previews still add the client's `previousDue` (display only; the fish UI fills it from the ledger via customer search).

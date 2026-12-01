@@ -73,6 +73,7 @@ const { getLedgerDueMap } = require('./core/ledger/balances');
 const orderService = require('./core/orders/order-service');
 const { OrderInputError } = require('./core/orders/order-items');
 const { buildOrderMemo } = require('./core/orders/memo');
+const { createAiDraft, confirmDraft, draftReplyText } = require('./core/orders/ai-draft');
 const { getCustomerTimeline, getLedgerDue } = require('./core/ledger/timeline');
 // B-2: financial timeline / due from the ledger once it is live; legacy order-based figures before
 const getFinancialTimeline = async (number) => (await getCustomerTimeline(phoneFormatter.formatNumber(number))) ?? db.getCustomerFinancialLedger(number);
@@ -1104,24 +1105,30 @@ io.on('connection', async (socket) => {
                             });
                         }
 
-                        // Step 4: [INTENT AUTOMATION / ORDER MANAGEMENT]
+                        // Step 4: [INTENT AUTOMATION / ORDER MANAGEMENT] — Phase B-3: AI orders are DRAFTS.
+                        // Only items / quantities / address are taken from the AI; prices come from the
+                        // catalog, no AI discounts or delivery, nothing is charged or taken from stock until
+                        // staff confirm, and the reply never states a total. One draft per message.
                         if (aiResult.action === 'PLACE_ORDER' && aiResult.intel?.extract) {
                             try {
-                                const orderData = {
-                                    customer_number: cleanNumber,
-                                    total_amount: aiResult.intel.extract.total_amount || 0,
-                                    items: aiResult.intel.extract.items || [],
-                                    shipping_address: aiResult.intel.address || aiResult.intel.extract.address || null,
-                                    delivery_charge: aiResult.intel.extract.delivery_charge || 0,
-                                    discount: aiResult.intel.extract.discount || 0,
-                                    status: 'pending'
-                                };
-                                const newOrder = await db.addOrder(orderData);
-                                aiResult.reply = aiResult.reply.replace('{{order_id}}', newOrder.id);
-                                debugLog(`[OMS] 🛍️ Order created for ${cleanNumber}: ID ${newOrder.id}`);
+                                const extract = aiResult.intel.extract;
+                                const draft = await createAiDraft({
+                                    customerNumber: cleanNumber,
+                                    customerName: extract.name || notifyName,
+                                    address: aiResult.intel.address || extract.address || null,
+                                    extract,
+                                    sourceMessageId: whatsappId || `msg:${savedMsg.id}`,
+                                });
+                                if (draft) {
+                                    aiResult.reply = draftReplyText(draft.order);
+                                    if (!draft.replayed) io.emit('order_created', draft.order);
+                                    debugLog(`[OMS] 📝 AI draft #${draft.order.id} for ${cleanNumber}${draft.unmatched.length ? ` (needs review: ${draft.unmatched.join(', ')})` : ''}`);
+                                } else {
+                                    aiResult.reply = 'আপনার অর্ডারের পণ্যগুলো ঠিক বুঝতে পারিনি। অনুগ্রহ করে পণ্যের নাম ও পরিমাণ আরেকবার লিখবেন? আমাদের টিমও আপনার সাথে যোগাযোগ করবে।';
+                                }
                             } catch (orderErr) {
-                                console.error('[OMS] Error placing order:', orderErr);
-                                aiResult.reply = aiResult.reply.replace('{{order_id}}', 'SYSTEM_PENDING');
+                                console.error('[OMS] Error creating AI draft:', orderErr);
+                                aiResult.reply = 'ধন্যবাদ! আপনার অর্ডারের অনুরোধ পেয়েছি। আমাদের টিম যাচাই করে শীঘ্রই মোট বিলসহ মেমো পাঠাবে।';
                             }
                         }
 
@@ -2189,6 +2196,22 @@ app.post('/api/oms/orders/:id/send-memo', async (req, res) => {
     }
 });
 
+// AI drafts (B-3): staff check / fix items, prices and delivery, then confirm -> pending (stock + ledger)
+app.post('/api/oms/orders/:id/confirm-draft', async (req, res) => {
+    try {
+        const { items, delivery_charge, discount, packaging_charge } = req.body || {};
+        const { order } = await confirmDraft({
+            orderId: req.params.id, items, deliveryCharge: delivery_charge, discount, packagingCharge: packaging_charge, user: req.user,
+        });
+        io.emit('order_status_updated', { id: order.id, status: order.status });
+        io.emit('intelligent_products_changed');
+        io.emit('customer_intel_updated', { number: order.customer_number, action: 'order_sync' });
+        res.json({ success: true, order });
+    } catch (e) {
+        sendOrderError(res, e, 'Confirm Draft Error');
+    }
+});
+
 app.get('/api/oms/orders/:id/memo', async (req, res) => {
     try {
         const memo = await buildOrderMemo(req.params.id);
@@ -2615,32 +2638,30 @@ app.get('/api/ai-brain/orders', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Staff order from the AI Brain screen: same OrderService rules as OMS (B-3; was the legacy db.addOrder)
 app.post('/api/ai-brain/orders', async (req, res) => {
     try {
-        const orderData = req.body;
-        const result = await db.addOrder(orderData);
-        
-        // [CRM EVOLUTION] CRM Sync Hook: Automatically update customer profile from order
-        if (orderData.customer_number) {
-            const amount = parseFloat(orderData.total_amount) || 0;
-            
-            // 1. Recalculate LTV and ensure stage is 'customer'
-            await db.recalculateCustomerLTV(orderData.customer_number);
-            
-            // 2. Enrich profile with shipping info (if available)
-            if (orderData.shipping_details) {
-                const { address, city, email, name } = orderData.shipping_details;
-                await db.updateCustomerIntel(orderData.customer_number, {
-                    address, city, email, name,
-                    lifecycle_stage: 'customer'
-                });
-            }
-            
-            io.emit('customer_intel_updated', { number: orderData.customer_number, action: 'order_sync' });
+        const o = req.body || {};
+        let items = o.items;
+        if (typeof items === 'string') { try { items = JSON.parse(items); } catch (e) { items = []; } }
+        const result = await orderService.createOrder({
+            source: 'oms',
+            customer: { number: o.customer_number, name: o.shipping_details?.name, address: o.shipping_address || o.shipping_details?.address },
+            items: Array.isArray(items) ? items : [],
+            deliveryCharge: o.delivery_charge,
+            discount: o.discount,
+            notes: o.order_notes,
+            idempotencyKey: o.idempotency_key || null,
+            user: req.user,
+        });
+        if (o.shipping_details) {
+            const { address, city, email, name } = o.shipping_details;
+            await db.updateCustomerIntel(result.customerNumber, { address, city, email, name, lifecycle_stage: 'customer' });
         }
-
-        res.json({ success: true, id: result.id });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+        await db.recalculateCustomerLTV(result.customerNumber);
+        io.emit('customer_intel_updated', { number: result.customerNumber, action: 'order_sync' });
+        res.json({ success: true, id: result.order.id, order: result.order, merged: result.merged });
+    } catch (e) { sendOrderError(res, e, 'AI Brain order error'); }
 });
 
 // Legacy alias (used to overwrite amount_paid with no ledger row); same rules as the OMS route now.

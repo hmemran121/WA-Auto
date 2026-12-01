@@ -128,6 +128,9 @@ const normalizeItems = (rawItems, catalog, { canOverridePrice = false } = {}) =>
                 stockQty: r3(weight),
                 kind: 'weight',
                 priceSource,
+                // AI draft review markers survive (B-3); cleared once the item is priced
+                ...(raw.aiText ? { aiText: raw.aiText } : {}),
+                ...(raw.aiUnmatched && !(calc.itemTotal > 0) ? { aiUnmatched: true, aiCandidates: raw.aiCandidates } : {}),
                 ...(raw.mergedFrom ? { mergedFrom: raw.mergedFrom } : {}),
             };
         }
@@ -147,6 +150,7 @@ const normalizeItems = (rawItems, catalog, { canOverridePrice = false } = {}) =>
             stockQty: qty,
             kind: 'unit',
             priceSource,
+            ...(raw.aiUnmatched && !(lineTotal > 0) ? {} : { aiUnmatched: undefined, aiCandidates: undefined }),
         };
     });
 
