@@ -12,6 +12,7 @@ const path = require('path');
 const phoneFormatter = require('./utils/phoneFormatter');
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex } = require('./core/messaging/send-guard');
 const { getWindowStatus } = require('./utils/windowHelper');
 
 const debugLog = (msg) => {
@@ -190,7 +191,17 @@ async function waitIfPaused(campaignId, io, name) {
  * via the shared schedulerBus EventEmitter.
  * Returns { success: true } or { success: false, reason: string }.
  */
-function sendWithAck(io, payload, timeoutMs = 30000) {
+/** Pause a running scheduled campaign for safety (C-12) and tell the dashboard why. */
+function pauseScheduledForSafety(io, db, id, reason) {
+    setCampaignPaused(String(id), true);
+    console.warn(`[Scheduler] Auto-paused #${id}: ${reason}`);
+    if (db && typeof db.updateActiveExecutionProgress === 'function') db.updateActiveExecutionProgress(id, null, 'paused').catch(() => { });
+    if (db && typeof db.toggleScheduledCampaignPause === 'function') db.toggleScheduledCampaignPause(id, true).catch(() => { });
+    io.emit('execution_state_changed', { campaignId: id, state: 'paused', reason });
+    io.emit('anti_ban_triggered', { campaignId: id, reason });
+}
+
+function sendWithAck(io, payload, timeoutMs = ackTimeoutFor(payload)) {
     return new Promise((resolve) => {
         const reqId = `sch_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         let settled = false;
@@ -200,8 +211,9 @@ function sendWithAck(io, payload, timeoutMs = 30000) {
             settled = true;
             schedulerBus.removeListener('scheduler_msg_sent', onSent);
             schedulerBus.removeListener('scheduler_msg_error', onError);
-            // Timeout — WA delivery is async, assume queued successfully
-            resolve({ success: true });
+            // C-12: no confirmation = UNCONFIRMED (it used to be reported as sent). Never retried.
+            registerTimedOut(reqId, { io, campaignId: payload.campaignId, phone: payload.to });
+            resolve({ success: false, unconfirmed: true, reason: `No confirmation from WhatsApp within ${Math.round(timeoutMs / 1000)}s` });
         }, timeoutMs);
 
         function onSent(data) {
@@ -431,6 +443,8 @@ async function runCampaign(io, campaign, db, deps = {}) {
 
     // ── Send loop ──────────────────────────────────────────────────────────────
     const campaignIdString = String(id);
+    const unconfirmedTracker = createUnconfirmedTracker();
+
     mainLoop: for (let i = startIndex; i < targets.length; i++) {
         // Check for cancellation first
         if (isCampaignCancelled(campaignIdString)) {
@@ -509,6 +523,11 @@ async function runCampaign(io, campaign, db, deps = {}) {
         await checkWindowAndWait();
         if (isCampaignCancelled(id)) break;
 
+        // C-12: never send while WhatsApp is not ready; pausing hands over to the wait below
+        if (!isCampaignPaused(id) && !isWhatsAppReady()) {
+            pauseScheduledForSafety(io, db, id, 'WhatsApp is not connected. Reconnect it, then resume the campaign.');
+        }
+
         // Wait if paused (blocking but non-busy via 500ms poll)
         if (isCampaignPaused(id)) {
             io.emit('process_update', {
@@ -556,6 +575,11 @@ async function runCampaign(io, campaign, db, deps = {}) {
         const resolvedVarText = resolveVariables(currentText, target);
         const resolvedText = parseSpintax(resolvedVarText);
 
+        // Crash safety (A-7): recovery skips a recipient that was in flight instead of re-sending
+        if (typeof db.markActiveExecutionInFlight === 'function') {
+            await db.markActiveExecutionInFlight(id, i).catch(() => { });
+        }
+
         const result = await sendWithAck(io, {
             chatId,
             text: resolvedText,
@@ -577,6 +601,12 @@ async function runCampaign(io, campaign, db, deps = {}) {
         });
 
         const state = campaignState.get(campaignIdString);
+
+        const pattern = unconfirmedTracker.record(result.success ? 'confirmed' : (result.unconfirmed ? 'unconfirmed' : 'failed'));
+        if (pattern.shouldPause) {
+            pauseScheduledForSafety(io, db, id, `${pattern.reason}. Check the WhatsApp connection, then resume.`);
+            unconfirmedTracker.reset();
+        }
 
         if (result.success) {
             sentCount++;
@@ -603,48 +633,54 @@ async function runCampaign(io, campaign, db, deps = {}) {
             state.consecutiveFailCount = (state.consecutiveFailCount || 0) + 1;
             console.error(`[Scheduler] Send failed for ${cleanPhone}: ${result.reason}`);
 
-            // ── Non-blocking Retry Logic (5 Minutes) ──
-            const retryDelay = 5 * 60 * 1000; // 5 Minutes
-            console.log(`[Scheduler] Scheduling retry for ${cleanPhone} in 5 minutes.`);
+            // Progress is saved for failures too (clears the in-flight marker; no re-send after a crash)
+            db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
 
-            io.emit('process_update', {
-                id: String(id),
-                source: 'scheduled_campaign',
-                campaignId: id,
-                message: `Retry scheduled for ${displayName} in 5m`,
-                type: 'warning'
-            });
+            // An UNCONFIRMED send may already have been delivered: never retry it automatically (ban risk).
+            if (!result.unconfirmed) {
+                // ── Non-blocking Retry Logic (5 Minutes) ──
+                const retryDelay = 5 * 60 * 1000; // 5 Minutes
+                console.log(`[Scheduler] Scheduling retry for ${cleanPhone} in 5 minutes.`);
 
-            // For tests, we use the injectable sleep to background this or we just use setTimeout as before but safely
-            setTimeout(async () => {
-                console.log(`[Scheduler] Executing retry for ${cleanPhone}...`);
-                const resolvedTextRetry = resolveVariables(message, target);
-                const retryResult = await sendWithAck(io, {
-                    chatId,
-                    text: resolvedTextRetry,
-                    to: cleanPhone,
-                    contactName: target.name,
-                    mediaPath: campaign.media_path || null,
-                    mediaType: campaign.media_type || null,
-                    attachments: campaign.attachments || [],
-                    templateId: campaign.template_id || null,
+                io.emit('process_update', {
+                    id: String(id),
+                    source: 'scheduled_campaign',
                     campaignId: id,
-                    isRetry: true
+                    message: `Retry scheduled for ${displayName} in 5m`,
+                    type: 'warning'
                 });
 
-                if (retryResult.success) {
-                    console.log(`[Scheduler] Retry success for ${cleanPhone}`);
-                    io.emit('process_update', {
-                        id: String(id),
-                        source: 'scheduled_campaign',
+                // For tests, we use the injectable sleep to background this or we just use setTimeout as before but safely
+                setTimeout(async () => {
+                    console.log(`[Scheduler] Executing retry for ${cleanPhone}...`);
+                    const resolvedTextRetry = resolveVariables(message, target);
+                    const retryResult = await sendWithAck(io, {
+                        chatId,
+                        text: resolvedTextRetry,
+                        to: cleanPhone,
+                        contactName: target.name,
+                        mediaPath: campaign.media_path || null,
+                        mediaType: campaign.media_type || null,
+                        attachments: campaign.attachments || [],
+                        templateId: campaign.template_id || null,
                         campaignId: id,
-                        message: `✅ Retry Success: ${displayName}`,
-                        type: 'info'
+                        isRetry: true
                     });
-                } else {
-                    console.error(`[Scheduler] Retry failed for ${cleanPhone}: ${retryResult.reason}`);
-                }
-            }, retryDelay);
+
+                    if (retryResult.success) {
+                        console.log(`[Scheduler] Retry success for ${cleanPhone}`);
+                        io.emit('process_update', {
+                            id: String(id),
+                            source: 'scheduled_campaign',
+                            campaignId: id,
+                            message: `✅ Retry Success: ${displayName}`,
+                            type: 'info'
+                        });
+                    } else {
+                        console.error(`[Scheduler] Retry failed for ${cleanPhone}: ${retryResult.reason}`);
+                    }
+                }, retryDelay);
+            }
 
             io.emit('process_update', {
                 id: String(id),
@@ -988,7 +1024,8 @@ module.exports = {
             delayMax: exe.payload.delayMaxMs,
             execution_windows: exe.payload.execution_windows,
             respect_execution_windows: exe.payload.respect_execution_windows,
-            startIndex: exe.current_index,
+            // A-7: skip a recipient that was in flight during the crash (never re-send)
+            startIndex: recoveryStartIndex(exe),
             sentCount: exe.current_index, // Approximating based on index
             failCount: 0,
             _recoveredTargets: exe.target_data // We can inject targets to skip resolution
@@ -997,6 +1034,7 @@ module.exports = {
         // We need to slightly adjust runCampaign to accept pre-resolved targets
         // or we just let it resolve normally and use the index.
         // Let's modify runCampaign to check for _recoveredTargets.
+        if (exe.status === 'paused') setCampaignPaused(String(exe.id), true); // stays paused after a restart
         return runCampaign(io, campaign, db);
     }
 };

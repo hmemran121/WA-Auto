@@ -1,0 +1,117 @@
+/**
+ * send-guard.js — honest campaign sending (Phase A-7 / audit C-12). Shared by campaign-service.js
+ * (instant) and scheduler.js (scheduled).
+ *
+ *  - No ACK from the worker within the timeout = UNCONFIRMED, never "sent". (It used to resolve
+ *    { success: true }, so a dead WhatsApp session reported 100% delivered.)
+ *  - Unconfirmed sends are never retried automatically: the message may have gone out, and a second
+ *    copy risks a ban. A confirmation that arrives late is logged and shown to the dashboard.
+ *  - A campaign pauses itself after 3 unconfirmed sends in a row, or > 20% of the last 20, and before
+ *    sending at all when the WhatsApp session is not ready.
+ *  - Media gets a longer timeout than text.
+ */
+'use strict';
+
+const schedulerBus = require('../../schedulerBus');
+
+const TEXT_TIMEOUT_MS = 30 * 1000;
+const MEDIA_TIMEOUT_MS = 90 * 1000;
+const LATE_CONFIRMATION_WINDOW_MS = 10 * 60 * 1000;
+
+const isTestEnv = () => process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined;
+
+/** Timeout for one send: media takes longer to upload than text. */
+const ackTimeoutFor = (payload = {}) => {
+    const hasMedia = (Array.isArray(payload.attachments) && payload.attachments.length > 0) || !!payload.mediaPath || !!payload.mediaUrl;
+    return hasMedia ? MEDIA_TIMEOUT_MS : TEXT_TIMEOUT_MS;
+};
+
+// ── WhatsApp readiness (provided by server.js from the worker's last status) ──────────────────
+let waStateProvider = null;
+
+/** server.js registers () => waStatus.state */
+const setWhatsAppStateProvider = (fn) => { waStateProvider = typeof fn === 'function' ? fn : null; };
+
+const NOT_READY_STATES = new Set(['qr', 'error', 'auth_failure', 'disconnected', 'initial', 'loading']);
+
+/** True unless the worker's last known state says it cannot send. Without a provider (tests) -> true. */
+const isWhatsAppReady = () => {
+    if (!waStateProvider) return true;
+    const state = waStateProvider();
+    return !NOT_READY_STATES.has(String(state || 'disconnected'));
+};
+
+// ── Unconfirmed-send pattern detector (one per running campaign) ──────────────────────────────
+const createUnconfirmedTracker = ({ consecutiveLimit = 3, windowSize = 20, maxRatio = 0.2 } = {}) => {
+    let consecutive = 0;
+    const window = [];
+    return {
+        /** @param {'confirmed'|'failed'|'unconfirmed'} outcome */
+        record(outcome) {
+            const unconfirmed = outcome === 'unconfirmed';
+            consecutive = unconfirmed ? consecutive + 1 : 0;
+            window.push(unconfirmed);
+            if (window.length > windowSize) window.shift();
+            const ratio = window.filter(Boolean).length / window.length;
+            if (consecutive >= consecutiveLimit) {
+                return { shouldPause: true, reason: `${consecutive} messages in a row were not confirmed by WhatsApp` };
+            }
+            if (window.length >= windowSize && ratio > maxRatio) {
+                return { shouldPause: true, reason: `${Math.round(ratio * 100)}% of the last ${windowSize} messages were not confirmed by WhatsApp` };
+            }
+            return { shouldPause: false, reason: null };
+        },
+        reset() { consecutive = 0; window.length = 0; },
+    };
+};
+
+// ── Late confirmations for sends that already timed out ──────────────────────────────────────
+const timedOut = new Map(); // reqId -> { io, campaignId, phone, at }
+let lateListenerInstalled = false;
+
+const installLateListener = () => {
+    if (lateListenerInstalled) return;
+    lateListenerInstalled = true;
+    schedulerBus.on('scheduler_msg_sent', (data) => {
+        const entry = data && timedOut.get(data.reqId);
+        if (!entry) return;
+        timedOut.delete(data.reqId);
+        console.log(`[SendGuard] Late WhatsApp confirmation for campaign ${entry.campaignId} -> ${entry.phone} (counted as unconfirmed; not re-sent).`);
+        if (entry.io) {
+            entry.io.emit('process_update', {
+                id: String(entry.campaignId),
+                campaignId: entry.campaignId,
+                type: 'info',
+                message: `ℹ️ Late confirmation: message to ${entry.phone} was delivered after the timeout.`,
+                lateConfirmation: { phone: entry.phone },
+            });
+        }
+    });
+};
+
+/** Remember a timed-out send so a late confirmation can be reported. */
+const registerTimedOut = (reqId, info) => {
+    installLateListener();
+    timedOut.set(reqId, { ...info, at: Date.now() });
+    const cutoff = Date.now() - LATE_CONFIRMATION_WINDOW_MS;
+    for (const [k, v] of timedOut) if (v.at < cutoff) timedOut.delete(k);
+};
+
+/** Recovery start index: a recipient that was in flight during a crash is skipped, never re-sent. */
+const recoveryStartIndex = (exe) => {
+    if (exe && exe.in_flight_index !== null && exe.in_flight_index !== undefined) return Number(exe.in_flight_index) + 1;
+    return Number(exe && exe.current_index) || 0;
+};
+
+module.exports = {
+    TEXT_TIMEOUT_MS,
+    MEDIA_TIMEOUT_MS,
+    ackTimeoutFor,
+    isTestEnv,
+    setWhatsAppStateProvider,
+    isWhatsAppReady,
+    createUnconfirmedTracker,
+    registerTimedOut,
+    recoveryStartIndex,
+    _timedOut: timedOut,
+};

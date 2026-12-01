@@ -15,6 +15,7 @@
  */
 'use strict';
 
+const crypto = require('crypto');
 const { hasPermission } = require('./permissions');
 
 const SERVICE_ROOM = 'wa-service';
@@ -90,10 +91,18 @@ const enforceEventPolicy = (socket, log = console.warn) => {
     return socket;
 };
 
-/** Hub -> WhatsApp worker. Never broadcast service commands (they carry message contents). */
+/**
+ * Hub -> WhatsApp worker. Never broadcast service commands (they carry message contents).
+ * Every send gets a hub-assigned correlationId (Phase A-7). The worker echoes the payload back as
+ * `originalData` in service_message_result, so the stored row can be traced to its dispatch.
+ */
 const emitToService = (io, event, payload) => {
     const target = io && typeof io.to === 'function' ? io.to(SERVICE_ROOM) : io;
-    return target.emit(event, payload);
+    let out = payload;
+    if (event === 'service_send_message' && payload && typeof payload === 'object' && !payload.correlationId) {
+        out = { ...payload, correlationId: crypto.randomUUID() };
+    }
+    return target.emit(event, out);
 };
 
 module.exports = {

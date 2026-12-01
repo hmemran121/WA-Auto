@@ -8,6 +8,7 @@
 
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex } = require('./core/messaging/send-guard');
 const phoneFormatter = require('./utils/phoneFormatter');
 const windowHelper = require('./utils/windowHelper');
 
@@ -42,7 +43,22 @@ class CampaignService {
         console.log(`[CampaignService] Content override applied for process ${id}`);
     }
 
-    sendWithAck(payload, timeoutMs = 30000) {
+    /**
+     * Pause a running instant campaign for safety (C-12) and tell the dashboard why.
+     * The loop's existing pause handling waits for resume/cancel.
+     */
+    pauseForSafety(processId, reason) {
+        const spid = String(processId);
+        this.pausedProcesses.set(spid, true);
+        console.warn(`[CampaignService] Auto-paused ${spid}: ${reason}`);
+        if (typeof this.db.updateActiveExecutionProgress === 'function') {
+            this.db.updateActiveExecutionProgress(processId, null, 'paused').catch(() => { });
+        }
+        this.io.emit('execution_state_changed', { campaignId: processId, state: 'paused', reason });
+        this.io.emit('anti_ban_triggered', { campaignId: processId, reason });
+    }
+
+    sendWithAck(payload, timeoutMs = ackTimeoutFor(payload)) {
         return new Promise((resolve) => {
             const reqId = `inst_${Date.now()}_${Math.random().toString(36).slice(2)}`;
             let settled = false;
@@ -55,8 +71,10 @@ class CampaignService {
                 settled = true;
                 schedulerBus.removeListener('scheduler_msg_sent', onSent);
                 schedulerBus.removeListener('scheduler_msg_error', onError);
-                // Async fallback: assume queued/sent
-                resolve({ success: true });
+                // C-12: no confirmation = UNCONFIRMED (it used to be reported as sent). Never auto-retried;
+                // a late confirmation is still logged (send-guard.js).
+                registerTimedOut(reqId, { io: this.io, campaignId: payload.campaignId, phone: payload.to });
+                resolve({ success: false, unconfirmed: true, reason: `No confirmation from WhatsApp within ${Math.round(actualTimeout / 1000)}s` });
             }, actualTimeout);
 
             function onSent(data) {
@@ -225,8 +243,15 @@ class CampaignService {
                 text: text
             });
 
+            const unconfirmedTracker = createUnconfirmedTracker();
+
             mainLoop: for (let i = startIndex; i < targets.length; i++) {
                 const spid = String(processId);
+                // C-12: never send while WhatsApp is not ready (it only produced unconfirmed timeouts).
+                // Pausing here hands over to the existing pause/resume/cancel handling below.
+                if (!this.pausedProcesses.has(spid) && !isWhatsAppReady()) {
+                    this.pauseForSafety(processId, 'WhatsApp is not connected. Reconnect it, then resume the campaign.');
+                }
                 // ⏸ Pause Check Logic (Interruptible 1s Heartbeat)
                 if (this.pausedProcesses.has(spid)) {
                     console.log(`[CampaignService] Process ${spid} paused.`);
@@ -469,8 +494,21 @@ class CampaignService {
                 };
 
                 try {
+                    // Crash safety (A-7): mark this recipient in flight before sending. If the process dies
+                    // before progress is saved, recovery skips it instead of messaging it a second time.
+                    if (typeof this.db.markActiveExecutionInFlight === 'function') {
+                        await this.db.markActiveExecutionInFlight(processId, i).catch(() => { });
+                    }
+
                     // Send via pipeline with true ACK verification
                     const sendResult = await this.sendWithAck({ ...payload, campaignId: unifiedCampaignId });
+
+                    // C-12: pause on a pattern of unconfirmed sends (WhatsApp stalled / disconnected)
+                    const pattern = unconfirmedTracker.record(sendResult.success ? 'confirmed' : (sendResult.unconfirmed ? 'unconfirmed' : 'failed'));
+                    if (pattern.shouldPause) {
+                        this.pauseForSafety(processId, `${pattern.reason}. Check the WhatsApp connection, then resume.`);
+                        unconfirmedTracker.reset();
+                    }
 
                     if (sendResult.success) {
                         sent++;
@@ -499,7 +537,10 @@ class CampaignService {
 
                         this.io.emit('process_update', {
                             id: processId,
-                            message: `Failed: ${contact.name || cleanPhone || 'Unknown'} (${sendResult.reason || 'Send Error'})`,
+                            message: sendResult.unconfirmed
+                                ? `Unconfirmed: ${contact.name || cleanPhone || 'Unknown'} (${sendResult.reason}; not retried)`
+                                : `Failed: ${contact.name || cleanPhone || 'Unknown'} (${sendResult.reason || 'Send Error'})`,
+                            unconfirmed: !!sendResult.unconfirmed,
                             type: 'error',
                             current: i + 1,
                             contactName: contact.name || cleanPhone || 'Unknown',
@@ -666,12 +707,20 @@ class CampaignService {
     async recoverCampaigns() {
         const actives = await this.db.getActiveExecutions();
         for (const exe of actives) {
+            // A-7: a recipient that was in flight when the process died is skipped (counted as
+            // unconfirmed), never re-sent; a campaign that was paused stays paused.
+            const startIndex = recoveryStartIndex(exe);
+            if (exe.in_flight_index !== null && exe.in_flight_index !== undefined) {
+                console.warn(`[CampaignService] ${exe.id}: recipient #${exe.in_flight_index} was in flight during the crash; skipping it (unconfirmed).`);
+            }
+            if (exe.status === 'paused') this.pausedProcesses.set(String(exe.id), true);
+
             if (exe.type === 'instant') {
-                console.log(`[CampaignService] Recovering instant campaign: ${exe.id} at index ${exe.current_index}`);
+                console.log(`[CampaignService] Recovering instant campaign: ${exe.id} at index ${startIndex}${exe.status === 'paused' ? ' (paused)' : ''}`);
                 this.runInstantCampaign(exe.id, {
                     ...exe.payload,
                     targets: exe.target_data,
-                    startIndex: exe.current_index
+                    startIndex
                 });
             } else if (exe.type === 'scheduled') {
                 const { recoverScheduledCampaign } = require('./scheduler');

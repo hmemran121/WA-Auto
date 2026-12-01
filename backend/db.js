@@ -930,53 +930,17 @@ const dbUtils = {
             stmt.finalize();
         });
     },
-    bindRealWhatsAppId: (number, bodyText, realWhatsappId) => {
-        return new Promise((resolve) => {
-            if (!number || !realWhatsappId) return resolve(null);
-            const cleanNumber = formatNumber(number);
-            db.get(`
-                SELECT id, whatsapp_id FROM messages 
-                WHERE number = ? AND type = 'sent' AND (whatsapp_id LIKE 'WA_SENT_%' OR whatsapp_id IS NULL)
-                ORDER BY id DESC LIMIT 1
-            `, [cleanNumber], (err, row) => {
-                if (err || !row) return resolve(null);
-                const tempId = row.whatsapp_id;
-                db.run('UPDATE messages SET whatsapp_id = ? WHERE id = ?', [realWhatsappId, row.id], function (upErr) {
-                    if (upErr) return resolve(null);
-                    resolve({ id: row.id, temp_whatsapp_id: tempId });
-                });
-            });
-        });
-    },
-    updateRecentSentStatusByRecipient: (number, whatsappId, status) => {
-        return new Promise((resolve) => {
-            if (!number || !whatsappId) return resolve({ changes: 0 });
-            const cleanNumber = formatNumber(number);
-            db.get(`
-                SELECT id, whatsapp_id FROM messages 
-                WHERE number = ? AND type = 'sent' AND (whatsapp_id LIKE 'WA_SENT_%' OR whatsapp_id IS NULL)
-                ORDER BY id DESC LIMIT 1
-            `, [cleanNumber], (err, row) => {
-                if (err || !row) return resolve({ changes: 0 });
-                const tempId = row.whatsapp_id;
-                db.run('UPDATE messages SET whatsapp_id = ?, status = ? WHERE id = ?', [whatsappId, status, row.id], function (upErr) {
-                    if (upErr) return resolve({ changes: 0 });
-                    resolve({ changes: this.changes, id: row.id, temp_whatsapp_id: tempId });
-                });
-            });
-        });
-    },
+    // Phase A-7: exact WhatsApp id only, and the status can only move forward (see
+    // core/messaging/message-store.js). The old version also matched LIKE '%stanza%' (several rows)
+    // and could move 'read' back to 'delivered'.
     updateMessageStatus: (whatsappId, status) => {
         return new Promise((resolve, reject) => {
             if (!whatsappId) return resolve({ changes: 0 });
-            const stanzaId = String(whatsappId).includes('_') ? String(whatsappId).split('_').pop() : String(whatsappId);
-            const query = 'UPDATE messages SET status = ? WHERE whatsapp_id = ? OR whatsapp_id = ? OR whatsapp_id LIKE ?';
-            const stmt = db.prepare(query);
-            stmt.run(status, whatsappId, stanzaId, `%${stanzaId}%`, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-            stmt.finalize();
+            db.run('UPDATE messages SET status = ? WHERE whatsapp_id = ? AND message_status_rank(?) > message_status_rank(status)',
+                [status, whatsappId, status], function (err) {
+                    if (err) reject(err);
+                    else resolve({ changes: this.changes });
+                });
         });
     },
     getMessages: () => {
@@ -2712,8 +2676,13 @@ ta.template_id,
 
     updateActiveExecutionProgress: (id, currentIndex, status = 'running', totalCount = null) => {
         return new Promise((resolve, reject) => {
-            let sql = `UPDATE active_executions SET current_index = ?, status = ?, updated_at = CURRENT_TIMESTAMP `;
-            let params = [currentIndex, status];
+            // Phase A-7: a NULL index (e.g. from the pause route) keeps the saved progress instead of erasing
+            // it (that made recovery restart the campaign from the first recipient). Saving a real index
+            // also clears the in-flight marker for the recipient that has just been handled.
+            let sql = `UPDATE active_executions SET current_index = COALESCE(CAST(? AS INTEGER), current_index),
+                in_flight_index = CASE WHEN CAST(? AS INTEGER) IS NULL THEN in_flight_index ELSE NULL END,
+                status = ?, updated_at = CURRENT_TIMESTAMP `;
+            let params = [currentIndex, currentIndex, status];
 
             if (totalCount !== null) {
                 sql += `, total_count = ? `;
@@ -2724,6 +2693,16 @@ ta.template_id,
             params.push(id);
 
             db.run(sql, params, function (err) {
+                if (err) reject(err);
+                else resolve({ success: this.changes > 0 });
+            });
+        });
+    },
+
+    /** Marks the recipient about to be sent (crash safety: recovery skips it instead of re-sending). */
+    markActiveExecutionInFlight: (id, index) => {
+        return new Promise((resolve, reject) => {
+            db.run('UPDATE active_executions SET in_flight_index = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [index, id], function (err) {
                 if (err) reject(err);
                 else resolve({ success: this.changes > 0 });
             });

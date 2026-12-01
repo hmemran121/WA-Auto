@@ -3,6 +3,7 @@ process.env.NODE_ENV = 'test';
 process.env.JEST_WORKER_ID = '3';
 
 const CampaignService = require('../../campaign-service');
+const schedulerBus = require('../../schedulerBus');
 
 // Mock MUST be at the absolute top for hoisting
 jest.mock('../../utils/windowHelper', () => ({
@@ -17,8 +18,14 @@ describe('Direct Launch - Enterprise Bulk/Load Test', () => {
     let service;
 
     beforeEach(() => {
+        // A mock WhatsApp worker that acknowledges every send, like the real one does. (These tests used
+        // to rely on 'no acknowledgement = sent', which was audit finding C-12.)
         mockIo = {
-            emit: jest.fn(),
+            emit: jest.fn((event, data) => {
+                if (event === 'service_send_message' && data && data.reqId) {
+                    setImmediate(() => schedulerBus.emit('scheduler_msg_sent', { reqId: data.reqId }));
+                }
+            }),
             on: jest.fn()
         };
         // Mock DB heavily for load performance

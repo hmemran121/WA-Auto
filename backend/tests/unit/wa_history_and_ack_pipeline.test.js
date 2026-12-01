@@ -1,5 +1,6 @@
 const db = require('../../db');
 const phoneFormatter = require('../../utils/phoneFormatter');
+const messageStore = require('../../core/messaging/message-store');
 
 describe('WhatsApp Real-Time ACK & History Loading Pipeline', () => {
     const testNumber = '01999999999';
@@ -33,45 +34,38 @@ describe('WhatsApp Real-Time ACK & History Loading Pipeline', () => {
         expect(saved.ack).toBe(1);
     });
 
-    test('3. db.bindRealWhatsAppId binds real WhatsApp ID to temporary sent message', async () => {
-        const bound = await db.bindRealWhatsAppId(canonicalNumber, 'Hello QA Test Message', realWaId);
-        expect(bound).toBeDefined();
-        expect(bound.temp_whatsapp_id).toBe(tempWaId);
+    // Phase A-7: tests 3, 4 and 6 used to assert the old heuristics (bind a real id to the latest
+    // temp row of that number; update status by LIKE '%stanza%'; fall back to the latest row of the
+    // recipient). Those heuristics mis-bound ids and lost messages; they were replaced by
+    // order-independent upserts keyed by the exact WhatsApp id (core/messaging/message-store.js).
+    test('3. a real WhatsApp id is adopted by the synthetic-id row of the same send (same number + text)', async () => {
+        const row = await messageStore.upsertSentMessage({ whatsappId: realWaId, number: canonicalNumber, text: 'Hello QA Test Message' });
+        expect(row.inserted).toBe(false); // the existing WA_SENT_ row was adopted, not duplicated
 
         const history = await db.getChatHistory(canonicalNumber, null, 10);
-        const updated = history.find(m => m.whatsappId === realWaId);
-        expect(updated).toBeDefined();
-        expect(updated.id).toBe(bound.id);
+        expect(history.find(m => m.whatsappId === realWaId)).toBeDefined();
+        expect(history.find(m => m.whatsappId === tempWaId)).toBeUndefined();
     });
 
-    test('4. db.updateMessageStatus updates status to delivered and read using stanza ID', async () => {
+    test('4. db.updateMessageStatus matches the exact id only and never moves status backwards', async () => {
         const shortStanza = realWaId.split('_').pop();
-        
-        // Update to delivered
-        const delRes = await db.updateMessageStatus(shortStanza, 'delivered');
-        expect(delRes.changes).toBeGreaterThan(0);
+        expect((await db.updateMessageStatus(shortStanza, 'delivered')).changes).toBe(0); // no LIKE matching
 
-        let history = await db.getChatHistory(canonicalNumber, null, 10);
-        let msg = history.find(m => m.whatsappId === realWaId);
-        expect(msg.status).toBe('delivered');
-        expect(msg.ack).toBe(2);
+        expect((await db.updateMessageStatus(realWaId, 'read')).changes).toBe(1);
+        expect((await db.updateMessageStatus(realWaId, 'delivered')).changes).toBe(0); // late, out-of-order ACK
 
-        // Update to read
-        const readRes = await db.updateMessageStatus(realWaId, 'read');
-        expect(readRes.changes).toBeGreaterThan(0);
-
-        history = await db.getChatHistory(canonicalNumber, null, 10);
-        msg = history.find(m => m.whatsappId === realWaId);
+        const history = await db.getChatHistory(canonicalNumber, null, 10);
+        const msg = history.find(m => m.whatsappId === realWaId);
         expect(msg.status).toBe('read');
         expect(msg.ack).toBe(3);
     });
 
     test('5. db.addMessage advances existing status from sent to read when history sync arrives', async () => {
         const syncWaId = `true_${canonicalNumber}@c.us_3EB0SYNC_${Date.now()}`;
-        
+
         // Add as sent
         await db.addMessage(canonicalNumber, 'Sync Test Message', new Date().toISOString(), 'sent', 'sent', syncWaId);
-        
+
         // Add same whatsappId with status 'read' (simulating history load)
         await db.addMessage(canonicalNumber, 'Sync Test Message', new Date().toISOString(), 'read', 'sent', syncWaId);
 
@@ -82,20 +76,21 @@ describe('WhatsApp Real-Time ACK & History Loading Pipeline', () => {
         expect(syncedMsg.ack).toBe(3);
     });
 
-    test('6. db.updateRecentSentStatusByRecipient resolves unlinked sent message on ACK arrival', async () => {
-        const unlinkedTempId = `WA_SENT_UNLINKED_${Date.now()}`;
+    test('6. an ACK for an unknown id is buffered (never applied to some other row) and lands when the row appears', async () => {
+        const unrelatedTempId = `WA_SENT_UNLINKED_${Date.now()}`;
         const finalRealId = `true_${canonicalNumber}@c.us_3EB0FINAL_${Date.now()}`;
-        
-        await db.addMessage(canonicalNumber, 'Unlinked Test Message', new Date().toISOString(), 'sent', 'sent', unlinkedTempId);
+        await db.addMessage(canonicalNumber, 'Unrelated older message', new Date().toISOString(), 'sent', 'sent', unrelatedTempId);
 
-        const fallbackRes = await db.updateRecentSentStatusByRecipient(canonicalNumber, finalRealId, 'read');
-        expect(fallbackRes.changes).toBeGreaterThan(0);
+        const ack = await messageStore.applyAck(finalRealId, 3);
+        expect(ack.buffered).toBe(true);
 
-        const history = await db.getChatHistory(canonicalNumber, null, 10);
+        let history = await db.getChatHistory(canonicalNumber, null, 10);
+        expect(history.find(m => m.whatsappId === unrelatedTempId).status).toBe('sent'); // untouched
+
+        await messageStore.upsertSentMessage({ whatsappId: finalRealId, number: canonicalNumber, text: 'The real new message' });
+        history = await db.getChatHistory(canonicalNumber, null, 10);
         const finalMsg = history.find(m => m.whatsappId === finalRealId);
-        expect(finalMsg).toBeDefined();
         expect(finalMsg.status).toBe('read');
         expect(finalMsg.ack).toBe(3);
     });
 });
-

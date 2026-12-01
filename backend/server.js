@@ -9,7 +9,7 @@ const phoneFormatter = require('./utils/phoneFormatter');
 const { parseJson } = require('./utils/json');
 const multer = require('multer');
 const aiService = require('./ai-service');
-const { initScheduler, setCampaignPaused, setCampaignCancelled, getActiveExecutionState } = require('./scheduler');
+const { initScheduler, setCampaignPaused, setCampaignCancelled, getActiveExecutionState, updateCampaignDelay } = require('./scheduler');
 const schedulerBus = require('./schedulerBus');
 const CampaignService = require('./campaign-service');
 const vectorService = require('./vector-service');
@@ -72,6 +72,7 @@ const server = http.createServer(app);
 const { socketAuthMiddleware } = require('./core/auth/auth-middleware');
 const { isValidServiceToken } = require('./core/auth/service-token');
 const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth/socket-policy');
+const messageStore = require('./core/messaging/message-store');
 
 const isAllowedSocketOrigin = (origin, host) => {
     if (!origin) return true; // non-browser client (the WhatsApp worker); must still authenticate
@@ -106,6 +107,8 @@ io.use((socket, next) => {
 global.io = io; // Make io accessible globally for db.js and other modules
 
 let waStatus = { state: 'disconnected', data: null, error: null };
+// Campaign loops check this before every send (C-12): no sending while WhatsApp is not ready
+require('./core/messaging/send-guard').setWhatsAppStateProvider(() => waStatus.state);
 
 const debugLog = (msg) => {
     try { fs.appendFileSync(path.join(__dirname, 'debug.log'), `[${new Date().toISOString()}] ${msg}\n`); } catch (e) { }
@@ -1195,62 +1198,42 @@ io.on('connection', async (socket) => {
         }
     });
 
+    // ── Outgoing message storage (Phase A-7) ───────────────────────────────────────────────
+    // message_create / send result / ACK may arrive in any order. Rows are upserted by the real
+    // WhatsApp id (UNIQUE), enriched by later events, and status only moves forward. The old
+    // "bind this id to the latest row of that number" heuristic is gone: it attached new ids to
+    // older rows (e.g. a failed send), after which the new message was never stored.
     socket.on('service_outgoing_message_created', async (data) => {
-        const { whatsappId, to, body, ack } = data;
+        const { whatsappId, to, body, ack } = data || {};
         const cleanNumber = phoneFormatter.formatNumber(to);
+        if (!whatsappId || !cleanNumber) return; // groups/broadcasts are not stored here
         try {
-            const bound = await db.bindRealWhatsAppId(cleanNumber, body, whatsappId);
-            if (bound && bound.id) {
-                console.log(`[Hub] 🔗 Successfully bound real WA ID ${whatsappId} to message ${bound.id} (Replaced: ${bound.temp_whatsapp_id})`);
-                io.emit('message_status_update', {
-                    id: bound.id,
-                    whatsapp_id: whatsappId,
-                    whatsappId: whatsappId,
-                    tempWhatsappId: bound.temp_whatsapp_id,
-                    status: ack >= 3 ? 'read' : (ack === 2 ? 'delivered' : 'sent'),
-                    ack
-                });
-            }
+            const row = await messageStore.upsertSentMessage({
+                whatsappId,
+                number: cleanNumber,
+                text: body,
+                status: messageStore.STATUS_FROM_ACK(ack || 1),
+                timestamp: data.timestamp ? new Date(data.timestamp * 1000).toISOString() : null,
+            });
+            io.emit('message_status_update', {
+                id: row.id, whatsapp_id: row.whatsappId, whatsappId: row.whatsappId, status: row.status, ack,
+            });
         } catch (e) {
             console.error('[Hub] Error in service_outgoing_message_created handler:', e.message);
         }
     });
 
     socket.on('service_message_ack', async (data) => {
-        const { whatsappId, ack, to } = data;
-        let status = 'sent';
-        if (ack === -1) status = 'failed';
-        else if (ack === 1) status = 'sent';
-        else if (ack === 2) status = 'delivered';
-        else if (ack >= 3) status = 'read';
-
+        const { whatsappId, ack } = data || {};
         try {
-            let updateRes = await db.updateMessageStatus(whatsappId, status);
-            let updatedMsgId = null;
-            let tempWaId = null;
+            const result = await messageStore.applyAck(whatsappId, ack);
+            if (!result.changed) return; // unknown yet (buffered) or not an advance: nothing to tell the UI
 
-            // Fallback: If 0 rows updated by whatsappId, match by recipient
-            if ((!updateRes || updateRes.changes === 0) && to) {
-                const cleanTo = phoneFormatter.formatNumber(to);
-                if (cleanTo) {
-                    const fallbackRes = await db.updateRecentSentStatusByRecipient(cleanTo, whatsappId, status);
-                    if (fallbackRes && fallbackRes.changes > 0) {
-                        updatedMsgId = fallbackRes.id;
-                        tempWaId = fallbackRes.temp_whatsapp_id;
-                    }
-                }
-            }
-
-            await db.updateTemplateAnalyticStatus(whatsappId, status);
+            await db.updateTemplateAnalyticStatus(whatsappId, result.status);
             io.emit('message_status_update', {
-                id: updatedMsgId,
-                whatsapp_id: whatsappId,
-                whatsappId,
-                tempWhatsappId: tempWaId,
-                status,
-                ack
+                id: result.id, whatsapp_id: whatsappId, whatsappId, status: result.status, ack,
             });
-            io.emit('analytics_update', { type: 'status', whatsapp_id: whatsappId, status });
+            io.emit('analytics_update', { type: 'status', whatsapp_id: whatsappId, status: result.status });
         } catch (err) {
             console.error('Error updating ack status:', err);
         }
@@ -1258,10 +1241,11 @@ io.on('connection', async (socket) => {
 
     // --- Enterprise Outbox Status Confirmation ---
     socket.on('service_message_result', async (data) => {
-        const { success, whatsappId, error, originalData, notifyName } = data;
+        const { success, whatsappId, error, originalData = {}, notifyName } = data || {};
         const { to, text, contactId, contactName, mediaUrl, mediaType } = originalData;
         const timestamp = new Date().toISOString();
         const cleanNumber = phoneFormatter.formatNumber(to);
+        const mediaPath = mediaUrl ? `/uploads/${path.basename(mediaUrl)}` : null;
 
         if (success) {
             // Smart Sync: Use fetched notifyName from WhatsApp if available
@@ -1274,12 +1258,30 @@ io.on('connection', async (socket) => {
             const metadata = (mediaType === 'vcard' || mediaType === 'location') ? JSON.stringify(originalData) : null;
 
             debugLog(`[Server] Success result. campaignId: ${originalData.campaignId}`);
-            const result = await db.addMessage(cleanNumber, text, timestamp, 'sent', 'sent', whatsappId, mediaUrl ? `/uploads/${path.basename(mediaUrl)}` : null, mediaType, null, originalData.quotedText || (originalData.quotedMessageId ? '(Quoted Message)' : null), metadata, originalData.campaignId);
+            let result;
+            try {
+                result = await messageStore.upsertSentMessage({
+                    whatsappId,
+                    number: cleanNumber,
+                    text,
+                    status: 'sent',
+                    timestamp,
+                    mediaPath,
+                    mediaType,
+                    quotedMsg: originalData.quotedText || (originalData.quotedMessageId ? '(Quoted Message)' : null),
+                    metadata,
+                    campaignId: originalData.campaignId || null,
+                    correlationId: originalData.correlationId || null,
+                });
+            } catch (storeErr) {
+                console.error('[Hub] Failed to store sent message:', storeErr.message);
+                return;
+            }
 
             // Record in Template Analytics if applicable
             if (originalData.templateId) {
                 try {
-                    await db.addTemplateAnalytic(originalData.templateId, result.id, whatsappId);
+                    await db.addTemplateAnalytic(originalData.templateId, result.id, result.whatsappId);
                     io.emit('analytics_update', { type: 'sent', templateId: originalData.templateId });
                 } catch (anaErr) {
                     console.error('[Hub] Analytics Record Error:', anaErr);
@@ -1287,10 +1289,12 @@ io.on('connection', async (socket) => {
             }
 
             io.emit('message-sent', {
-                to: cleanNumber, text, contactId, contactName: finalName, id: result.id, timestamp, whatsapp_id: whatsappId,
-                media_path: mediaUrl ? `/uploads/${path.basename(mediaUrl)}` : null, media_type: mediaType,
+                to: cleanNumber, text, contactId, contactName: finalName, id: result.id, timestamp, whatsapp_id: result.whatsappId,
+                status: result.status,
+                media_path: mediaPath, media_type: mediaType,
                 quotedMsg: originalData.quotedText || (originalData.quotedMessageId ? '(Replying...)' : null),
-                metadata: metadata
+                metadata: metadata,
+                correlationId: originalData.correlationId || null
             });
 
             // --- Outbox Cleanup ---
@@ -1306,8 +1310,8 @@ io.on('connection', async (socket) => {
         } else {
             console.error('Service send error:', error);
             debugLog(`[Server] Error callback. campaignId: ${originalData.campaignId}`);
-            io.emit('message-error', { to, error: typeof error === 'string' ? error : (error?.message || 'Unknown Error') });
-            
+            io.emit('message-error', { to, error: typeof error === 'string' ? error : (error?.message || 'Unknown Error'), correlationId: originalData.correlationId || null });
+
             // --- Outbox Status Recovery & Retry Strategy ---
             if (data.queueId) {
                 try {
@@ -1377,7 +1381,8 @@ io.on('connection', async (socket) => {
 
     socket.on('update_execution_delays', (data) => {
         const { campaignId, delayMinMs, delayMaxMs } = data;
-        scheduler.updateCampaignDelay(campaignId, delayMinMs, delayMaxMs);
+        // I-4: this used to call an undefined `scheduler` variable and threw on every event
+        updateCampaignDelay(campaignId, delayMinMs, delayMaxMs);
     });
 
     /* Carousel events removed */

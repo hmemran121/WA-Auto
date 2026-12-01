@@ -10,6 +10,7 @@ jest.mock('../../utils/windowHelper', () => ({
 
 const windowHelper = require('../../utils/windowHelper');
 const CampaignService = require('../../campaign-service');
+const schedulerBus = require('../../schedulerBus');
 
 let mockIo;
 let mockDb;
@@ -33,8 +34,14 @@ const waitForEmit = async (mockFunc, title, statusDetail, timeout = 3000) => {
 
 describe('Scheduled Campaign Flow Integration Tests', () => {
     beforeEach(() => {
+        // A mock WhatsApp worker that acknowledges every send, like the real one does. (These tests used
+        // to rely on 'no acknowledgement = sent', which was audit finding C-12.)
         mockIo = {
-            emit: jest.fn(),
+            emit: jest.fn((event, data) => {
+                if (event === 'service_send_message' && data && data.reqId) {
+                    setImmediate(() => schedulerBus.emit('scheduler_msg_sent', { reqId: data.reqId }));
+                }
+            }),
             on: jest.fn()
         };
         mockDb = {
