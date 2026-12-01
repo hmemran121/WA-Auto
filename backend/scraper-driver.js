@@ -1,5 +1,6 @@
 const { chromium } = require('playwright-extra');
 const stealth = require('puppeteer-extra-plugin-stealth')();
+const { assertSafeUrl } = require('./core/net/ssrf-guard');
 
 // Add stealth plugin to playwright-extra
 chromium.use(stealth);
@@ -36,9 +37,22 @@ class ScraperDriver {
         // If playwright-stealth exports a function:
         // await stealth(context); 
 
+        // A-9: every request the page makes (navigation, redirects, sub-resources) must go to a
+        // public http(s) host; data:/blob: stay in-page. Host checks are cached per context.
+        const hostChecks = new Map();
+        await context.route('**/*', async (route) => {
+            const reqUrl = route.request().url();
+            if (/^(data|blob):/i.test(reqUrl)) return route.continue();
+            let origin;
+            try { origin = new URL(reqUrl).origin; } catch { return route.abort('blockedbyclient'); }
+            if (!hostChecks.has(origin)) hostChecks.set(origin, assertSafeUrl(reqUrl).then(() => true, () => false));
+            return (await hostChecks.get(origin)) ? route.continue() : route.abort('blockedbyclient');
+        });
+
         const page = await context.newPage();
         
         try {
+            await assertSafeUrl(url);
             console.log(`[Driver] 🌐 Navigating to (Dynamic): ${url}`);
             
             // Set reasonable timeout

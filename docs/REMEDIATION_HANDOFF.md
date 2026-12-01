@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **268/268 (24 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **319/319 (26 suites)** ·
 Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -31,7 +31,8 @@ and what is left. Keep it current at every checkpoint.
 | `9111f12` | A-4 | Authenticated Socket.io (user cookie / worker service token), origin check, per-event policy, worker-only commands; fish memos sent `message` instead of `text` (fixed) |
 | `3351a90` | A-5 | Media paths confined to `uploads/` (C-3), server-generated filenames (C-4), upload allowlist + size limit (C-8), authenticated `/uploads` + safe headers, nginx proxies `/uploads` |
 | `6ce74b1` | A-7 | Order-independent sent-message storage (unique `whatsapp_id`, forward-only status, correlation ids), honest campaign timeouts (C-12) with auto-pause, in-flight crash markers, pause no longer wipes progress, I-4 |
-| _A-8_ | A-8 | Payment idempotency: `core/payments/payment-service.js` (one PG transaction, order + chain head `FOR UPDATE`), `idempotency_key` UNIQUE, `created_by`, `kind` (payment/adjustment/linked/transfer), corrections need `ledger.adjust` + `reason` (DB CHECK); route takes `amount` = money received (legacy absolute `amount_paid` still works, diff computed under the lock); stale lower totals no longer silently overwrite `amount_paid`; `/api/ai-brain/orders/:id/payment` uses the same service; UI sends one key per collect intent and disables the button while in flight |
+| `c655f2a` | A-8 | Payment idempotency: `core/payments/payment-service.js` (one PG transaction, order + chain head `FOR UPDATE`), `idempotency_key` UNIQUE, `created_by`, `kind` (payment/adjustment/linked/transfer), corrections need `ledger.adjust` + `reason` (DB CHECK); route takes `amount` = money received (legacy absolute `amount_paid` still works, diff computed under the lock); stale lower totals no longer silently overwrite `amount_paid`; `/api/ai-brain/orders/:id/payment` uses the same service; UI sends one key per collect intent and disables the button while in flight |
+| _A-9_ | A-9 | Hardening: SSRF guard `core/net/ssrf-guard.js` (http/https only, no credentials, every resolved address public, enforced again at connect time by the agents incl. redirects and IP literals; Playwright checks every request via `context.route`; scrape route + crawler start URL + profile `main_website_url` validated) (I-9) · template preview escapes before formatting (`frontend/src/utils/whatsappPreview.ts`) + CSP in `deploy/nginx.conf` (I-12) · 500 bodies replaced by a generic message + `requestId`, full detail logged (`core/http/error-responses.js`, final error middleware) (I-15) · `uncaughtException` → log, best-effort cleanup (worker closes Chromium), `exit(1)`; PM2 `exp_backoff_restart_delay` · frontend `geminiService.ts` / `@google/genai` / `VITE_AI_API_KEY` removed, AI generator uses `POST /api/ai/generate` |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
 `1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency`.
@@ -65,13 +66,15 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 4. **Rotate secrets in `backend/.env`:** `JWT_SECRET` and `JWT_REFRESH_SECRET` currently equal public defaults from the git history (production refuses to boot with them). Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Change the live superadmin password (default `Admin@123456`); remove `SUPERADMIN_INITIAL_PASSWORD`. Optionally set `WA_SERVICE_TOKEN` (otherwise derived from `JWT_SECRET`).
 5. **Check `app_settings`** after deploying: upserts were silently ignored before (C-10), so previously "saved" delays/windows may now take effect.
 6. **Deploy hub + WhatsApp worker together** (service-token handshake; old/new cannot talk to each other). Restart both after rotating secrets.
-7. nginx: `/uploads` must be proxied to the backend (not `alias`); SSL lines need certbot first.
+7. nginx: `/uploads` must be proxied to the backend (not `alias`); SSL lines need certbot first. The new CSP header (A-9) is enforcing: after deploy, open the app once and check the browser console for CSP violations (expected sources: self, Google Fonts, `https:` images, mixkit sounds).
+   PM2: reload `deploy/ecosystem.config.js` (`pm2 startOrReload`) so `exp_backoff_restart_delay` applies — the hub and worker now exit on uncaught exceptions.
+   Remove `VITE_AI_API_KEY` from `frontend/.env` on every machine (no longer read; it used to ship the key inside the JS bundle) and rotate that key if a real one was ever set.
 8. Behaviour changes users will notice: lowering a recorded payment now needs a manager and a reason (A-8); everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
 
 ## 5. Remaining backlog
 
 **Phase A (finish)**
-- **A-9 Hardening:** scraper SSRF guard (http/https only, block private/loopback/link-local after DNS resolution, `ai.brain` only — I-9); escape template preview before formatting + CSP (I-12); generic 500 messages to clients with details in logs (I-15); `uncaughtException` → log and exit so PM2 restarts; remove `VITE_AI_API_KEY` / `geminiService.ts` direct calls in favour of backend AI routes.
+- Phase A is complete (A-1 … A-9). Next: Phase B.
 
 **Phase B (domain + structure)**
 - B-1 `customer_ledger_entries` + `stock_movements` + opening-balance reconcile report (needs sign-off). (The "merge-payment bug" was a test bug, fixed in A-8; `oms_merge_payment` now passes normally.)
@@ -93,6 +96,10 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 **Phase D (SaaS later)**: composite `(tenant_id, …)` uniqueness, per-tenant WhatsApp workers, tenant onboarding/quotas, per-tenant AI keys, Postgres RLS, per-permission/per-tenant socket rooms, cookieless media subdomain.
 
 **Small follow-ups noted along the way**
+- 500 responses now say "Internal server error … request id"; staff who report errors should quote the id (grep `[HTTP 500] <id>` in the API log).
+- `db.processSmartOrderPayment` / `db.updateOrderPayment` / `db.addOrderPayment` are no longer used by routes (A-8); delete with the repositories work (B-4).
+- SSRF: Playwright resolves DNS itself, so a rebinding window between our check and Chromium's lookup remains for the dynamic driver (axios paths are checked at connect time). Acceptable while scraping is `ai.brain` (superadmin/manager) only.
+- nginx: locations with their own `add_header` (static assets) drop the server-level security headers (C-2).
 - Hide sidebar items by permission with `useAuth().can()` (backend already enforces).
 - `tenant_plugins.tenant_id` is `VARCHAR` while `tenants.id` is `UUID` (tenants inherit `'default'` plugin config for now).
 - Lower the frontend type-error baseline as errors are fixed (several are missing type definitions, e.g. `OrderStatus` lacks `'merged'`).

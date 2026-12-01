@@ -42,6 +42,7 @@ import {
 import { Template } from '../types';
 import { TEMPLATE_CATEGORIES, PREDEFINED_TEMPLATES } from '../constants/templateLibrary';
 import { apiFetch } from '../services/apiClient';
+import { formatWhatsAppHtml } from '../utils/whatsappPreview';
 
 const CATEGORY_COLORS: Record<string, string> = {
     'General': 'bg-gray-100 text-gray-600',
@@ -513,14 +514,8 @@ const TemplatesView: React.FC = () => {
         // Apply Spintax processing for preview
         content = processSpintaxFrontend(content);
 
-        let formatted = content
-            .replace(/\n/g, '<br />')
-            .replace(/\*(.*?)\*/g, '<strong>$1</strong>')
-            .replace(/_(.*?)_/g, '<em>$1</em>')
-            .replace(/~(.*?)~/g, '<del>$1</del>')
-            .replace(/```(.*?)```/gs, '<code class="bg-black/10 px-1 py-0.5 rounded text-sm font-mono">$1</code>');
-
-        return { __html: formatted };
+        // A-9 (I-12): escape the template text before adding formatting tags (was stored XSS)
+        return { __html: formatWhatsAppHtml(content) };
     };
 
 

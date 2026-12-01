@@ -1,3 +1,4 @@
+const { assertSafeUrl } = require('./core/net/ssrf-guard');
 const SmartScraper = require('./scraper-service');
 const dbUtils = require('./db');
 const cron = require('node-cron');
@@ -47,6 +48,7 @@ class CrawlerService {
         try {
             const profile = await dbUtils.getBusinessProfile();
             const targetUrl = profile.main_website_url || (await dbUtils.getSetting('main_website_url'));
+            if (targetUrl) await assertSafeUrl(targetUrl); // A-9: refuse internal/non-http targets before crawling
 
             // v8.5: Persistent Sync Recovery (Fixed ReferenceError)
             if (processId && targetUrl) {

@@ -1,5 +1,5 @@
 const cheerio = require('cheerio');
-const axios = require('axios');
+const { safeAxios: axios } = require('./core/net/ssrf-guard'); // A-9: SSRF-guarded axios
 const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');

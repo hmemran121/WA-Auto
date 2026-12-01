@@ -1,4 +1,4 @@
-const axios = require('axios');
+const { safeAxios, assertSafeUrl } = require('./core/net/ssrf-guard');
 const cheerio = require('cheerio');
 const dbUtils = require('./db');
 const { GoogleGenerativeAI } = require("@google/generative-ai");
@@ -60,7 +60,8 @@ class KnowledgeBulkService {
         log(`🌐 Connecting to ${url}...`, 'info', 10, 100);
 
         try {
-            const response = await axios.get(url, {
+            await assertSafeUrl(url); // A-9: public http(s) only (re-checked per connection by safeAxios)
+            const response = await safeAxios.get(url, {
                 headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' },
                 timeout: 15000
             });

@@ -17,13 +17,8 @@ const { execSync } = require('child_process');
 const crypto = require('crypto');
 require('dotenv').config();
 
-process.on('uncaughtException', (err) => {
-    console.error('[CRITICAL] 💥 Uncaught Exception in server.js:', err);
-});
-
-process.on('unhandledRejection', (reason, promise) => {
-    console.error('[CRITICAL] 💥 Unhandled Rejection in server.js:', reason);
-});
+// Phase A-9: uncaught exception -> log and exit(1); PM2 restarts the hub (see fatal-handlers.js)
+require('./core/process/fatal-handlers').installFatalHandlers('server.js');
 
 // Configure Multer (Phase A-5 / C-8): MIME allowlist, size limit, server-generated filenames.
 // The client's file name is kept only as display metadata, never as a path.
@@ -74,6 +69,7 @@ const { isValidServiceToken } = require('./core/auth/service-token');
 const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth/socket-policy');
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
+const { assertSafeUrl, assertSafeUrlShape, SsrfError } = require('./core/net/ssrf-guard');
 
 const isAllowedSocketOrigin = (origin, host) => {
     if (!origin) return true; // non-browser client (the WhatsApp worker); must still authenticate
@@ -132,6 +128,9 @@ const corsOrigins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.tri
 if (corsOrigins.length > 0) {
     app.use(cors({ origin: corsOrigins, credentials: true }));
 }
+// Phase A-9 (I-15): 500 responses carry a request id instead of internal error text (logged in full)
+const { sanitizeServerErrors, errorHandler } = require('./core/http/error-responses');
+app.use(sanitizeServerErrors);
 app.use(express.json());
 
 // Phase A-5: media (chat attachments, payment screenshots, catalog images) is no longer public.
@@ -1691,6 +1690,14 @@ app.get('/api/ai-brain/profile', async (req, res) => {
 
 app.post('/api/ai-brain/profile', async (req, res) => {
     try {
+        // A-9: the crawler fetches main_website_url; reject non-http(s) / credentialed / internal targets early
+        const site = req.body && req.body.main_website_url;
+        if (typeof site === 'string' && site.trim()) {
+            try { assertSafeUrlShape(site); } catch (err) {
+                if (err instanceof SsrfError) return res.status(400).json({ success: false, error: `Website URL: ${err.message}` });
+                throw err;
+            }
+        }
         await db.saveBusinessProfile(req.body);
         res.json({ success: true });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
@@ -2636,7 +2643,14 @@ app.post('/api/ai-brain/knowledge/bulk', async (req, res) => {
 
 app.post('/api/ai-brain/knowledge/scrape', async (req, res) => {
     try {
-        const { url } = req.body;
+        // A-9 (I-9): only public http(s) URLs; answered before any background work starts
+        let url;
+        try {
+            url = await assertSafeUrl(req.body && req.body.url);
+        } catch (err) {
+            if (err instanceof SsrfError) return res.status(400).json({ success: false, error: err.message });
+            throw err;
+        }
         const processId = `knowledge_scrape_${Date.now()}`;
         const bulkService = require('./knowledge-bulk-service');
         
@@ -4307,6 +4321,9 @@ app.get('/api/ai/cache-uncached-queries', async (req, res) => {
         res.json({ success: true, uncached: logs || [] });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
+
+// Final error middleware (after all routes): thrown/next(err) errors -> generic 500 + request id
+app.use(errorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
     let retryAttempts = 0;

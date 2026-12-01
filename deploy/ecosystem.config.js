@@ -7,6 +7,7 @@ module.exports = {
       node_args: '--expose-gc --max-old-space-size=1024',
       instances: 1,
       autorestart: true,
+      exp_backoff_restart_delay: 1000, // A-9: processes exit on uncaught exceptions; back off on crash loops
       watch: false,
       max_memory_restart: '600M',
       env: {
@@ -25,6 +26,7 @@ module.exports = {
       node_args: '--expose-gc --max-old-space-size=1024',
       instances: 1,
       autorestart: true,
+      exp_backoff_restart_delay: 1000, // A-9: processes exit on uncaught exceptions; back off on crash loops
       watch: false,
       max_memory_restart: '800M',
       env: {
@@ -41,6 +43,7 @@ module.exports = {
       cwd: './',
       instances: 1,
       autorestart: true,
+      exp_backoff_restart_delay: 1000, // A-9: processes exit on uncaught exceptions; back off on crash loops
       watch: false,
       env: {
         NODE_ENV: 'production'

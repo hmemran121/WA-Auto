@@ -19,13 +19,7 @@ const finalFfprobePath = fs.existsSync(ffprobeBinary) ? ffprobeBinary : (ffprobe
 console.log('[WA-PRO] FFmpeg Path:', finalFfmpegPath);
 console.log('[WA-PRO] FFprobe Path:', finalFfprobePath);
 
-process.on('uncaughtException', (err) => {
-    console.error('[CRITICAL] 💥 Uncaught Exception in whatsapp-service.js:', err);
-});
-
-process.on('unhandledRejection', (reason, promise) => {
-    console.error('[CRITICAL] 💥 Unhandled Rejection in whatsapp-service.js:', reason);
-});
+// Crash policy is installed below, once the WhatsApp client exists (Phase A-9).
 
 // --- ENTERPRISE SELF-HEALING: Patch Store.js for WA Web 2026+ Compatibility ---
 try {
@@ -445,13 +439,10 @@ const robustInitialize = async (retryCount = 0) => {
 };
 
 // Global Error Shields
-process.on('unhandledRejection', (reason, promise) => {
-    console.error('[WA-Service] 🚨 Unhandled Rejection:', reason);
-});
-
-process.on('uncaughtException', (err) => {
-    console.error('[WA-Service] 🚨 Uncaught Exception:', err.message);
-    // Optional: Graceful restart logic could go here
+// Phase A-9: uncaught exception -> close Chromium (best effort, 5 s cap), exit(1), PM2 restarts.
+// Unhandled rejections stay log-only (whatsapp-web.js emits many harmless ones).
+require('./core/process/fatal-handlers').installFatalHandlers('whatsapp-service.js', {
+    cleanup: () => client.destroy(),
 });
 
 

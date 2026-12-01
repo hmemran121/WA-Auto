@@ -5,7 +5,7 @@ import { Contact, Group } from './types';
 import PremiumSelect from '../common/PremiumSelect';
 import PremiumDateTimePicker from '../common/PremiumDateTimePicker';
 import { Calendar } from 'lucide-react';
-import { generateDynamicMessage } from '../../services/geminiService';
+import { generateDynamicMessage } from '../../services/aiService';
 import { Socket } from 'socket.io-client';
 import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
 import { apiFetch } from '../../services/apiClient';
