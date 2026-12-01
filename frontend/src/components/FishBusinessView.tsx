@@ -36,7 +36,7 @@ import {
   ShoppingBag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { apiFetch, API_BASE_URL } from '../services/apiClient';
+import { apiFetch, API_BASE_URL, newIdempotencyKey } from '../services/apiClient';
 
 interface CatalogProduct {
   id: number;
@@ -507,6 +507,7 @@ export const FishBusinessView: React.FC = () => {
 
   const [calculatedSummary, setCalculatedSummary] = useState<any>(null);
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const fishCreateKeyRef = useRef<string | null>(null); // one key per order intent (B-2 idempotent create)
   const [createdOrderResult, setCreatedOrderResult] = useState<any>(null);
   const [isSendingMemo, setIsSendingMemo] = useState(false);
 
@@ -713,6 +714,8 @@ export const FishBusinessView: React.FC = () => {
       showToast('Customer phone number is required', 'error');
       return;
     }
+    if (isCreatingOrder) return;
+    if (!fishCreateKeyRef.current) fishCreateKeyRef.current = newIdempotencyKey();
     setIsCreatingOrder(true);
     try {
       const res = await apiFetch('/api/v1/fish/orders/create', {
@@ -725,16 +728,21 @@ export const FishBusinessView: React.FC = () => {
           packagingCharge,
           deliveryCharge,
           discount,
+          // previousDue is informational only: the server takes the previous due from the ledger (B-2)
           previousDue: orderPreviousDue,
           amountPaid,
+          idempotencyKey: fishCreateKeyRef.current,
           orderNotes,
           sendWhatsApp: sendWhatsAppNow
         })
       });
       const data = await res.json();
       if (data.success) {
+        fishCreateKeyRef.current = null;
         setCreatedOrderResult(data.data);
-        showToast(`Order #${data.data.order.id} saved in OMS!`);
+        showToast(data.data.merged
+          ? `Items added to open Order #${data.data.order.id} (same address)`
+          : `Order #${data.data.order.id} saved in OMS!`);
       } else {
         showToast(data.error || 'Failed to create order', 'error');
       }

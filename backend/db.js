@@ -4956,6 +4956,10 @@ ta.template_id,
                             params = [data.quantity, data.product_id];
                         }
 
+                        // B-2: label the stock movement the catalog trigger records (same transaction)
+
+                        db.run("SELECT set_config('app.stock_movement', 'purchase', true), set_config('app.stock_reason', 'procurement', true)");
+
                         db.run(updateQuery, params, (err) => {
                             if (err) {
                                 db.run('ROLLBACK');
@@ -5115,6 +5119,10 @@ ta.template_id,
                                                 params = [finalStock, itemPrice, unitLandedCost, data.product_id];
                                                 console.log(`[BatchProcurement] GLOBAL UPDATE ONLY: New stock: ${finalStock}`);
                                             }
+
+                                            // B-2: label the stock movement the catalog trigger records (same transaction)
+
+                                            db.run("SELECT set_config('app.stock_movement', 'purchase', true), set_config('app.stock_reason', 'procurement', true)");
 
                                             db.run(updateQuery, params, (err) => {
                                                 if (err) { 

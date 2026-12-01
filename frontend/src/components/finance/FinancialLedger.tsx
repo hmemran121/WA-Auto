@@ -1,9 +1,10 @@
 import React from 'react';
-import { Wallet, Receipt, RotateCcw, ArrowRightLeft, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Wallet, Receipt, RotateCcw, ArrowRightLeft, Clock, CheckCircle2, AlertCircle, Scale, BookOpen } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export interface FinancialEvent {
-  type: 'BILLING' | 'PAYMENT' | 'RETURN' | 'TRANSFER';
+  // OPENING / ADJUSTMENT come from the customer ledger (Phase B-2); TRANSFER only on legacy data
+  type: 'BILLING' | 'PAYMENT' | 'RETURN' | 'TRANSFER' | 'ADJUSTMENT' | 'OPENING';
   timestamp: string;
   amount: number;
   order_id?: number;
@@ -11,6 +12,8 @@ export interface FinancialEvent {
   method?: string;
   status?: string;
   note: string;
+  signed_amount?: number;   // + customer owes more, − money received / credit
+  balance_after?: number;   // running balance after this entry
 }
 
 interface FinancialLedgerProps {
@@ -51,6 +54,8 @@ const FinancialLedger: React.FC<FinancialLedgerProps> = ({ events, isLoading, on
       case 'PAYMENT': return <Wallet size={18} className="text-emerald-600" />;
       case 'RETURN': return <RotateCcw size={18} className="text-rose-600" />;
       case 'TRANSFER': return <ArrowRightLeft size={18} className="text-amber-600" />;
+      case 'ADJUSTMENT': return <Scale size={18} className="text-sky-600" />;
+      case 'OPENING': return <BookOpen size={18} className="text-slate-600" />;
       default: return <Clock size={18} className="text-gray-600" />;
     }
   };
@@ -61,6 +66,8 @@ const FinancialLedger: React.FC<FinancialLedgerProps> = ({ events, isLoading, on
       case 'PAYMENT': return 'bg-emerald-100 border-emerald-200';
       case 'RETURN': return 'bg-rose-100 border-rose-200';
       case 'TRANSFER': return 'bg-amber-100 border-amber-200';
+      case 'ADJUSTMENT': return 'bg-sky-100 border-sky-200';
+      case 'OPENING': return 'bg-slate-100 border-slate-200';
       default: return 'bg-gray-100 border-gray-200';
     }
   };
@@ -88,7 +95,9 @@ const FinancialLedger: React.FC<FinancialLedgerProps> = ({ events, isLoading, on
                   <h5 className="font-black text-gray-800 text-sm uppercase tracking-tight">
                     {event.type === 'BILLING' ? 'New Invoice' : 
                      event.type === 'PAYMENT' ? 'Payment Received' :
-                     event.type === 'RETURN' ? 'Adjustment / Return' : 'Debt Transfer'}
+                     event.type === 'RETURN' ? 'Cancelled / Returned' :
+                     event.type === 'ADJUSTMENT' ? 'Adjustment' :
+                     event.type === 'OPENING' ? 'Opening Balance' : 'Debt Transfer'}
                   </h5>
                   <p className="text-[10px] font-bold text-gray-400">
                     {new Date(event.timestamp).toLocaleString()}
@@ -97,8 +106,11 @@ const FinancialLedger: React.FC<FinancialLedgerProps> = ({ events, isLoading, on
               </div>
               <div className="text-right">
                 <p className={`font-black text-lg ${event.amount >= 0 && event.type !== 'PAYMENT' ? 'text-gray-800' : event.type === 'PAYMENT' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {event.amount >= 0 ? '' : '-'}{Math.abs(event.amount).toLocaleString()} ৳
+                  {(event.signed_amount ?? event.amount) >= 0 ? '' : '-'}{Math.abs(event.amount).toLocaleString()} ৳
                 </p>
+                {typeof event.balance_after === 'number' && (
+                  <p className="text-[10px] font-bold text-gray-400">Balance: {event.balance_after.toLocaleString()} ৳</p>
+                )}
                 {event.order_id && (
                   <button 
                     onClick={() => onOrderClick?.((event.display_order_id || event.order_id).toString())}

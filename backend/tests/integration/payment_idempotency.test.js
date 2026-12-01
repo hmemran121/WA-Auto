@@ -191,12 +191,16 @@ describe('side effects', () => {
         expect((await orderRow(head.id)).amount_paid).toBe(400);
     });
 
-    test('a payment on a delivered order reduces the customer previous_due', async () => {
+    test('a payment on a delivered order reduces the ledger balance (previous_due is not written)', async () => {
         await testQuery('INSERT INTO customers (number, previous_due) VALUES ($1, 700)', [CUSTOMER]);
-        const order = await createOrder({ status: 'delivered' });
+        const order = await createOrder({ status: 'delivered' }); // the ledger charges its 1000
+        const sum = async () => Number((await testQuery(
+            'SELECT coalesce(sum(amount), 0) AS b FROM customer_ledger_entries WHERE customer_number = $1', [CUSTOMER])).rows[0].b);
+        const before = await sum();
 
         await pay(accountant, order.id, { amount: 300, idempotency_key: key('due') }).expect(200);
+        expect(await sum()).toBe(before - 300);
         const { rows } = await testQuery('SELECT previous_due FROM customers WHERE number = $1', [CUSTOMER]);
-        expect(rows[0].previous_due).toBe(400);
+        expect(rows[0].previous_due).toBe(700);
     });
 });

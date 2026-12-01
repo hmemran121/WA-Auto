@@ -10,14 +10,8 @@ A suite leaves this list only when the finding next to it is fixed and the suite
 
 ## Known divergences inside active suites (`test.failing`)
 
-These tests run on every `npm test`. `test.failing` means Jest *expects* them to fail; as soon as the
-behaviour changes they turn red and must be rewritten or un-marked. They all concern the
-order-to-order debt-chain model that Phase B-1/B-2 replaces with `customer_ledger_entries`.
-
-| Test | What it expects vs. what the code does |
-|---|---|
-| `oms_integrity` › Scenario B | Expects Master → Predecessor payment propagation ("auto-settle"); that was intentionally disabled ("Source-Pinned Payment" in `PATCH /api/oms/orders/:id/payment`). |
-| `oms_integrity` › Scenario C | Expects `[Debt Restored]` on the predecessor; the code writes it on the cancelled order and restores the due on the customer profile. |
+None. `oms_integrity` Scenarios B and C were rewritten against the customer ledger in Phase B-2
+(previous debt lives in the ledger; cancelling a newer order reverses only that order).
 
 Also note: `oms_production_integrity` records several results in a report (OS temp dir) instead of
 asserting them. Its "Debt Chain › Reversion Traversal" row currently logs FAIL without failing the
@@ -37,3 +31,5 @@ test. Strengthen it into real assertions in Phase B-6.
 | File | Why |
 |---|---|
 | `tests/integration/unified_tracker.test.js` | Not a Jest test: on import it POSTs `/api/campaigns/run-instant` to the **live** server at `http://localhost:3001`, which would launch a real instant campaign if the dev server and WhatsApp session were running. Run manually only, against a disposable setup. |
+- **B-2:** `oms_integrity` A/B/C rewritten for the OrderService rules (add into the open order, no debt
+  chains, ledger balances); no `test.failing` tests remain.

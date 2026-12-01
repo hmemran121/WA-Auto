@@ -4,7 +4,7 @@ const request = require('supertest');
 const app = require('../server');
 const { authedRequest } = require('./helpers/auth');
 const db = require('../db');
-const { truncateTables } = require('./helpers/test-db');
+const { truncateTables, testQuery } = require('./helpers/test-db');
 const { parseJson } = require('../utils/json');
 const fs = require('fs');
 const path = require('path');
@@ -30,148 +30,81 @@ describe('OMS Logic Integrity Suite (QA STRICT MODE)', () => {
 
     beforeEach(async () => {
         // Clean up tables for fresh test
-        await truncateTables(['orders', 'customers', 'order_payments', 'outgoing_queue']);
+        await truncateTables(['orders', 'customers', 'order_payments', 'outgoing_queue', 'customer_ledger_entries']);
     });
 
+    const ledgerBalance = async (number) => Number((await testQuery(
+        'SELECT coalesce(sum(amount), 0) AS b FROM customer_ledger_entries WHERE customer_number = $1', [number])).rows[0].b);
+
     /**
-     * 🧩 SCENARIO A: The Smart Merge Engine
+     * SCENARIO A: a second order for the same open address is added INTO the open order (B-2)
      */
-    test('Scenario A: Should merge items from a pending order into a new order', async () => {
-        // 1. Create first order
-        const res1 = await api
-            .post('/api/oms/orders')
-            .send({
-                customer_number: testCustomer,
-                customer_name: 'Test User',
-                items: [{ id: 1, name: 'Item 1', qty: 1, price: 100 }],
-                total_amount: 100
-            });
-        
-        const orderId1 = res1.body.order.id;
+    test('Scenario A: Should add items to the open order for the same address', async () => {
+        const res1 = await api.post('/api/oms/orders').send({
+            customer_number: testCustomer, customer_name: 'Test User',
+            items: [{ id: 1, name: 'Item 1', qty: 1, price: 100 }], total_amount: 100
+        });
         expect(res1.body.success).toBe(true);
-
-        // 2. Create second order for same customer
-        const res2 = await api
-            .post('/api/oms/orders')
-            .send({
-                customer_number: testCustomer,
-                items: [{ id: 2, name: 'Item 2', qty: 1, price: 200 }],
-                total_amount: 200
-            });
-        
-        const orderId2 = res2.body.order.id;
+        const res2 = await api.post('/api/oms/orders').send({
+            customer_number: testCustomer, items: [{ id: 2, name: 'Item 2', qty: 1, price: 200 }], total_amount: 200
+        });
         expect(res2.body.success).toBe(true);
+        expect(res2.body.merged).toBe(true);
+        expect(res2.body.order.id).toBe(res1.body.order.id);   // same order number, no merge chain
 
-        // 3. Verify Order 1 is merged
-        const order1 = await api.get(`/api/oms/orders/${orderId1}`);
-        expect(order1.body.order.status).toBe('merged');
-        expect(order1.body.order.order_notes).toContain(`Successor Master Order: #${orderId2}`);
-
-        // 4. Verify Order 2 has combined items
-        // items is a JSONB column: the API returns an array on PostgreSQL (a JSON string on old SQLite)
-        const order2Items = parseJson(res2.body.order.items, []);
-        expect(order2Items.length).toBe(2);
-        expect(order2Items.some(i => i.name === 'Item 1')).toBe(true);
-        expect(order2Items.some(i => i.name === 'Item 2')).toBe(true);
+        const items = parseJson(res2.body.order.items, []);
+        expect(items.map((i) => i.name)).toEqual(['Item 1', 'Item 2']);
+        expect(Number(res2.body.order.total_amount)).toBe(300);
+        expect(await ledgerBalance(testCustomer)).toBe(300);
     });
 
     /**
-     * 💰 SCENARIO B: Debt Transfer & Auto-Settlement
+     * SCENARIO B: old debt stays in the ledger (no transfer into the new order) and payments clear it
      */
-    // KNOWN DIVERGENCE (test.failing): expects Master -> Predecessor payment propagation, which was
-    // intentionally disabled (see PATCH /api/oms/orders/:id/payment, 'Source-Pinned Payment').
-    // Rewrite against the customer ledger in Phase B-2; this will start failing once behaviour changes.
-    test.failing('Scenario B: Should transfer debt to new order and auto-settle when paid', async () => {
-        // 1. Create Order 1 and mark as delivered with balance
-        const res1 = await api
-            .post('/api/oms/orders')
-            .send({
-                customer_number: testCustomer,
-                items: [{ id: 1, name: 'Item 1', qty: 1, price: 500 }],
-                total_amount: 500,
-                // 'delivered' requires a shipping address (business rule added after this test was written)
-                shipping_address: 'Test Address'
-            });
-        
-        const orderId1 = res1.body.order.id;
-        
-        // Update to delivered (This adds to customer previous_due)
-        await api
-            .patch(`/api/oms/orders/${orderId1}/status`)
-            .send({ status: 'delivered' });
-        
-        // Verify customer has debt
-        const customer = await db.getCustomerByNumber(testCustomer);
-        expect(customer.previous_due).toBe(500);
-
-        // 2. Create Order 2 (Should pick up the 500 debt)
-        const res2 = await api
-            .post('/api/oms/orders')
-            .send({
-                customer_number: testCustomer,
-                items: [{ id: 2, name: 'Item 2', qty: 1, price: 300 }],
-                total_amount: 800 // 300 + 500 debt
-            });
-        
-        const orderId2 = res2.body.order.id;
-        expect(res2.body.order.due_added).toBe(500);
-
-        // 3. Pay Order 2 (৳800)
-        await api
-            .patch(`/api/oms/orders/${orderId2}/payment`)
-            .send({
-                payment_status: 'paid',
-                amount_paid: 800,
-                method: 'cash'
-            });
-        
-        // 4. Verify Order 1 is auto-settled
-        const order1 = await api.get(`/api/oms/orders/${orderId1}`);
-        expect(order1.body.order.payment_status).toBe('paid');
-        expect(order1.body.order.amount_paid).toBe(500);
-        expect(order1.body.order.order_notes).toContain(`[Auto-Settled] ৳500 settled via payment in New Order #${orderId2}`);
-    });
-
-    /**
-     * 🔄 SCENARIO C: Debt Restoration
-     */
-    // KNOWN DIVERGENCE (test.failing): the current code writes [Debt Restored] on the CANCELLED order and
-    // restores the due on the customer profile; this test expects the note on the predecessor.
-    // Replaced by customer-ledger semantics in Phase B-2.
-    test.failing('Scenario C: Should restore debt if the successor order is cancelled', async () => {
-        // 1. Create Order 1 (Delivered, unpaid)
-        const res1 = await api
-            .post('/api/oms/orders')
-            .send({
-                customer_number: testCustomer,
-                items: [{ id: 1, name: 'Item 1', qty: 1, price: 1000 }],
-                total_amount: 1000,
-                // 'delivered' requires a shipping address (business rule added after this test was written)
-                shipping_address: 'Test Address'
-            });
+    test('Scenario B: Previous debt is carried by the ledger, not by the new order', async () => {
+        const res1 = await api.post('/api/oms/orders').send({
+            customer_number: testCustomer, items: [{ id: 1, name: 'Item 1', qty: 1, price: 500 }],
+            total_amount: 500, shipping_address: 'Test Address'
+        });
         const orderId1 = res1.body.order.id;
         await api.patch(`/api/oms/orders/${orderId1}/status`).send({ status: 'delivered' });
+        expect(await ledgerBalance(testCustomer)).toBe(500);
 
-        // 2. Create Order 2 (Transfers debt)
-        const res2 = await api
-            .post('/api/oms/orders')
-            .send({
-                customer_number: testCustomer,
-                items: [{ id: 2, name: 'Item 2', qty: 1, price: 500 }],
-                total_amount: 1500
-            });
+        const res2 = await api.post('/api/oms/orders').send({
+            customer_number: testCustomer, items: [{ id: 2, name: 'Item 2', qty: 1, price: 300 }], total_amount: 300
+        });
         const orderId2 = res2.body.order.id;
+        expect(orderId2).not.toBe(orderId1);
+        expect(Number(res2.body.order.due_added)).toBe(0);
+        expect(Number(res2.body.order.total_amount)).toBe(300);
+        expect(await ledgerBalance(testCustomer)).toBe(800);
 
-        // 3. Cancel Order 2
-        await api.patch(`/api/oms/orders/${orderId2}/status`).send({ status: 'cancelled' });
+        // The memo shows the previous due from the ledger
+        const memo = await api.get(`/api/oms/orders/${orderId2}/memo`).expect(200);
+        expect(memo.body).toMatchObject({ todayTotal: 300, previousBalance: 500, balance: 800 });
 
-        // 4. Verify Order 1 notes for restoration
-        const order1 = await api.get(`/api/oms/orders/${orderId1}`);
-        expect(order1.body.order.order_notes).toContain(`[Debt Restored]`);
-        
-        // Verify customer debt is back to 1000
-        const customer = await db.getCustomerByNumber(testCustomer);
-        expect(customer.previous_due).toBe(1000);
+        await api.patch(`/api/oms/orders/${orderId1}/payment`).send({ amount: 500, idempotency_key: `scenB-1-${Date.now()}` }).expect(200);
+        await api.patch(`/api/oms/orders/${orderId2}/payment`).send({ amount: 300, idempotency_key: `scenB-2-${Date.now()}` }).expect(200);
+        expect(await ledgerBalance(testCustomer)).toBe(0);
+        expect((await api.get(`/api/oms/orders/${orderId1}`)).body.order.payment_status).toBe('paid');
+    });
+
+    /**
+     * SCENARIO C: cancelling a later order leaves the earlier debt untouched
+     */
+    test('Scenario C: Cancelling a newer order reverses only that order', async () => {
+        const res1 = await api.post('/api/oms/orders').send({
+            customer_number: testCustomer, items: [{ id: 1, name: 'Item 1', qty: 1, price: 1000 }],
+            total_amount: 1000, shipping_address: 'Test Address'
+        });
+        await api.patch(`/api/oms/orders/${res1.body.order.id}/status`).send({ status: 'delivered' });
+        const res2 = await api.post('/api/oms/orders').send({
+            customer_number: testCustomer, items: [{ id: 2, name: 'Item 2', qty: 1, price: 500 }], total_amount: 500
+        });
+        expect(await ledgerBalance(testCustomer)).toBe(1500);
+
+        await api.patch(`/api/oms/orders/${res2.body.order.id}/status`).send({ status: 'cancelled' }).expect(200);
+        expect(await ledgerBalance(testCustomer)).toBe(1000);
     });
 
     /**

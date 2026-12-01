@@ -70,6 +70,17 @@ const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
+const orderService = require('./core/orders/order-service');
+const { OrderInputError } = require('./core/orders/order-items');
+const { buildOrderMemo } = require('./core/orders/memo');
+const { getCustomerTimeline, getLedgerDue } = require('./core/ledger/timeline');
+// B-2: financial timeline / due from the ledger once it is live; legacy order-based figures before
+const getFinancialTimeline = async (number) => (await getCustomerTimeline(phoneFormatter.formatNumber(number))) ?? db.getCustomerFinancialLedger(number);
+const getFinancialDNA = async (number) => {
+    const dna = await db.getCustomerFinancialDNA(number);
+    const due = await getLedgerDue(phoneFormatter.formatNumber(number));
+    return due === null ? dna : { ...dna, totalDue: due };
+};
 const { assertSafeUrl, assertSafeUrlShape, SsrfError } = require('./core/net/ssrf-guard');
 
 const isAllowedSocketOrigin = (origin, host) => {
@@ -1959,251 +1970,41 @@ app.get('/api/oms/orders/:id/payments', async (req, res) => {
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
+const sendOrderError = (res, e, label) => {
+    if (e instanceof OrderInputError) return res.status(e.status).json({ success: false, error: e.message, code: e.code });
+    console.error(`${label}:`, e);
+    return res.status(500).json({ success: false, error: e.message });
+};
+
+// Phase B-2: one OrderService for OMS + fish. No debt-transfer chains, no previous_due writes; a new
+// order for the same open address is added into that order. Prices come from the catalog (unit_price).
 app.post('/api/oms/orders', async (req, res) => {
     try {
-        let {
-            customer_number,
-            customer_name,
-            total_amount,
-            items,
-            delivery_charge = 0,
-            discount = 0,
-            order_notes = '',
-            shipping_address = '',
-            address_tag = 'Home'
-        } = req.body;
-        
-        // 🛡️ SANITATION LAYER: Ensure items is an actual array (Prevent double-encoding)
-        if (typeof items === 'string') {
-            try { items = JSON.parse(items); } catch (e) { items = []; }
-        }
-        if (!Array.isArray(items)) items = [];
+        let { customer_number, customer_name, items, delivery_charge = 0, discount = 0, order_notes = '',
+            shipping_address = '', address_tag = 'Home', amount_paid = 0, payment_method = 'cash', idempotency_key = null } = req.body;
+        if (typeof items === 'string') { try { items = JSON.parse(items); } catch (e) { items = []; } }
+        if (!customer_number) return res.status(400).json({ success: false, error: 'Customer number is required.' });
 
-        if (!customer_number) {
-            return res.status(400).json({ success: false, error: 'Customer number is required.' });
-        }
-
-        // Operator bargain cap (Phase A-3): discounts above min(৳50, 2% of items) need order.discount
-        const itemsSubtotalForCap = items.reduce((sum, it) => sum + (parseFloat(String(it.price ?? 0).replace(/[^0-9.]/g, '')) || 0) * (parseFloat(it.qty) || 1), 0);
-        const discountError = checkDiscountAllowed(req.user.role, discount, itemsSubtotalForCap);
-        if (discountError) {
-            return res.status(403).json({ success: false, error: discountError, code: 'DISCOUNT_LIMIT' });
-        }
-
-        // 1. Clean & format phone number
-        const cleanNumber = phoneFormatter.formatNumber(customer_number);
-
-        // [AUTO-CONSOLIDATION] - Ensure exactly one master pending order exists before processing
-        await db.consolidatePendingOrders(cleanNumber);
-
-        // 2. Fetch customer or Auto-create if new
-        let cust = await db.getCustomerByNumber(cleanNumber);
-        
-        if (!cust) {
-            const savedAddresses = shipping_address ? JSON.stringify([{ tag: address_tag, address: shipping_address }]) : '[]';
-            await db.addCustomer({ 
-                name: customer_name || 'New Customer', 
-                number: cleanNumber, 
-                address: shipping_address,
-                saved_addresses: savedAddresses
-            });
-            cust = await db.getCustomerByNumber(cleanNumber);
-        } else {
-            // Update profile if data provided is newer/better
-            const updates = {};
-            if (customer_name && customer_name !== cust.name && customer_name !== 'New Customer') updates.name = customer_name;
-            if (shipping_address && shipping_address !== cust.address) updates.address = shipping_address;
-            
-            // Smart Address List Management
-            if (shipping_address) {
-                let saved = [];
-                try { saved = parseJson(cust.saved_addresses, []); } catch (e) { saved = []; }
-                
-                // Add or update matching tag
-                const existingIndex = saved.findIndex(a => a.tag === address_tag);
-                if (existingIndex > -1) {
-                    saved[existingIndex].address = shipping_address;
-                } else {
-                    saved.push({ tag: address_tag, address: shipping_address });
-                }
-                updates.saved_addresses = JSON.stringify(saved);
-            }
-
-            if (Object.keys(updates).length > 0) {
-                await db.updateCustomer(cust.id, updates);
-            }
-        }
-        
-        const currentNormalizedAddr = (shipping_address || 'UNSPECIFIED').trim().toLowerCase().replace(/\s+/g, ' ');
-
-        // [UNIFIED BALANCE ENGINE]
-        // activeUnpaidOrders: used for financial debt summation (Terminal nodes only to prevent duplication)
-        const activeUnpaidOrders = await db.getPreviousUnpaidOrders(cleanNumber);
-        
-        // mergeableCandidates: used for item harvesting (Includes all pending orders regardless of debt transfer)
-        const mergeableCandidates = await db.getMergeableCandidates(cleanNumber);
-        
-        let dynamicPreviousDue = 0;
-        for (const o of activeUnpaidOrders) {
-            // 🛡️ CHAIN-AWARE GUARD: Only count orders that haven't been transferred yet.
-            // If we count a transferred order, we double the debt because its successor already holds it.
-            if (o.is_debt_transferred === 0) {
-                const total = parseFloat(o.total_amount?.toString().replace(/[^0-9.]/g, '')) || 0;
-                const paid = parseFloat(o.amount_paid) || 0;
-                dynamicPreviousDue += (total - paid);
-            }
-        }
-
-        // Check for mergeable orders (Pending/Processing) that share the SAME address
-        // We look in mergeableCandidates to find ALL potential item sources
-        const mergeableOrder = (mergeableCandidates || []).find(o => 
-            ['pending', 'processing'].includes(o.status) && 
-            (o.shipping_address || 'UNSPECIFIED').trim().toLowerCase().replace(/\s+/g, ' ') === currentNormalizedAddr
-        );
-        
-        // If we found a mergeable order, its items will be combined. 
-        // We MUST subtract its balance from dynamicPreviousDue to avoid double-counting its items,
-        // BUT we must keep its own 'due_added' because that is debt it was already carrying from an even earlier predecessor.
-        let finalDueForNewOrder = dynamicPreviousDue;
-        let mergeMasterPaid = 0;
-
-        if (mergeableOrder) {
-            const mTotal = parseFloat(mergeableOrder.total_amount?.toString().replace(/[^0-9.]/g, '')) || 0;
-            const mPaid = parseFloat(mergeableOrder.amount_paid) || 0;
-            const mDueAdded = parseFloat(mergeableOrder.due_added) || 0;
-            
-            // Financial Transfer: Carry forward any payments made on the mergeable order
-            mergeMasterPaid = mPaid;
-
-            // Subtract only the 'Current Order Part' of the mergeable order (Items + Delivery - Discount)
-            // which is equivalent to (Total - DueAdded). 
-            // Since we move items, we don't want to count them as debt.
-            const mItemsPart = mTotal - mDueAdded;
-            finalDueForNewOrder -= (mItemsPart - mPaid); 
-        }
-        
-        const combinedDue = Math.max(0, finalDueForNewOrder);
-        let finalItems = [...items];
-        let mergeNotes = '';
-        // Declared outside the try: the ledger/log step after createOrder() needs it. (It used to be
-        // a `const` inside the try, so every merge crashed with "oldItems is not defined" AFTER the new
-        // order was inserted and the old one was flagged as debt-transferred -> half-merged orders.)
-        let oldItems = [];
-
-        if (mergeableOrder) {
-            try {
-                // Enrich items with source reference (Smart Dynamic: Preserve original source if exists)
-                oldItems = parseJson(mergeableOrder.items, []).map(it => ({
-                    ...it, 
-                    mergedFrom: it.mergedFrom || mergeableOrder.id 
-                }));
-                // Prepend old items to keep chronological order
-                finalItems = [...oldItems, ...items];
-                
-                // Mark old order as merged and cancel it from active flow
-                await db.updateOrderStatus(mergeableOrder.id, 'merged');
-                
-                mergeNotes = `\n📦 *Smart Merge:* Items from previous Order #${mergeableOrder.id} have been consolidated into this delivery.`;
-                console.log(`[OMS] Smart Merged items from Order ${mergeableOrder.id} to new order.`);
-            } catch (err) {
-                // Fail fast: continuing would create the new order and transfer the old order's debt
-                // without its items (a half-merge). No order rows have been changed by this request yet
-                // (only the customer profile upsert above, which is safe to repeat).
-                console.error("Merge Engine Error:", err);
-                throw err;
-            }
-        }
-
-        // [BUG 2 FIX] Ensure due from merged order is carried over
-        // [FIX] Duplicate combinedDue removed. Using the one calculated by UNIFIED BALANCE ENGINE.
-
-        // --- VALIDATION LAYER ---
-        // Use finalItems (which includes merged items) for correct total validation
-        const itemsSum = finalItems.reduce((sum, it) => sum + (parseFloat(it.price.toString().replace(/[^0-9.]/g, '')) || 0) * (it.qty || 1), 0);
-        const deliveryVal = parseFloat(delivery_charge) || 0;
-        const discountVal = parseFloat(discount) || 0;
-        const expectedTotal = itemsSum + deliveryVal - discountVal + combinedDue;
-        const actualTotal = parseFloat(total_amount.toString().replace(/[^0-9.]/g, '')) || 0;
-
-        if (Math.abs(actualTotal - expectedTotal) > 1) {
-            console.warn(`[OMS] Total Mismatch Detected! Expected: ${expectedTotal}, Received: ${actualTotal}. Forcing expected total for integrity.`);
-            total_amount = expectedTotal; // [FIX] Force correct total (numeric column)
-        }
-
-        // Create order directly with provided total amount
-        const newOrder = await db.createOrder({
-            customer_number: cleanNumber, 
-            items: JSON.stringify(finalItems),
-            total_amount: total_amount,
-            delivery_charge: delivery_charge,
+        const result = await orderService.createOrder({
+            source: 'oms',
+            customer: { number: customer_number, name: customer_name, address: shipping_address, addressTag: address_tag },
+            items: Array.isArray(items) ? items : [],
+            deliveryCharge: delivery_charge,
             discount,
-            order_notes: (order_notes || '') + mergeNotes,
-            shipping_address,
-            due_added: combinedDue,
-            amount_paid: mergeMasterPaid,
-            payment_status: mergeMasterPaid > 0 ? (mergeMasterPaid >= expectedTotal ? 'paid' : 'partial') : 'pending'
+            downPayment: { amount: amount_paid, method: payment_method },
+            notes: order_notes,
+            idempotencyKey: idempotency_key,
+            user: req.user,
         });
-
-        // CRITICAL: Link and Log the old order merge
-        if (mergeableOrder) {
-            await db.appendOrderNote(mergeableOrder.id, `Successor Master Order: #${newOrder.id}`);
-            await db.markDebtAsTransferred(mergeableOrder.id, newOrder.id);
-            // Calculate value of items being merged for the ledger
-            const oldItemsVal = oldItems.reduce((s, it) => s + (parseFloat(it.price?.toString().replace(/[^0-9.]/g, '')) || 0) * (it.qty || 1), 0);
-            await db.addOrderLog(newOrder.id, 'merge', 'none', 'pending', `📦 Smart Merged items from Order #${mergeableOrder.id}: ${oldItemsVal} TK`);
-            await db.addOrderLog(mergeableOrder.id, 'transferred', mergeableOrder.status, 'merged', `➡️ Balance transferred to Successor #${newOrder.id}`);
-            
-            // [AUDIT TRAIL] Link the transferred payment explicitly in the ledger
-            if (mergeMasterPaid > 0) {
-                await db.db.run("INSERT INTO order_payments (order_id, amount, method, notes, kind, created_by) VALUES (?, ?, ?, ?, 'transfer', ?)",
-                    [newOrder.id, mergeMasterPaid, 'transfer', `[LINKED] Balance Transferred from Merged Order #${mergeableOrder.id}`, req.user?.userId || null]);
-            }
-
-            const socket = req.app.get('socketio');
-            if (socket) socket.emit('order_status_updated', { id: mergeableOrder.id });
-        } else {
-            await db.addOrderLog(newOrder.id, 'creation', 'none', 'pending', `🆕 New order created for ${cleanNumber}`);
+        const socket = req.app.get('socketio') || io;
+        if (socket && !result.replayed) {
+            socket.emit(result.merged ? 'order_status_updated' : 'order_created', result.merged ? { id: result.order.id } : result.order);
+            socket.emit('intelligent_products_changed');
+            socket.emit('customer_intel_updated', { number: result.customerNumber, action: 'order_sync' });
         }
-
-        // Reset customer's previous due securely
-        await db.updateCustomerDue(cleanNumber, 0);
-
-        // 🔥 RE-MASTERING GUARD: Final cleanup to catch any orphans that might have been missed
-        await db.consolidatePendingOrders(cleanNumber);
-
-        // 3. Debt Transfer Logic: Mark old orders as transferred to prevent double-counting
-        // We use activeUnpaidOrders which we fetched earlier
-        if (activeUnpaidOrders.length > 0) {
-            try {
-                for (const oldOrder of activeUnpaidOrders) {
-                    // LINK: We link all unpaid orders (including the merged one) to the new master
-                    // This is essential for both financial tracking AND merge-reversion.
-
-                    const oldTotal = parseFloat(oldOrder.total_amount?.toString().replace(/[^0-9.]/g, '')) || 0;
-                    const oldPaid = parseFloat(oldOrder.amount_paid) || 0;
-                    const remaining = oldTotal - oldPaid;
-
-                    const isMergeSource = mergeableOrder && oldOrder.id === mergeableOrder.id;
-
-                    // Carry debt for ALL unpaid orders (Global Debt Channel)
-                    if (remaining > 0 || isMergeSource) {
-                        const transferNote = `[Transferred] Remaining balance of ৳${remaining.toLocaleString()} has been moved to New Order #${newOrder.id}.`;
-                        await db.appendOrderNote(oldOrder.id, transferNote);
-                        await db.markDebtAsTransferred(oldOrder.id, newOrder.id);
-                        await db.addOrderLog(oldOrder.id, 'debt_transfer', oldOrder.status, oldOrder.status, `💸 Debt transferred to New Order #${newOrder.id}`);
-                        await db.addOrderLog(newOrder.id, 'debt_pickup', 'none', 'pending', `📥 Picked up ৳${remaining} debt from Order #${oldOrder.id}`);
-                        console.log(`[OMS] Transferred debt from Order ${oldOrder.id} to Order ${newOrder.id}`);
-                    }
-                }
-            } catch (err) {
-                console.error("Debt Transfer Error:", err);
-            }
-        }
-
-        res.json({ success: true, order: newOrder });
+        res.json({ success: true, order: result.order, merged: result.merged, replayed: result.replayed });
     } catch (e) {
-        console.error("Order Creation Error:", e);
-        res.status(500).json({ success: false, error: e.message });
+        sendOrderError(res, e, 'Order Creation Error');
     }
 });
 
@@ -2241,142 +2042,19 @@ app.get('/api/oms/orders/:id/logs', async (req, res) => {
 app.patch('/api/oms/orders/:id/status', async (req, res) => {
     try {
         const { status, tracking_id, reactivateOrderIds } = req.body;
-        const orderId = req.params.id;
-
-        // 1. Fetch current order state before update
-        const order = await db.getOrderById(orderId);
-        if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
-
-        // 🔒 Logical Guard: Delivery Address required for Production/Transit
-        if (['processing', 'shipped', 'delivered'].includes(status) && !order.customer_address) {
-            return res.status(400).json({ 
-                success: false, 
-                error: "Shipping address required before moving to " + status 
-            });
+        const { order, oldStatus, reactivated } = await orderService.changeStatus({
+            orderId: req.params.id, status, trackingId: tracking_id, reactivateOrderIds, user: req.user,
+        });
+        io.emit('order_status_updated', { id: order.id, status, tracking_id });
+        reactivated.forEach((rid) => io.emit('order_status_updated', { id: rid, status: 'pending' }));
+        io.emit('intelligent_products_changed');
+        if (oldStatus === 'cancelled' || status === 'cancelled' || status === 'delivered') {
+            await db.recalculateCustomerLTV(order.customer_number);
+            io.emit('customer_intel_updated', { number: order.customer_number, action: 'ltv_sync' });
         }
-
-        const oldStatus = order.status;
-        const result = await db.updateOrderStatus(orderId, status, tracking_id);
-        
-        // --- AUDIT LOGGING ---
-        await db.addOrderLog(orderId, 'status_change', oldStatus, status, `Order status moved from ${oldStatus} to ${status}`);
-        
-        // 2. Automated Debt Logic
-        if (oldStatus !== 'delivered' && status === 'delivered') {
-            // ORDER DELIVERED: Unpaid balance becomes permanent debt
-            const total = parseFloat(order.total_amount.toString().replace(/[^0-9.]/g, '')) || 0;
-            const paid = parseFloat(order.amount_paid || 0);
-            const balance = total - paid;
-            
-            if (balance > 0) {
-                await db.incrementCustomerDue(order.customer_number, balance);
-                await db.addOrderLog(orderId, 'debt_added', oldStatus, status, `💸 Order delivered with balance ৳${balance}. Added to customer due.`);
-                console.log(`[OMS] Order ${orderId} delivered. Added balance ${balance} to customer ${order.customer_number}`);
-            }
-        } else if (oldStatus !== 'cancelled' && (status === 'cancelled' || status === 'returned')) {
-            // ORDER CANCELLED/RETURNED: Restore any previous debt that was included in this order
-            
-            // 🛡️ INTELLIGENT CHAIN TRAVERSAL & TERMINAL GUARD
-            if (order.is_debt_transferred === 1) {
-                try {
-                    // Follow the Debt Chain to find the final living successor (The Head of the Chain)
-                    const lastActiveMaster = await db.findActiveSuccessiveMaster(orderId);
-
-                    const amountToDeduct = (parseFloat(order.total_amount.toString().replace(/[^0-9.]/g, '')) || 0) - (parseFloat(order.amount_paid) || 0);
-
-                    if (lastActiveMaster && !['delivered', 'cancelled'].includes(lastActiveMaster.status)) {
-                        // CASE A: Active Successor found -> Adjust its total
-                        await db.adjustOrderBalance(lastActiveMaster.id, -amountToDeduct);
-                        await db.addOrderLog(lastActiveMaster.id, 'debt_adjustment', lastActiveMaster.status, lastActiveMaster.status, `📉 Predecessor Order #${orderId} was CANCELLED. Total reduced by ৳${amountToDeduct}.`);
-                        await db.addOrderLog(orderId, 'successor_adjusted', oldStatus, status, `✅ Debt chain followed to Successor #${lastActiveMaster.id}. Total reduced.`);
-                        console.log(`[OMS] Debt Chain followed from ${orderId} to ${lastActiveMaster.id}. Reduced by ${amountToDeduct}`);
-                    } else if (lastActiveMaster && lastActiveMaster.status === 'delivered') {
-                        // CASE B: Terminal Guard -> Successor is Delivered. Adjust Profile.
-                        await db.incrementCustomerDue(order.customer_number, -amountToDeduct);
-                        
-                        const adjustmentNote = `[Financial Adjustment] Order #${orderId} cancelled after debt transfer to Delivered Successor #${lastActiveMaster.id}. ৳${amountToDeduct} credited to account.`;
-                        await db.appendCustomerNote(order.customer_number, adjustmentNote);
-                        await db.appendOrderNote(lastActiveMaster.id, `[Predecessor Cancelled] Order #${orderId} was cancelled. ৳${amountToDeduct} credit applied to customer.`);
-                        
-                        await db.addOrderLog(orderId, 'terminal_credit', oldStatus, status, `💸 Terminal Successor #${lastActiveMaster.id} is DELIVERED. ৳${amountToDeduct} credited to customer profile.`);
-                        console.log(`[OMS] Terminal Guard: Credited ${amountToDeduct} to profile because successor ${lastActiveMaster.id} is delivered.`);
-                    } else {
-                        // CASE C: Fallback to profile restoration if chain is broken
-                        const restoredDue = parseFloat(order.due_added) || 0;
-                        if (restoredDue > 0) {
-                            await db.incrementCustomerDue(order.customer_number, restoredDue);
-                            await db.addOrderLog(orderId, 'restoration', oldStatus, status, `🔄 Chain broken. Restored ৳${restoredDue} to profile.`);
-                        }
-                    }
-                } catch (err) {
-                    console.error("[OMS] Chain Traversal Error:", err);
-                }
-            } else {
-                // No successor, normal restoration to profile
-                const restoredDue = parseFloat(order.due_added) || 0;
-                if (restoredDue > 0) {
-                    await db.incrementCustomerDue(order.customer_number, restoredDue);
-                    
-                    const note = `[Debt Restored] Previous balance is active again (Order #${orderId} was ${status}).`;
-                    await db.appendOrderNote(orderId, note);
-                    await db.addOrderLog(orderId, 'restoration', oldStatus, status, `🔄 Restored ৳${restoredDue} to customer profile due to cancellation`);
-                }
-            }
-
-            // [GRANULAR MERGE REVERSION] - Universal: Restore selected merged ancestors recursively
-            try {
-                const mergedAncestors = await db.getMergedPredecessorsRecursive(orderId);
-                for (const mOrder of mergedAncestors) {
-                    const shouldReactivate = reactivateOrderIds && reactivateOrderIds.some(id => String(id) === String(mOrder.id));
-
-                    if (shouldReactivate) {
-                        // 💉 SURGICAL FILTERING: Remove items from non-reactivated predecessors
-                        let items = parseJson(mOrder.items, []);
-                        const beforeCount = items.length;
-                        items = items.filter(it => {
-                            const sourceId = it.mergedFrom || mOrder.id;
-                            return String(sourceId) === String(mOrder.id) || 
-                                   (reactivateOrderIds && reactivateOrderIds.some(rid => String(rid) === String(sourceId)));
-                        });
-                        const itemsTotal = items.reduce((sum, it) => {
-                             const p = parseFloat(it.price?.toString().replace(/[^0-9.]/g, '')) || 0;
-                             return sum + (p * (it.qty || 1));
-                        }, 0);
-                        const finalTotal = itemsTotal + (parseFloat(mOrder.delivery_charge) || 0) - (parseFloat(mOrder.discount) || 0) + (parseFloat(mOrder.due_added) || 0);
-                        await new Promise((res) => {
-                            db.db.run("UPDATE orders SET items = ?, total_amount = ?, debt_source_order_id = NULL, is_debt_transferred = 0 WHERE id = ?", 
-                                [JSON.stringify(items), finalTotal, mOrder.id], () => res());
-                        });
-                        await db.updateOrderStatus(mOrder.id, 'pending');
-                        await db.addOrderLog(mOrder.id, 'unmerge', 'merged', 'pending', `🔄 Surgical Un-merge: Items filtered from ${beforeCount} to ${items.length} based on selection.`);
-                    } else {
-                        await db.updateOrderStatus(mOrder.id, 'cancelled');
-                        await db.addOrderLog(mOrder.id, 'status_change', 'merged', 'cancelled', `🚫 Master Order #${orderId} was cancelled. This merged ancestor is also cancelled.`);
-                    }
-                }
-            } catch (unmergeErr) {
-                console.error("[OMS] Recursive Merge Reversion Error:", unmergeErr);
-            }
-        }
-
-        // 🔥 RE-MASTERING ENGINE: Consolidation of reactivated predecessors
-        // This handles cases where a master was cancelled and predecessors were restored to pending.
-        await db.consolidatePendingOrders(order.customer_number);
-
-        const io = global.io;
-        if (io) {
-            io.emit('order_status_updated', { id: orderId, status, tracking_id });
-            // [CRM EVOLUTION] Recalculate LTV if status changed to/from 'cancelled'
-            if (oldStatus === 'cancelled' || status === 'cancelled' || status === 'delivered') {
-                await db.recalculateCustomerLTV(order.customer_number);
-                io.emit('customer_intel_updated', { number: order.customer_number, action: 'ltv_sync' });
-            }
-        }
-        
-        res.json({ success: true, ...result });
-    } catch (e) { 
-        console.error("Order Status Update Error:", e);
-        res.status(500).json({ success: false, error: e.message }); 
+        res.json({ success: true, changes: 1, order, reactivated });
+    } catch (e) {
+        sendOrderError(res, e, 'Order Status Update Error');
     }
 });
 
@@ -2442,21 +2120,21 @@ const handleOrderPayment = async (req, res) => {
 
 app.patch('/api/oms/orders/:id/payment', handleOrderPayment);
 
+// Manifest: items / actual weights. Totals are recomputed on the server (a client total is ignored).
 app.patch('/api/oms/orders/:id/manifest', async (req, res) => {
     try {
-        const { id } = req.params;
-        const { items, total_amount, delivery_charge, discount } = req.body;
-        
-        const result = await db.updateOrderManifest(id, items, total_amount, delivery_charge, discount);
-        
-        if (result.success && result.order) {
-            // [CRM EVOLUTION] Recalculate LTV as total_amount might have changed
-            await db.recalculateCustomerLTV(result.order.customer_number);
-            io.emit('order_manifest_updated', { id, items, total_amount });
-            io.emit('customer_intel_updated', { number: result.order.customer_number, action: 'manifest_ltv_sync' });
-        }
-        res.json({ success: true, ...result });
-    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+        const { items, delivery_charge, discount, packaging_charge } = req.body;
+        const result = await orderService.updateItems({
+            orderId: req.params.id, items, deliveryCharge: delivery_charge, discount, packagingCharge: packaging_charge, user: req.user,
+        });
+        await db.recalculateCustomerLTV(result.order.customer_number);
+        io.emit('order_manifest_updated', { id: result.order.id, items: result.order.items, total_amount: result.order.total_amount });
+        io.emit('intelligent_products_changed');
+        io.emit('customer_intel_updated', { number: result.order.customer_number, action: 'manifest_ltv_sync' });
+        res.json({ success: true, order: result.order, weighed: result.weighed });
+    } catch (e) {
+        sendOrderError(res, e, 'Manifest Error');
+    }
 });
 
 app.patch('/api/oms/orders/:id/meta', async (req, res) => {
@@ -2492,89 +2170,31 @@ app.patch('/api/oms/orders/:id/meta', async (req, res) => {
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
+// Bangla memo from the ledger (today's total, previous due, paid, total due) — Phase B-2
 app.post('/api/oms/orders/:id/send-memo', async (req, res) => {
     try {
-        const orderId = req.params.id;
-        const order = await db.getOrderById(orderId);
-        
-        if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
-        if (!order.customer_number) return res.status(400).json({ success: false, error: 'Customer number missing' });
-
-        const history = await db.getOrderPayments(orderId);
-        const cleanNumber = phoneFormatter.formatNumber(order.customer_number);
-        const chatId = `${cleanNumber}@c.us`;
-
-        let itemsList = '';
-        const itemsArray = parseJson(order.items, []);
-        itemsArray.forEach(it => {
-            const variantStr = it.variant && it.variant !== 'None' ? ` [${it.variant}]` : '';
-            const itemPrice = parseFloat(it.price?.toString().replace(/[^0-9.]/g, '') || 0);
-            const itemQty = it.qty || 1;
-            const itemTotal = itemPrice * itemQty;
-            itemsList += `▫️ *${it.name}*${variantStr}\n   ৳${itemPrice.toLocaleString()} x ${itemQty} = *৳${itemTotal.toLocaleString()}*\n`;
-        });
-
-        // Financial Logic
-        const subtotal = itemsArray.reduce((acc, it) => acc + (parseFloat(it.price?.toString().replace(/[^0-9.]/g, '') || 0) * (it.qty || 1)), 0);
-        const delivery = order.delivery_charge || 0;
-        const discount = order.discount || 0;
-        const prevDue = order.due_added || 0;
-        const totalInvoice = subtotal + delivery + prevDue - discount;
-        const amountPaid = order.amount_paid || 0;
-        
-        const isTransferred = isCurrentlyTransferred(order.order_notes);
-        const netBalance = isTransferred ? 0 : (totalInvoice - amountPaid);
-
-        // Build Payment History String
-        let historySection = '';
-        if (history && history.length > 0) {
-            historySection = `\n💰 *Payment History:*`;
-            history.forEach((p) => {
-                const dateString = new Date(p.payment_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-                historySection += `\n   └ ${dateString}: *৳${p.amount.toLocaleString()}* (${p.notes || p.method})`;
-            });
-            historySection += `\n`;
-        }
-
-        // Summary Lines
-        let summaryLines = `Subtotal: ৳${subtotal.toLocaleString()}\n`;
-        summaryLines += `Delivery: ৳${delivery.toLocaleString()}\n`;
-        if (discount > 0) summaryLines += `Discount: -৳${discount.toLocaleString()}\n`;
-        if (prevDue > 0) summaryLines += `Previous Due: +৳${prevDue.toLocaleString()}\n`;
-        
-        const successorMatches = [...(order.order_notes || '').matchAll(/New Order #(\d+)/g)];
-        const successorId = successorMatches.length > 0 ? successorMatches[successorMatches.length - 1][1] : null;
-        const transferNote = isTransferred ? `\n⚠️ *Note:* Remaining balance was moved to Order #${successorId || 'a newer order'}.` : '';
-
-        const memo = `*ORDER MEMO - #${order.id}*
-──────────────────────
-👤 *Customer:* ${order.customer_name || 'Guest'}
-📱 *Contact:* ${cleanNumber}
-📅 *Date:* ${new Date(order.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-
-📦 *Order Items:*
-${itemsList}
-──────────────────────
-📋 *Financial Summary:*
-${summaryLines}*Total Invoice: ৳${totalInvoice.toLocaleString()}*
-*Total Paid: ৳${amountPaid.toLocaleString()}*
-${historySection}
-⭐ *NET BALANCE: ৳${netBalance.toLocaleString()}*
-${transferNote}
-──────────────────────
-Thank you for shopping with us! 🙏`;
-
-        await db.addOutgoingQueue(chatId, memo, null, {}, {
+        const memo = await buildOrderMemo(req.params.id);
+        if (!memo) return res.status(404).json({ success: false, error: 'Order not found' });
+        const cleanNumber = phoneFormatter.formatNumber(memo.order.customer_number);
+        if (!cleanNumber) return res.status(400).json({ success: false, error: 'Customer number missing' });
+        await db.addOutgoingQueue(`${cleanNumber}@c.us`, memo.text, null, {}, {
             customer_number: cleanNumber,
-            contactName: order.customer_name || 'Customer',
+            contactName: memo.order.customer_name || 'Customer',
             isSystemMemo: true
         });
-
-        res.json({ success: true, message: 'Premium Memo Sent' });
+        res.json({ success: true, message: 'Memo queued', memo: memo.text });
     } catch (e) {
-        console.error("[OMS] Premium Memo Error:", e);
+        console.error('[OMS] Memo Error:', e);
         res.status(500).json({ success: false, error: e.message });
     }
+});
+
+app.get('/api/oms/orders/:id/memo', async (req, res) => {
+    try {
+        const memo = await buildOrderMemo(req.params.id);
+        if (!memo) return res.status(404).json({ success: false, error: 'Order not found' });
+        res.json({ success: true, memo: memo.text, previousBalance: memo.previousBalance, paid: memo.paidOnOrder, balance: memo.balanceNow, todayTotal: memo.todayTotal });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
 app.post('/api/ai-brain/knowledge', async (req, res) => {
@@ -3298,8 +2918,8 @@ app.get('/api/contacts/profile/:number', async (req, res) => {
         
         const contactHistory = await db.getContactHistory(contact.id);
         const orders = await db.getOrders(number);
-        const financialDNA = await db.getCustomerFinancialDNA(number);
-        const financialLedger = await db.getCustomerFinancialLedger(number);
+        const financialDNA = await getFinancialDNA(number);
+        const financialLedger = await getFinancialTimeline(number);
         
         // Dynamic Balance Calculation: Take only the LATEST active order's balance to avoid double-counting
         const activeOrders = (orders || []).filter(o => !['cancelled', 'delivered', 'merged'].includes(o.status));
@@ -3337,7 +2957,7 @@ app.get('/api/contacts/profile/:number', async (req, res) => {
 
 app.get('/api/contacts/financial-dna/:number', async (req, res) => {
     try {
-        const dna = await db.getCustomerFinancialDNA(req.params.number);
+        const dna = await getFinancialDNA(req.params.number);
         res.json({ success: true, dna });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -3346,7 +2966,7 @@ app.get('/api/contacts/financial-dna/:number', async (req, res) => {
 
 app.get('/api/contacts/financial-ledger/:number', async (req, res) => {
     try {
-        const ledger = await db.getCustomerFinancialLedger(req.params.number);
+        const ledger = await getFinancialTimeline(req.params.number);
         res.json({ success: true, ledger });
     } catch (err) {
         res.status(500).json({ error: err.message });

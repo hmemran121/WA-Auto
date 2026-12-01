@@ -183,14 +183,8 @@ const recordOrderPayment = async ({ orderId, body, user }) => {
                 }
             }
 
-            // Delivered orders already moved their balance into the customer's previous_due
+            // B-2: the ledger (payment trigger) is the customer's balance; previous_due is no longer written
             const delivered = order.status === 'delivered';
-            if (delivered) {
-                await client.query(
-                    'UPDATE customers SET previous_due = GREATEST(0, COALESCE(previous_due, 0) - $1) WHERE number = $2',
-                    [delta, order.customer_number]
-                );
-            }
 
             return {
                 result: 'recorded',

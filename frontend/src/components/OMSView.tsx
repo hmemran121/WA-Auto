@@ -2381,6 +2381,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
     const [notes, setNotes] = useState('');
     const [previousDue, setPreviousDue] = useState(0);
     const [addressTag, setAddressTag] = useState('Home');
+    const createKeyRef = React.useRef<string | null>(null);
     const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
     const [deliveryArea, setDeliveryArea] = useState('Inside Dhaka');
 
@@ -2522,6 +2523,9 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
             console.warn("[DEBUG] Aborting Order Creation: Missing customer number or empty cart.");
             return;
         }
+        if (loading) return; // double click while the first request is in flight
+        // One key per order intent: a retry / double submit returns the same order (B-2)
+        if (!createKeyRef.current) createKeyRef.current = newIdempotencyKey();
 
         const payload = {
             customer_number: customer.number,
@@ -2533,7 +2537,8 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
             order_notes: notes,
             shipping_address: customer.address,
             address_tag: addressTag,
-            status: 'pending'
+            status: 'pending',
+            idempotency_key: createKeyRef.current
         };
 
         console.log("%c[DEBUG] SUBMITTING NEW ORDER...", "background: #2db7b7; color: white; padding: 5px; border-radius: 5px;");
@@ -2569,6 +2574,10 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                 }
 
                 console.log("%c[DEBUG] ORDER CREATED SUCCESSFULLY! Clearing state...", "color: #10b981; font-weight: bold;");
+                createKeyRef.current = null;
+                if (data.merged) {
+                    alert(`This customer already had an open order for this address. The items were added to Order #${data.order.id}.`);
+                }
                 onSuccess();
             } else {
                 console.error("[DEBUG] Server rejected order creation:", data.error);

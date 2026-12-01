@@ -35,27 +35,32 @@ beforeEach(async () => {
 });
 
 describe('opening balances under today\'s rules', () => {
+    // Legacy (pre-B-2) states are inserted directly: the app no longer creates debt chains.
+    const legacyOrder = async (number, f) => (await testQuery(
+        `INSERT INTO orders (customer_number, status, total_amount, amount_paid, due_added, is_debt_transferred, debt_source_order_id, payment_status, items)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '[]') RETURNING *`,
+        [number, f.status, f.total, f.paid || 0, f.due_added || 0, f.transferred ? 1 : 0, f.successor || null, f.payment_status || 'pending']
+    )).rows[0];
+
     test('delivered unpaid order: debt sits in previous_due and becomes the opening balance', async () => {
-        const o = await createOmsOrder(A, 1000);
-        await setStatus(o.id, 'delivered');
+        await testQuery("INSERT INTO customers (number, name, previous_due) VALUES ($1, 'Recon', 1000)", [A]);
+        await legacyOrder(A, { status: 'delivered', total: 1000 });
 
         const row = rowFor(await reconcile(), A);
         expect(row).toMatchObject({ profile_due: 1000, open_balance: 0, proposed_opening: 1000, ui_shown: 1000, history_profile: 1000 });
         expect(row.flags).toEqual([]);
     });
 
-    test('new order after a delivered unpaid one: debt moves into the new order, counted once', async () => {
-        const first = await createOmsOrder(A, 1000);
-        await setStatus(first.id, 'delivered');
-        const second = await createOmsOrder(A, 500);
+    test('legacy chain: debt moved into the newer order is counted once', async () => {
+        await testQuery("INSERT INTO customers (number, name, previous_due) VALUES ($1, 'Recon', 0)", [A]);
+        const second = await legacyOrder(A, { status: 'pending', total: 1500, due_added: 1000 });
+        await legacyOrder(A, { status: 'delivered', total: 1000, transferred: true, successor: second.id });
 
         const report = await reconcile();
         const row = rowFor(report, A);
         expect(row.profile_due).toBe(0);
         expect(row.open_orders.map((o) => o.id)).toEqual([second.id]);
-        expect(row.open_orders[0].due_added).toBe(1000);
         expect(row.proposed_opening).toBe(1500);
-        expect(row.ui_shown).toBe(1500);
         expect(report.order_issues.filter((i) => i.code === 'BROKEN_CHAIN')).toEqual([]);
     });
 
@@ -67,21 +72,14 @@ describe('opening balances under today\'s rules', () => {
         expect(rowFor(report, B)).toMatchObject({ proposed_opening: 500, flags: [] });
     });
 
-    test('fish order with previous due: flagged as possible double count (legacy previous_due overwrite)', async () => {
-        const res = await api.post('/api/v1/fish/orders/create').send({
-            customerNumber: FISH, customerName: 'Fish Test', shippingAddress: 'Mirpur 10, Dhaka',
-            items: [{ name: 'Rui', grossWeightKg: 2, pricePerKg: 500, cutStyle: 'whole' }],
-            previousDue: 300, amountPaid: 200,
-        }).expect(200);
-        const order = res.body.data.order;
+    test('legacy fish order with previous due: flagged as possible double count', async () => {
+        // pre-B-2 fish route: previous_due = net balance AND the open order keeps that balance
+        await testQuery("INSERT INTO customers (number, name, previous_due) VALUES ($1, 'Fish', 1100)", [FISH]);
+        await legacyOrder(FISH, { status: 'pending', total: 1300, paid: 200, due_added: 300, payment_status: 'partial' });
 
-        const report = await reconcile();
-        const row = rowFor(report, FISH);
-        // The fish route writes previous_due = net balance AND keeps that balance on the open order
+        const row = rowFor(await reconcile(), FISH);
         expect(row.profile_due).toBe(row.open_balance);
-        expect(row.flags).toContain('DOUBLE_COUNT_SUSPECT');
-        // Since B-1b the down payment is a real order_payments row, so amount_paid matches the payments
-        expect(report.order_issues.filter((i) => i.order_id === order.id && i.code === 'PAYMENTS_MISMATCH')).toEqual([]);
+        expect(row.flags).toEqual(expect.arrayContaining(['DOUBLE_COUNT_SUSPECT', 'PAYMENTS_MISMATCH']));
     });
 
     test('a debt-transferred order pointing at a missing successor is a broken chain', async () => {

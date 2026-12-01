@@ -91,18 +91,17 @@ describe('customer ledger', () => {
         const second = await createOrder(C1, [{ id: 1, name: 'B', qty: 1, price: 500 }], { shipping_address: 'Other address, Mirpur' });
 
         const secondRow = (await testQuery('SELECT total_amount, due_added FROM orders WHERE id = $1', [second.id])).rows[0];
-        expect(Number(secondRow.due_added)).toBe(1000); // legacy chain still carries it on the order...
-        expect(await balance(C1)).toBe(1500);           // ...but the ledger counts it once
+        expect(Number(secondRow.due_added)).toBe(0);     // B-2: no debt chain on the new order
+        expect(Number(secondRow.total_amount)).toBe(500);
+        expect(await balance(C1)).toBe(1500);            // the ledger carries the old debt
     });
 
-    test('smart merge moves the charge to the new order instead of doubling it', async () => {
+    test('a second order to the same open address is added into it (charged once)', async () => {
         const a = await createOrder(C2, [{ id: 1, name: 'A', qty: 1, price: 300 }]);
         const b = await createOrder(C2, [{ id: 2, name: 'B', qty: 1, price: 200 }]);
-        expect((await testQuery('SELECT status FROM orders WHERE id = $1', [a.id])).rows[0].status).toBe('merged');
+        expect(b.id).toBe(a.id);
         expect(await balance(C2)).toBe(500);
-        const byOrder = await entries(C2);
-        expect(byOrder.filter((e) => e.order_id === a.id).map((e) => e.amount)).toEqual([300, -300]);
-        expect(byOrder.filter((e) => e.order_id === b.id).map((e) => e.amount)).toEqual([500]);
+        expect((await entries(C2)).map((e) => [e.entry_type, e.amount, e.order_id])).toEqual([['order_charge', 300, a.id], ['order_charge', 200, a.id]]);
     });
 
     test('fish order: client previousDue is ignored, the down payment is a real credit', async () => {

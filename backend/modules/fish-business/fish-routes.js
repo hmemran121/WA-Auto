@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { query } = require('../../core/database/db-pg');
 const fishService = require('./fish-service');
+const orderService = require('../../core/orders/order-service');
+const { OrderInputError } = require('../../core/orders/order-items');
+const { buildOrderMemo } = require('../../core/orders/memo');
 const phoneFormatter = require('../../utils/phoneFormatter');
 const { checkDiscountAllowed } = require('../../core/auth/permissions');
 
@@ -208,6 +211,11 @@ router.get('/customers/search', async (req, res) => {
  * Direct OMS Bridge: Create a real order in orders table + generate memo
  */
 router.post('/orders/create', async (req, res) => {
+    // Phase B-2: fish orders go through the same OrderService as OMS orders.
+    //  - prices from the catalog (unit_price) when the item has a productId; staff overrides need order.discount
+    //  - stock taken by GROSS weight now; actual weight at /manifest
+    //  - `previousDue` from the client is ignored: the previous due comes from the ledger
+    //  - `amountPaid` is a real payment row
     try {
         const {
             customerNumber,
@@ -217,9 +225,10 @@ router.post('/orders/create', async (req, res) => {
             packagingCharge = 0,
             deliveryCharge = 0,
             discount = 0,
-            previousDue = 0,
             amountPaid = 0,
+            paymentMethod = 'cash',
             orderNotes = '',
+            idempotencyKey = null,
             sendWhatsApp = false
         } = req.body;
 
@@ -230,105 +239,59 @@ router.post('/orders/create', async (req, res) => {
             return res.status(400).json({ success: false, error: 'At least one item is required' });
         }
 
-        const cleanNumber = phoneFormatter.formatNumber(customerNumber);
-
-        // 1. Calculate order financials
-        const calc = fishService.calculateHybridOrder({
+        const result = await orderService.createOrder({
+            source: 'fish',
+            customer: { number: customerNumber, name: customerName, address: shippingAddress },
             items,
             packagingCharge,
             deliveryCharge,
             discount,
-            previousDue,
-            amountPaid
+            downPayment: { amount: amountPaid, method: paymentMethod },
+            notes: `[মাছের অর্ডার] ${orderNotes || ''}`.trim(),
+            idempotencyKey,
+            user: req.user,
         });
 
-        // Operator bargain cap (Phase A-3): discounts above min(৳50, 2% of items) need order.discount
-        const discountError = checkDiscountAllowed(req.user.role, discount, calc.subtotal);
-        if (discountError) {
-            return res.status(403).json({ success: false, error: discountError, code: 'DISCOUNT_LIMIT' });
+        const memo = await buildOrderMemo(result.order.id);
+        const order = result.order;
+        // Backward-compatible summary for the fish UI, now from the ledger
+        const calculation = {
+            items: memo ? JSON.parse(JSON.stringify(order.items)) : [],
+            subtotal: memo ? memo.subtotal : 0,
+            packagingCharge: Number(order.packaging_charge) || 0,
+            deliveryCharge: Number(order.delivery_charge) || 0,
+            discount: Number(order.discount) || 0,
+            previousDue: memo ? memo.previousBalance : 0,
+            currentOrderTotal: memo ? memo.todayTotal : Number(order.total_amount),
+            grandTotal: memo ? Math.round((memo.todayTotal + memo.previousBalance) * 100) / 100 : Number(order.total_amount),
+            amountPaid: memo ? memo.paidOnOrder : Number(order.amount_paid) || 0,
+            netBalance: memo ? memo.balanceNow : Number(order.total_amount) - (Number(order.amount_paid) || 0),
+        };
+
+        if (global.io && !result.replayed) {
+            global.io.emit(result.merged ? 'order_status_updated' : 'order_created', result.merged ? { id: order.id } : order);
+            global.io.emit('intelligent_products_changed');
+            global.io.emit('customer_updated', { number: result.customerNumber, previous_due: calculation.netBalance });
         }
 
-        // 2. Ensure customer exists or update (Idempotent upsert)
-        await query(`
-            INSERT INTO customers (tenant_id, name, number, address, previous_due, created_at)
-            VALUES ($1, $2, $3, $4, $5, NOW())
-            ON CONFLICT (number) DO UPDATE 
-            SET previous_due = EXCLUDED.previous_due,
-                address = COALESCE(NULLIF(EXCLUDED.address, ''), customers.address);
-        `, [req.tenantId, customerName, cleanNumber, shippingAddress, calc.netBalance]);
-
-        // 3. Insert into orders table (OMS compatible)
-        const paymentStatus = calc.netBalance === 0 ? 'paid' : (calc.amountPaid > 0 ? 'partial' : 'pending');
-        const notes = `[মাছের অর্ডার] ${packagingCharge > 0 ? `[আইসবক্স ৳${packagingCharge}] ` : ''}${orderNotes}`.trim();
-
-        const orderInsert = await query(`
-            INSERT INTO orders (
-                tenant_id, customer_number, status, total_amount, amount_paid, payment_status,
-                items, delivery_charge, discount, due_added, order_notes, shipping_address, created_at
-            )
-            VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-            RETURNING *;
-        `, [
-            req.tenantId,
-            cleanNumber,
-            calc.grandTotal,
-            calc.amountPaid,
-            paymentStatus,
-            JSON.stringify(calc.items),
-            calc.deliveryCharge,
-            calc.discount,
-            calc.previousDue,
-            notes,
-            shippingAddress
-        ]);
-
-        const order = orderInsert.rows[0];
-
-        // B-1b: money taken with the order is a real payment row (the ledger credits it); it used to
-        // live only in orders.amount_paid, invisible to payment history and the ledger.
-        if (calc.amountPaid > 0) {
-            await query(
-                `INSERT INTO order_payments (order_id, amount, method, notes, kind, created_by)
-                 VALUES ($1, $2, 'cash', 'Paid with fish order', 'payment', $3)`,
-                [order.id, calc.amountPaid, req.user ? req.user.userId : null]
-            );
-        }
-
-        // 4. Generate memo
-        const { memoText } = fishService.formatFishMemo({
-            customerName,
-            items: calc.items,
-            packagingCharge,
-            deliveryCharge,
-            discount,
-            previousDue,
-            amountPaid,
-            orderId: order.id
-        });
-
-        // 5. Emit real-time OMS event to dashboard
-        if (global.io) {
-            global.io.emit('order_created', order);
-            global.io.emit('customer_updated', { number: cleanNumber, previous_due: calc.netBalance });
-        }
-
-        // 6. Optional immediate WhatsApp dispatch
         let dispatchResult = null;
-        if (sendWhatsApp) {
-            dispatchResult = fishService.sendWhatsAppMessage(cleanNumber, memoText);
+        if (sendWhatsApp && memo && !result.replayed) {
+            dispatchResult = fishService.sendWhatsAppMessage(result.customerNumber, memo.text);
         }
 
         res.json({
             success: true,
-            message: 'Fish order successfully created in OMS',
+            message: result.merged ? 'Items added to the open order for this address' : 'Fish order successfully created in OMS',
             data: {
                 order,
-                calculation: calc,
-                memoText,
+                merged: result.merged,
+                calculation,
+                memoText: memo ? memo.text : '',
                 whatsappDispatched: dispatchResult?.success || false
             }
         });
     } catch (err) {
+        if (err instanceof OrderInputError) return res.status(err.status).json({ success: false, error: err.message, code: err.code });
         res.status(500).json({ success: false, error: err.message });
     }
 });

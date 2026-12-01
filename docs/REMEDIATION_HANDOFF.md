@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **341/341 (28 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **353/353 (29 suites)** ·
 Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -35,9 +35,10 @@ and what is left. Keep it current at every checkpoint.
 | `6078850` | A-9 | Hardening: SSRF guard `core/net/ssrf-guard.js` (http/https only, no credentials, every resolved address public, enforced again at connect time by the agents incl. redirects and IP literals; Playwright checks every request via `context.route`; scrape route + crawler start URL + profile `main_website_url` validated) (I-9) · template preview escapes before formatting (`frontend/src/utils/whatsappPreview.ts`) + CSP in `deploy/nginx.conf` (I-12) · 500 bodies replaced by a generic message + `requestId`, full detail logged (`core/http/error-responses.js`, final error middleware) (I-15) · `uncaughtException` → log, best-effort cleanup (worker closes Chromium), `exit(1)`; PM2 `exp_backoff_restart_delay` · frontend `geminiService.ts` / `@google/genai` / `VITE_AI_API_KEY` removed, AI generator uses `POST /api/ai/generate` |
 | `288050e` | B-1a | Append-only `customer_ledger_entries` + `stock_movements` (UPDATE/DELETE blocked by trigger, `source_key` UNIQUE for idempotent posting, reason required on adjustments, views `customer_ledger_balances` / `stock_levels`). **Nothing reads or writes them yet.** Read-only opening-balance reconcile: `core/ledger/opening-balance.js` + `scripts/reports/opening-balance-reconcile.js` (REPEATABLE READ READ ONLY, rolled back; reports go to git-ignored `backend/reports/`, numbers masked in the .md) |
 | `113e456` | B-1b | Ledger live via triggers (migration `1764720000000_ledger_posting`): order charge follows `total − due_added` (0 when cancelled/returned/merged/ai_draft, difference posted on any change), `order_payments` kind payment/adjustment → credit (linked/transfer post nothing), catalog stock changes → `stock_movements` per variant. Gated by `ledger_state`; `core/ledger/cutover.js` + `scripts/ledger/cutover.js` (dry run unless `--apply`, `--db` required) cleans up, aligns product stock to variants, posts openings with the report's code, sets `orders.ledger_baseline`, verifies sums. Customer list, contact profile and fish dues read the ledger once live. Fish order down payment is now an `order_payments` row; legacy transfer/linked inserts tagged; fish dues book now lists OMS-created (NULL-tenant) customers |
+| _B-2_ | B-2 | Unified `core/orders/order-service.js` for OMS + fish (one transaction, rows locked): create (idempotent `idempotency_key`), status, manifest. **No new debt chains** (`due_added` 0), **no `previous_due` writes** (create, status, payments); a new order to the same open address is **added into that order** (same number) instead of merge+transfer; legacy merged ancestors can still be re-activated on cancel. Server pricing via new numeric `unit_price` (derived from plain price strings, strings untouched; operators get catalog price, managers may override, logged). Stock movements labelled `order_deduct` / `order_return` / `weight_adjustment` / `purchase`; fish stock by gross weight at creation, actual weight at `/manifest` gives a `weight_adjustment` in stock and ledger. Bangla memo from the ledger (`core/orders/memo.js`: today's total, previous due/credit, paid, total due; `GET /api/oms/orders/:id/memo` preview), financial timeline + DNA due from the ledger with running balance. `orders.packaging_charge` + `order_source` columns |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
-`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting`.
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service`.
 
 ## 3. Locked decisions
 
@@ -56,6 +57,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Fish stock: deduct estimated **gross** weight at order confirmation; record actual-weight differences at `/manifest` as ledger + stock adjustments.
 - Operator discount cap: **min(৳50, 2% of items)**; above needs `order.discount` (manager/superadmin). *(Enforced since A-3.)*
 - **Ledger (B-1 sign-off, 2026-12-01):** opening balance = `previous_due + Σ (total − paid) of open, non-transferred orders`; the leftover `previous_due` of `…766` (test fixture) and `…986` (= test order #13) is zeroed at cleanup; an order is charged to the ledger when staff create it (AI drafts only on confirmation), payments are credits, cancel/return/merge reverses, delivery moves no money; opening stock is per variant where variants carry stock (product stock = Σ variants).
+- **Orders (B-2):** an item linked to a catalog product is priced from `unit_price` (or the variant's numeric price); only `order.discount` holders (manager/superadmin) may set a different price, and it is logged. Items already on an order keep the price they were sold at when edited. A second order for a customer's open (pending/processing) order to the same address joins that order (one shipment, one delivery charge, the newer one if given; discounts and packaging add up).
 - **`ledger.adjust`** (lowering/correcting a recorded payment, reason required) is superadmin + manager only; accountants record payments but cannot lower them; a manager makes corrections. *(A-8; confirmed 2026-12-01.)*
 - Stop creating new order-to-order debt-transfer chains once `customer_ledger_entries` exists; keep old chains for display only.
 - Message text retention ≥ 2 years.
@@ -64,7 +66,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 6 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 7 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
    a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
    b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.
@@ -76,7 +78,8 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 7. nginx: `/uploads` must be proxied to the backend (not `alias`); SSL lines need certbot first. The new CSP header (A-9) is enforcing: after deploy, open the app once and check the browser console for CSP violations (expected sources: self, Google Fonts, `https:` images, mixkit sounds).
    PM2: reload `deploy/ecosystem.config.js` (`pm2 startOrReload`) so `exp_backoff_restart_delay` applies — the hub and worker now exit on uncaught exceptions.
    Remove `VITE_AI_API_KEY` from `frontend/.env` on every machine (no longer read; it used to ship the key inside the JS bundle) and rotate that key if a real one was ever set.
-8. Behaviour changes users will notice: lowering a recorded payment now needs a manager and a reason (A-8); everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
+8. Behaviour changes users will notice (B-2): operators can no longer type their own price for catalog products (they use the capped discount); a second order to the same open address joins the existing order number; memos are in Bangla and show today's total, previous due from the ledger, paid and total due; new orders no longer include old debt in their total.
+   Earlier behaviour changes: lowering a recorded payment now needs a manager and a reason (A-8); everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
 
 ## 5. Remaining backlog
 
@@ -84,7 +87,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Phase A is complete (A-1 … A-9). Next: Phase B.
 
 **Phase B (domain + structure)**
-- B-1 **done** (signed off 2026-12-01; B-1a tables + reconcile, B-1b posting + cutover). Left for B-2: stop creating debt-transfer chains and the legacy `previous_due` writes, memo/financial timeline from the ledger, label stock movements (`app.stock_movement` = order_deduct/order_return/purchase) instead of `catalog_sync`, fish gross-weight deduction at confirmation + `/manifest` weight adjustments.
+- B-1 **done** (signed off 2026-12-01; B-1a tables + reconcile, B-1b posting + cutover).
 
   **Reconcile on live (2026-12-01, read-only, 116 customers / 41 orders / 8 products):**
   as-is Σ opening ৳87,580 (UI shows ৳15,720: 36 duplicate pending test orders); excluding test orders #5, #7–#44 → 2 orders left, Σ opening ৳10,600, but ৳7,860 of it is `previous_due` with no backing order:
@@ -94,7 +97,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
   **Questions for sign-off:** (1) opening rule = `previous_due + Σ balance of open, non-transferred orders`; (2) zero `previous_due` of `…766` and `…986` at cleanup (or confirm a real due); (3) go-forward rule: an order is charged to the ledger when staff create it (AI drafts only on confirmation), payments are credits, cancel/return reverses, delivery moves no money; (4) stock opening per variant when variants carry stock (product stock = Σ variants).
 
   Code findings from the reconcile: fish `/orders/create` takes `previousDue` from the client and overwrites `customers.previous_due` with the net balance (double count with the open order) and records `amountPaid` without a payment row; the UI due shows only the newest active order. All fixed by B-1b/B-2.
-- B-2 Unified `OrderService` (fish + OMS), discount cap kept, `unit_price` numeric column.
+- B-2 **done** (see section 2). Still on the legacy path: `POST /api/ai-brain/orders` (`db.addOrder`), handled in B-3.
 - B-3 AI draft orders (`ai_draft`, `source_message_id` unique, catalog matching, server pricing).
 - B-4 Repositories per domain with `ctx`/`tenant_id`, then delete `db-adapter.js` + `sqlite3`.
 - B-5 Split `server.js` into route modules + `socket/hub.js` (no behaviour change).
@@ -112,6 +115,10 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 **Phase D (SaaS later)**: composite `(tenant_id, …)` uniqueness, per-tenant WhatsApp workers, tenant onboarding/quotas, per-tenant AI keys, Postgres RLS, per-permission/per-tenant socket rooms, cookieless media subdomain.
 
 **Small follow-ups noted along the way**
+- Unused since B-2 (delete in B-4): `db.createOrder`, `db.updateOrderStatus`, `db.updateOrderManifest`, `db.consolidatePendingOrders`, debt-chain processing, `db.updateCustomerDue` / `incrementCustomerDue` / `adjustOrderBalance`, `fishService.formatFishMemo`.
+- Legacy fish orders (pre-B-2) have the ice-box fee inside `total_amount` but `packaging_charge` 0: editing one at `/manifest` drops that fee (the ledger shows the difference). Re-enter it as packaging when editing such an order.
+- `/api/v1/fish/calculate*` previews still add the client's `previousDue` (display only; the fish UI fills it from the ledger via customer search).
+- The old fish memo used `{a|b}` spintax and a `{CompanyName}` placeholder that were sent raw; the new memo is plain Bangla with the business name from the profile.
 - 500 responses now say "Internal server error … request id"; staff who report errors should quote the id (grep `[HTTP 500] <id>` in the API log).
 - `db.processSmartOrderPayment` / `db.updateOrderPayment` / `db.addOrderPayment` are no longer used by routes (A-8); delete with the repositories work (B-4).
 - SSRF: Playwright resolves DNS itself, so a rebinding window between our check and Chromium's lookup remains for the dynamic driver (axios paths are checked at connect time). Acceptable while scraping is `ai.brain` (superadmin/manager) only.
