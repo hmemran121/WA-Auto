@@ -87,7 +87,7 @@ The local production DB was prepared for manual testing (backup first:
   their variant stock (#16840 4 → 3.4, #16842 7 → 7.5), stock history = catalog;
 - `ai_stage3_template` / `ai_funnel_rules` aligned with B-3 (no totals);
 - new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
-- `1765324800000_message_id_cleanup` applied by the user (2026-12-02); pending: `npm --prefix backend run db:migrate -- up` for `1765411200000_message_deletions` (deleting a message fails until it is applied).
+- `1765324800000_message_id_cleanup` and `1765411200000_message_deletions` applied by the user (2026-12-02).
 On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
 must be changed from the public default before then.
 
