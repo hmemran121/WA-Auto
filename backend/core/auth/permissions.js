@@ -9,6 +9,7 @@
  *   operator    inbox chat, contacts (view/add/edit), create & fulfil orders, view templates/catalog;
  *               small bargain discounts only (see DISCOUNT_CAP); no bulk campaigns, bulk deletes,
  *               price edits, supplier/profit finance or AI keys
+ *               ledger.adjust (correcting recorded payments) is superadmin/manager only (A-8)
  *   accountant  payment collection, customer due ledger, purchases, suppliers, finance reports;
  *               no WhatsApp chat/campaigns, contact deletion or AI/system settings
  */
@@ -46,6 +47,7 @@ const PERMISSIONS = Object.freeze({
     'orders.manage': 'Change order status, manifest, delivery details, send memos',
     'order.discount': 'Give discounts above the operator bargain cap',
     'payment.collect': 'Record customer payments',
+    'ledger.adjust': 'Correct (lower/reverse) recorded payments, with a reason',
     'ledger.view': 'Read customer dues and financial ledgers',
     'purchases.manage': 'Record procurements / purchases',
     'suppliers.manage': 'Manage suppliers and supplier payments',

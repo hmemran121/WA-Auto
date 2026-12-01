@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **252/252 (23 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-01 · Backend tests: **268/268 (24 suites)** ·
 Frontend: type-check ratchet **60 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -31,9 +31,10 @@ and what is left. Keep it current at every checkpoint.
 | `9111f12` | A-4 | Authenticated Socket.io (user cookie / worker service token), origin check, per-event policy, worker-only commands; fish memos sent `message` instead of `text` (fixed) |
 | `3351a90` | A-5 | Media paths confined to `uploads/` (C-3), server-generated filenames (C-4), upload allowlist + size limit (C-8), authenticated `/uploads` + safe headers, nginx proxies `/uploads` |
 | `6ce74b1` | A-7 | Order-independent sent-message storage (unique `whatsapp_id`, forward-only status, correlation ids), honest campaign timeouts (C-12) with auto-pause, in-flight crash markers, pause no longer wipes progress, I-4 |
+| _A-8_ | A-8 | Payment idempotency: `core/payments/payment-service.js` (one PG transaction, order + chain head `FOR UPDATE`), `idempotency_key` UNIQUE, `created_by`, `kind` (payment/adjustment/linked/transfer), corrections need `ledger.adjust` + `reason` (DB CHECK); route takes `amount` = money received (legacy absolute `amount_paid` still works, diff computed under the lock); stale lower totals no longer silently overwrite `amount_paid`; `/api/ai-brain/orders/:id/payment` uses the same service; UI sends one key per collect intent and disables the button while in flight |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
-`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity`.
+`1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency`.
 
 ## 3. Locked decisions
 
@@ -51,6 +52,7 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 - Negative stock is allowed, with a clear UI/API warning.
 - Fish stock: deduct estimated **gross** weight at order confirmation; record actual-weight differences at `/manifest` as ledger + stock adjustments.
 - Operator discount cap: **min(৳50, 2% of items)**; above needs `order.discount` (manager/superadmin). *(Enforced since A-3.)*
+- **`ledger.adjust`** (lowering/correcting a recorded payment, reason required) is superadmin + manager only; accountants record payments but cannot lower them. *(A-8; revisit if accountants need to fix their own typos.)*
 - Stop creating new order-to-order debt-transfer chains once `customer_ledger_entries` exists; keep old chains for display only.
 - Message text retention ≥ 2 years.
 - Catalog `price` columns stay text (scraper display strings); Phase B adds a numeric `unit_price` for server-side pricing.
@@ -58,22 +60,21 @@ Migrations on the branch (apply in order): `1764201600000_baseline` · `17642880
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 3 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 4 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Clean up test orders** #5 and #7–#44 before cutover (old test data; #5 is a half-merged order from the pre-fix merge bug).
 4. **Rotate secrets in `backend/.env`:** `JWT_SECRET` and `JWT_REFRESH_SECRET` currently equal public defaults from the git history (production refuses to boot with them). Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Change the live superadmin password (default `Admin@123456`); remove `SUPERADMIN_INITIAL_PASSWORD`. Optionally set `WA_SERVICE_TOKEN` (otherwise derived from `JWT_SECRET`).
 5. **Check `app_settings`** after deploying: upserts were silently ignored before (C-10), so previously "saved" delays/windows may now take effect.
 6. **Deploy hub + WhatsApp worker together** (service-token handshake; old/new cannot talk to each other). Restart both after rotating secrets.
 7. nginx: `/uploads` must be proxied to the backend (not `alias`); SSL lines need certbot first.
-8. Behaviour changes users will notice: everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
+8. Behaviour changes users will notice: lowering a recorded payment now needs a manager and a reason (A-8); everyone logs in once (old localStorage sessions dropped); campaigns pause when WhatsApp is disconnected (manual resume); fish memos/reminders now actually include their text; messages sent from the phone appear in the inbox immediately.
 
 ## 5. Remaining backlog
 
 **Phase A (finish)**
-- **A-8 Payment idempotency:** `order_payments.idempotency_key` (unique) + `created_by`; payment route records the *difference* inside `withTransaction` with `SELECT … FOR UPDATE`; lowering a payment needs `ledger.adjust` + reason; double-submit test.
 - **A-9 Hardening:** scraper SSRF guard (http/https only, block private/loopback/link-local after DNS resolution, `ai.brain` only — I-9); escape template preview before formatting + CSP (I-12); generic 500 messages to clients with details in logs (I-15); `uncaughtException` → log and exit so PM2 restarts; remove `VITE_AI_API_KEY` / `geminiService.ts` direct calls in favour of backend AI routes.
 
 **Phase B (domain + structure)**
-- B-1 `customer_ledger_entries` + `stock_movements` + opening-balance reconcile report (needs sign-off). Fixes the known merge-payment bug (`oms_merge_payment` is `test.failing`).
+- B-1 `customer_ledger_entries` + `stock_movements` + opening-balance reconcile report (needs sign-off). (The "merge-payment bug" was a test bug, fixed in A-8; `oms_merge_payment` now passes normally.)
 - B-2 Unified `OrderService` (fish + OMS), discount cap kept, `unit_price` numeric column.
 - B-3 AI draft orders (`ai_draft`, `source_message_id` unique, catalog matching, server pricing).
 - B-4 Repositories per domain with `ctx`/`tenant_id`, then delete `db-adapter.js` + `sqlite3`.

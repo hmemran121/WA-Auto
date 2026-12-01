@@ -21,9 +21,10 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
         await truncateTables(['orders', 'customers', 'order_payments', 'order_logs']);
     });
 
-    // KNOWN BUG (test.failing): a payment on the merged-away order is not carried to the master
-    // (amount_paid 0 instead of 200). Fixed by the customer ledger in Phase B-1/B-2; remove .failing then.
-    test.failing('Should NOT lose existing payments when orders are merged', async () => {
+    // Was test.failing until A-8: the "lost payment" was this test's own request. It sent `amount`,
+    // which the old payment route ignored (it only read an absolute `amount_paid`), so nothing was
+    // ever paid. Since A-8 `amount` is the money received, and the merge carries it to the master.
+    test('Should NOT lose existing payments when orders are merged', async () => {
         // 1. Create Order 1 (Total 1000)
         const res1 = await api
             .post('/api/oms/orders')
@@ -42,8 +43,10 @@ describe('OMS Merge Payment Integrity (Audit for Order #18)', () => {
             .send({
                 amount: 200,
                 method: 'bkash',
-                notes: 'Initial payment on Order 1'
-            });
+                notes: 'Initial payment on Order 1',
+                idempotency_key: `merge-test-${Date.now()}`
+            })
+            .expect(200);
 
         // 3. Create Order 2 (Total 500) for same address (Triggers Merge)
         const res2 = await api

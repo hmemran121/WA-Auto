@@ -73,6 +73,7 @@ const { socketAuthMiddleware } = require('./core/auth/auth-middleware');
 const { isValidServiceToken } = require('./core/auth/service-token');
 const { SERVICE_ROOM, enforceEventPolicy, emitToService } = require('./core/auth/socket-policy');
 const messageStore = require('./core/messaging/message-store');
+const paymentService = require('./core/payments/payment-service');
 
 const isAllowedSocketOrigin = (origin, host) => {
     if (!origin) return true; // non-browser client (the WhatsApp worker); must still authenticate
@@ -2146,8 +2147,8 @@ app.post('/api/oms/orders', async (req, res) => {
             
             // [AUDIT TRAIL] Link the transferred payment explicitly in the ledger
             if (mergeMasterPaid > 0) {
-                await db.db.run("INSERT INTO order_payments (order_id, amount, method, notes) VALUES (?, ?, ?, ?)",
-                    [newOrder.id, mergeMasterPaid, 'transfer', `[LINKED] Balance Transferred from Merged Order #${mergeableOrder.id}`]);
+                await db.db.run("INSERT INTO order_payments (order_id, amount, method, notes, kind, created_by) VALUES (?, ?, ?, ?, 'transfer', ?)",
+                    [newOrder.id, mergeMasterPaid, 'transfer', `[LINKED] Balance Transferred from Merged Order #${mergeableOrder.id}`, req.user?.userId || null]);
             }
 
             const socket = req.app.get('socketio');
@@ -2401,48 +2402,37 @@ app.patch('/api/oms/orders/:id/verify', async (req, res) => {
     }
 });
 
-app.patch('/api/oms/orders/:id/payment', async (req, res) => {
+// Phase A-8: payments go through payment-service (row locks + idempotency key, corrections need
+// ledger.adjust + reason). See core/payments/payment-service.js for the request shape.
+const handleOrderPayment = async (req, res) => {
     try {
-        const { payment_status, amount_paid, method, notes } = req.body;
-        const orderId = req.params.id;
-
-        // 1. Fetch current order state before update
-        const order = await db.getOrderById(orderId);
-        if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
-
-        const oldPaid = parseFloat(order.amount_paid || 0);
-        const newPaidValue = parseFloat(amount_paid || 0);
-        const diff = newPaidValue - oldPaid;
-
-        if (diff <= 0) {
-            // Just update status if no money added
-            const result = await db.updateOrderPayment(orderId, { payment_status, amount_paid: newPaidValue });
-            return res.json({ success: true, ...result });
+        const outcome = await paymentService.recordOrderPayment({ orderId: req.params.id, body: req.body, user: req.user });
+        if (outcome.result === 'recorded') {
+            const { order, headId } = outcome;
+            io.emit('order_payment_updated', { id: order.id, payment_status: order.payment_status, amount_paid: order.amount_paid });
+            io.emit('order_status_updated', { id: order.id });
+            if (headId) io.emit('order_status_updated', { id: headId });
+            if (outcome.delivered) io.emit('customer_intel_updated', { number: outcome.customerNumber, action: 'due_sync' });
         }
-
-        // --- SMART PAYMENT ENGINE CALL ---
-        // This handles atomic recording, linked propagation, and profile sync.
-        const result = await db.processSmartOrderPayment(orderId, diff, method || 'cash', notes || 'Manual Payment Entry');
-        
-        if (!result.success) throw new Error("Payment processing failed");
-
-        // [LOGIC REFINEMENT] 
-        // As per Senior System Architect & User Mandate:
-        // Downward propagation of payments (Master -> Predecessors) is disabled 
-        // to maintain ledger isolation and fulfill Source-Pinned Payment standards.
-        // Predecessors will remain in 'Transferred' state without physical payment records.
-
-
-        // Notify UI of changes
-        io.emit('order_payment_updated', { id: orderId, payment_status, amount_paid: newPaidValue });
-        io.emit('order_status_updated', { id: orderId }); 
-        
-        res.json({ success: true, ...result });
-    } catch (e) { 
-        console.error("Payment Sync & Settlement Error:", e);
-        res.status(500).json({ success: false, error: e.message }); 
+        res.json({
+            success: true,
+            result: outcome.result,
+            replayed: outcome.result === 'replayed',
+            payment: outcome.payment || null,
+            order: outcome.order,
+            newPaid: outcome.order.amount_paid,
+            headId: outcome.headId,
+        });
+    } catch (e) {
+        if (e instanceof paymentService.PaymentError) {
+            return res.status(e.status).json({ success: false, error: e.message, code: e.code });
+        }
+        console.error('Payment Sync & Settlement Error:', e);
+        res.status(500).json({ success: false, error: 'Payment could not be recorded.' });
     }
-});
+};
+
+app.patch('/api/oms/orders/:id/payment', handleOrderPayment);
 
 app.patch('/api/oms/orders/:id/manifest', async (req, res) => {
     try {
@@ -3015,13 +3005,8 @@ app.post('/api/ai-brain/orders', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.patch('/api/ai-brain/orders/:id/payment', async (req, res) => {
-    try {
-        const { id } = req.params;
-        const result = await db.updateOrderPayment(id, req.body);
-        res.json(result);
-    } catch (e) { res.status(500).json({ error: e.message }); }
-});
+// Legacy alias (used to overwrite amount_paid with no ledger row); same rules as the OMS route now.
+app.patch('/api/ai-brain/orders/:id/payment', handleOrderPayment);
 
 // ── Finance & Expense APIs ──────────────────────────────────────────
 app.get('/api/ai-brain/expenses', async (req, res) => {

@@ -40,7 +40,7 @@ import {
     Layers
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { apiFetch } from '../services/apiClient';
+import { apiFetch, newIdempotencyKey } from '../services/apiClient';
 
 type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 
@@ -233,7 +233,11 @@ export default function OMSView() {
     const [customerFinancialLedger, setCustomerFinancialLedger] = useState<FinancialEvent[]>([]);
     const [paymentMethod, setPaymentMethod] = useState('cash');
     const [paymentNotes, setPaymentNotes] = useState('');
-    
+    const [collectingPayment, setCollectingPayment] = useState(false);
+    // One key per collection intent (order + amount + method): reused on retries/double-clicks so the
+    // server records the payment once; replaced after success or when the intent changes (A-8).
+    const paymentIntentRef = React.useRef<{ sig: string; key: string } | null>(null);
+
     // 🛡️ Cancellation Modal States
     const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
     const [predecessors, setPredecessors] = useState<any[]>([]);
@@ -466,19 +470,19 @@ export default function OMSView() {
     const handleCollectPayment = async (amountInput: string) => {
         if (!selectedOrder) return;
         const inputVal = parseFloat(amountInput) || 0;
-        if (inputVal <= 0) return;
+        if (inputVal <= 0 || collectingPayment) return;
 
-        const newAmountPaid = (selectedOrder.amount_paid || 0) + inputVal;
-        const orderTotal = parseFloat(selectedOrder.total_amount.toString().replace(/[^0-9.]/g, ''));
-        
-        let newStatus = 'partial';
-        if (newAmountPaid >= orderTotal) {
-            newStatus = 'paid';
+        const sig = `${selectedOrder.id}|${inputVal}|${paymentMethod}`;
+        if (!paymentIntentRef.current || paymentIntentRef.current.sig !== sig) {
+            paymentIntentRef.current = { sig, key: newIdempotencyKey() };
         }
 
+        setCollectingPayment(true);
         setLoading(true);
         try {
-            await updatePayment(selectedOrder.id, newStatus, newAmountPaid, paymentMethod, paymentNotes);
+            const ok = await updatePayment(selectedOrder.id, inputVal, paymentMethod, paymentNotes, paymentIntentRef.current.key);
+            if (!ok) return; // keep the key: a retry of the same collection must not record it twice
+            paymentIntentRef.current = null;
             setPaymentInput('');
             setPaymentNotes('');
             // Refresh financial data
@@ -489,6 +493,7 @@ export default function OMSView() {
             console.error('Failed to collect payment', e);
         } finally {
             setLoading(false);
+            setCollectingPayment(false);
         }
     };
 
@@ -508,28 +513,29 @@ export default function OMSView() {
         }
     };
 
-    const updatePayment = async (id: number, paymentStatus: string, amountPaid: number, method: string = 'cash', notes: string = '') => {
+    /** Records `amount` received on an order. Returns true when the server recorded (or had already recorded) it. */
+    const updatePayment = async (id: number, amount: number, method: string = 'cash', notes: string = '', idempotencyKey?: string): Promise<boolean> => {
         try {
             const res = await apiFetch(`/api/oms/orders/${id}/payment`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ 
-                    payment_status: paymentStatus, 
-                    amount_paid: amountPaid,
-                    method,
-                    notes
-                })
+                body: JSON.stringify({ amount, method, notes, idempotency_key: idempotencyKey })
             });
             const data = await res.json();
             if (data.success) {
                 fetchOrders();
                 fetchPaymentHistory(id);
-                if (selectedOrder?.id === id) {
-                    setSelectedOrder(prev => prev ? { ...prev, payment_status: paymentStatus as any, amount_paid: amountPaid } : null);
+                if (selectedOrder?.id === id && data.order) {
+                    // The server's balance, not a client-side sum of a possibly stale value
+                    setSelectedOrder(prev => prev ? { ...prev, payment_status: data.order.payment_status, amount_paid: data.order.amount_paid } : null);
                 }
+                return true;
             }
+            alert(data.error || 'Payment could not be recorded.');
+            return false;
         } catch (e) {
             console.error('Failed to update payment', e);
+            return false;
         }
     };
 
@@ -1480,7 +1486,7 @@ export default function OMSView() {
                                                                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/50 font-black">৳</span>
                                                                                     <input type="number" value={paymentInput} onChange={(e) => setPaymentInput(e.target.value)} className="w-full pl-8 pr-4 py-4 bg-white/10 border border-white/20 rounded-2xl text-lg font-black outline-none" placeholder="0.00" />
                                                                                 </div>
-                                                                                <button onClick={() => handleCollectPayment(paymentInput)} disabled={!paymentInput} className="px-10 bg-white text-wa-teal rounded-2xl font-black text-xs uppercase hover:bg-emerald-50 transition-all">Collect</button>
+                                                                                <button onClick={() => handleCollectPayment(paymentInput)} disabled={!paymentInput || collectingPayment} className="px-10 disabled:opacity-60 bg-white text-wa-teal rounded-2xl font-black text-xs uppercase hover:bg-emerald-50 transition-all">Collect</button>
                                                                             </div>
                                                                         </div>
                                                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

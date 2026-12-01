@@ -106,3 +106,15 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}): Pro
 
     return response;
 };
+
+/**
+ * Random key for idempotent writes (Phase A-8). Generate one per user intent (e.g. one "Collect"
+ * submit) and reuse it on retries/double-clicks, so the server records the action only once.
+ * crypto.randomUUID needs a secure context; getRandomValues works everywhere.
+ */
+export const newIdempotencyKey = (): string => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+};
