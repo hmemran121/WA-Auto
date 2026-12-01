@@ -55,42 +55,86 @@ setInterval(() => {
 // cache). whatsapp-web.js 1.34.6's own downloadMedia() fails on current WhatsApp Web ("r").
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const downloadMediaSafe = async (msg) => {
+    // whatsapp-web.js 1.34.6 builds msg.id._serialized, which current WhatsApp Web no longer
+    // provides (renamed; fixed upstream in 1.34.8): it is often undefined, and Msg.get(undefined) /
+    // getMessagesById([undefined]) throws the opaque "r". Look the message up by its stanza id.
+    const ref = {
+        serialized: msg.id?._serialized || null,
+        stanza: msg.id?.id || null,
+        remote: msg.id?.remote?._serialized || (typeof msg.id?.remote === 'string' ? msg.id.remote : null) || msg.from || null,
+        fromMe: !!msg.id?.fromMe,
+    };
     let reason = null;
     try {
-        const res = await client.pupPage.evaluate(async (msgId, maxBytes) => {
-            if (typeof window.require !== 'function') return { error: 'window.require is not available' };
-            const { Msg } = window.require('WAWebCollections');
-            const m = Msg.get(msgId) || (await Msg.getMessagesById([msgId]))?.messages?.[0];
-            if (!m || !m.mediaData) return { error: 'message has no media data' };
-            if (m.mediaData.mediaStage === 'REUPLOADING') return { error: 'media is being re-uploaded by the sender' };
-            await m.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1, isUserInitiated: true });
-            const stage = String(m.mediaData.mediaStage || '');
-            if (stage.includes('ERROR') || stage === 'FETCHING') return { error: `media not downloadable (stage ${stage})` };
-            let blob = null;
-            try { blob = window.require('WAWebMediaInMemoryBlobCache').InMemoryMediaBlobCache.get(m.mediaObject?.filehash); } catch (e) { /* cache module moved */ }
-            if (!blob && m.mediaObject?.mediaBlob) blob = m.mediaObject.mediaBlob.forceToBlob();
-            if (!blob) return { error: 'media blob not available' };
-            if (blob.size > maxBytes) return { error: `media too large (${blob.size} bytes)` };
-            const data = await new Promise((resolve, reject) => {
-                const r = new FileReader();
-                r.onload = () => resolve(String(r.result).split(',')[1] || '');
-                r.onerror = () => reject(r.error);
-                r.readAsDataURL(blob);
-            });
-            return { data, mimetype: m.mimetype || blob.type, filename: m.filename || null };
-        }, msg.id._serialized, MAX_MEDIA_BYTES);
+        const res = await client.pupPage.evaluate(async (r, maxBytes) => {
+            try {
+                if (typeof window.require !== 'function') return { error: 'window.require is not available' };
+                const { Msg, Chat } = window.require('WAWebCollections');
+                const idOf = (m) => m && m.id && (m.id._serialized || m.id.$1 || (typeof m.id.toString === 'function' ? m.id.toString() : null));
+                let m = null;
+                if (r.serialized) {
+                    try { m = Msg.get(r.serialized); } catch (e) { /* fall through */ }
+                }
+                if (!m && r.stanza) {
+                    // 1) in the chat's loaded messages, 2) anywhere in WhatsApp Web's message store
+                    try {
+                        const chat = r.remote ? Chat.get(window.require('WAWebWidFactory').createWid(r.remote)) : null;
+                        const list = chat && chat.msgs ? chat.msgs.getModelsArray() : [];
+                        m = list.find((x) => x && x.id && x.id.id === r.stanza) || null;
+                    } catch (e) { /* fall through */ }
+                    if (!m) m = Msg.getModelsArray().find((x) => x && x.id && x.id.id === r.stanza) || null;
+                }
+                if (!m && r.serialized) {
+                    try { m = (await Msg.getMessagesById([r.serialized]))?.messages?.[0] || null; } catch (e) { /* not found */ }
+                }
+                if (!m) return { error: 'message not found in WhatsApp Web', detail: { ...r } };
+                if (!m.mediaData) return { error: 'message has no media data', detail: { type: m.type, id: idOf(m) } };
+                const info = () => ({
+                    type: m.type, id: idOf(m), stage: String(m.mediaData?.mediaStage || ''), hasDirectPath: !!m.directPath,
+                    hasMediaKey: !!m.mediaKey, size: m.size || null,
+                });
+                if (m.mediaData.mediaStage === 'REUPLOADING') return { error: 'media is being re-uploaded by the sender', detail: info() };
+                try {
+                    await m.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1, isUserInitiated: true });
+                } catch (e) {
+                    return {
+                        error: `WhatsApp downloadMedia threw: ${(e && (e.message || e.name)) || String(e)}`,
+                        detail: { str: String(e), stack: String((e && e.stack) || '').slice(0, 700), ...info() },
+                    };
+                }
+                const stage = String(m.mediaData.mediaStage || '');
+                if (stage.includes('ERROR') || stage === 'FETCHING') return { error: `media not downloadable (stage ${stage})`, detail: info() };
+                let blob = null;
+                try { blob = window.require('WAWebMediaInMemoryBlobCache').InMemoryMediaBlobCache.get(m.mediaObject?.filehash); } catch (e) { /* cache module moved */ }
+                if (!blob && m.mediaObject?.mediaBlob) blob = m.mediaObject.mediaBlob.forceToBlob();
+                if (!blob) return { error: 'media blob not available', detail: info() };
+                if (blob.size > maxBytes) return { error: `media too large (${blob.size} bytes)` };
+                const data = await new Promise((resolve, reject) => {
+                    const fr = new FileReader();
+                    fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+                    fr.onerror = () => reject(fr.error);
+                    fr.readAsDataURL(blob);
+                });
+                return { data, mimetype: m.mimetype || blob.type, filename: m.filename || null };
+            } catch (e) {
+                return { error: `page error: ${(e && (e.message || e.name)) || String(e)}`, detail: { str: String(e), stack: String((e && e.stack) || '').slice(0, 700) } };
+            }
+        }, ref, MAX_MEDIA_BYTES);
         if (res && res.data) return res;
         reason = res && res.error;
+        if (res && res.detail) console.warn('[WA-Service] Media download detail:', JSON.stringify(res.detail));
     } catch (err) {
         reason = describeError(err);
     }
-    try {
-        const media = await msg.downloadMedia(); // library path (older WhatsApp Web builds)
-        if (media && media.data) return { data: media.data, mimetype: media.mimetype, filename: media.filename || null };
-    } catch (err) {
-        reason = `${reason || 'download failed'}; fallback: ${describeError(err)}`;
+    if (ref.serialized) {
+        try {
+            const media = await msg.downloadMedia(); // library path (needs a valid serialized id)
+            if (media && media.data) return { data: media.data, mimetype: media.mimetype, filename: media.filename || null };
+        } catch (err) {
+            reason = `${reason || 'download failed'}; fallback: ${describeError(err)}`;
+        }
     }
-    throw new Error(reason || 'media unavailable');
+    throw new Error(`${reason || 'media unavailable'} [serialized id: ${ref.serialized ? 'yes' : 'missing'}]`);
 };
 
 // phone number -> resolved jid (often @lid): avoids a WhatsApp lookup on every history request
@@ -883,7 +927,8 @@ client.on('message_create', async (msg) => {
             return;
         }
         try {
-            let recipient = msg.to ? await resolveRealPhoneNumber(msg.to, msg) : '';
+            // The RECIPIENT of our own message (msg.getContact() would be us)
+            let recipient = msg.to ? await resolveRealPhoneNumber(msg.to?._serialized || msg.to, null) : '';
             socket.emit('service_outgoing_message_created', {
                 whatsappId: msg.id?._serialized || msg.id?.id,
                 stanzaId: msg.id?.id,
@@ -977,10 +1022,12 @@ const resolveRealPhoneNumber = async (rawJid, msgObj = null) => {
     }
 
     // It is a LID or has @lid suffix. Resolve underlying phone number.
+    const ownNumber = client?.info?.wid?.user || null;
     try {
-        if (msgObj && typeof msgObj.getContact === 'function') {
+        // msg.getContact() is the AUTHOR: for our own messages that is us, not the recipient
+        if (msgObj && !msgObj.fromMe && typeof msgObj.getContact === 'function') {
             const contact = await msgObj.getContact();
-            if (contact?.number && !phoneFormatter.isLid(contact.number)) {
+            if (contact?.number && !phoneFormatter.isLid(contact.number) && contact.number !== ownNumber) {
                 console.log(`[WA-PRO] LID Resolved via msg.getContact: ${rawJid} -> ${contact.number}`);
                 return contact.number;
             }
@@ -1002,9 +1049,13 @@ const resolveRealPhoneNumber = async (rawJid, msgObj = null) => {
                 return null;
             }, rawJid.includes('@') ? rawJid : `${pure}@lid`);
 
-            if (resolved) {
+            if (resolved && resolved !== ownNumber) {
                 console.log(`[WA-PRO] LID Resolved via Browser Store: ${rawJid} -> ${resolved}`);
                 return resolved;
+            }
+            // Reverse of the history cache: a number we already resolved to this LID
+            for (const [number, entry] of jidCache) {
+                if (entry.jid === rawJid && number !== ownNumber) return number;
             }
         }
     } catch (e) {
