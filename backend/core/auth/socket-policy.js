@@ -33,6 +33,7 @@ const BROWSER_EVENTS = Object.freeze({
     'request-older-history': 'chat.view', // ask the phone for older messages (rate-limited)
     'send-message': 'chat.send',
     'send-reaction': 'chat.send',
+    'chat-typing': 'chat.send', // "X is typing…" shown to other staff (no contents)
     'restart-service': 'whatsapp.manage',
     'sync-contacts': 'whatsapp.manage',
     update_campaign_content: 'campaign.run',

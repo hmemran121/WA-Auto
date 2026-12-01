@@ -66,8 +66,10 @@ const server = http.createServer(app);
 // WhatsApp worker is a Node client (no Origin header) and authenticates with a service token.
 const { socketAuthMiddleware } = require('./core/auth/auth-middleware');
 const { isValidServiceToken } = require('./core/auth/service-token');
-const { SERVICE_ROOM, enforceEventPolicy, emitToService, joinPermissionRooms, emitToChat } = require('./core/auth/socket-policy');
+const { SERVICE_ROOM, CHAT_ROOM, enforceEventPolicy, emitToService, joinPermissionRooms, emitToChat } = require('./core/auth/socket-policy');
 const chatActions = require('./core/messaging/chat-actions');
+const chatWorkspace = require('./core/messaging/chat-workspace');
+const chatAi = require('./core/messaging/chat-ai');
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
@@ -1030,6 +1032,11 @@ io.on('connection', async (socket) => {
         }
 
         const savedMsg = await db.addMessage(cleanFrom, text, timestamp, 'received', 'received', whatsappId, mediaPath, mediaType, null, quotedMsg, metadata);
+        if (savedMsg && savedMsg.id) {
+            chatWorkspace.wakeOnIncoming(cleanFrom)
+                .then((woke) => { if (woke) emitToChat(io, 'conversation_updated', { chat_key: cleanFrom, snoozed_until: null, snooze_note: null }); })
+                .catch(() => { /* before the chat-workspace migration */ });
+        }
 
         // Track Response in Analytics
         try {
@@ -1572,6 +1579,12 @@ io.on('connection', async (socket) => {
         });
     });
 
+    socket.on('chat-typing', (data = {}) => {
+        const chatKey = String((data && data.chatKey) || '').slice(0, 60);
+        if (!chatKey || !socket.user) return;
+        socket.to(CHAT_ROOM).emit('agent_typing', { chatKey, userId: socket.user.userId, name: socket.user.name || 'Staff' });
+    });
+
     socket.on('send-reaction', (data) => {
         const { whatsappId, reaction } = data;
         emitToService(io, 'service_send_reaction', { messageId: whatsappId, reaction });
@@ -1994,8 +2007,8 @@ app.post('/api/messages/:id/download-media', async (req, res) => {
 // --- Conversations (inbox list): newest activity first, keyset pagination, server-side search ---
 app.get('/api/conversations', async (req, res) => {
     try {
-        const { cursor, limit, search, kind } = req.query;
-        res.json({ success: true, ...(await conversations.listConversations({ cursor, limit, search, kind })) });
+        const { cursor, limit, search, kind, filter } = req.query;
+        res.json({ success: true, ...(await conversations.listConversations({ cursor, limit, search, kind, filter, userId: req.user?.userId })) });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
@@ -2003,6 +2016,144 @@ app.post('/api/conversations/:key/read', async (req, res) => {
     try {
         res.json({ success: true, updated: await conversations.markRead(req.params.key) });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+});
+
+// ─── Team inbox (message-section Phase 2) ────────────────────────────────────────────────
+const workspaceFail = (res, e) => {
+    const status = e && (e.status || (e instanceof chatWorkspace.WorkspaceError ? 400 : 500)) || 500;
+    // before migration 1765497600000_chat_workspace the new columns / table do not exist yet
+    const missing = e && e.code === '42703' || (e && e.code === '42P01');
+    res.status(missing ? 503 : status).json({ success: false, error: missing ? 'Run the database migration first (chat workspace).' : e.message });
+};
+
+app.get('/api/chat/agents', async (req, res) => {
+    try { res.json({ success: true, agents: await chatWorkspace.listAgents() }); } catch (e) { workspaceFail(res, e); }
+});
+
+app.put('/api/conversations/:key/assign', async (req, res) => {
+    try {
+        const row = await chatWorkspace.assign({ chatKey: req.params.key, assigneeId: req.body ? req.body.userId : null, actor: req.user });
+        emitToChat(io, 'conversation_updated', { chat_key: row.chat_key, assigned_to: row.assigned_to, assignee_name: row.assignee_name, by: req.user.name || null });
+        res.json({ success: true, ...row });
+    } catch (e) { workspaceFail(res, e); }
+});
+
+app.get('/api/conversations/:key/notes', async (req, res) => {
+    try { res.json({ success: true, notes: await chatWorkspace.listNotes(req.params.key) }); } catch (e) { workspaceFail(res, e); }
+});
+
+app.post('/api/conversations/:key/notes', async (req, res) => {
+    try {
+        const note = await chatWorkspace.addNote({ chatKey: req.params.key, body: req.body && req.body.body, actor: req.user });
+        emitToChat(io, 'chat_note_added', note);
+        res.json({ success: true, note });
+    } catch (e) { workspaceFail(res, e); }
+});
+
+app.delete('/api/chat-notes/:id', async (req, res) => {
+    try {
+        const note = await chatWorkspace.deleteNote({ id: req.params.id, actor: req.user });
+        emitToChat(io, 'chat_note_deleted', { id: note.id, chat_key: note.chat_key });
+        res.json({ success: true });
+    } catch (e) { workspaceFail(res, e); }
+});
+
+app.put('/api/conversations/:key/snooze', async (req, res) => {
+    try {
+        const row = await chatWorkspace.snooze({ chatKey: req.params.key, until: req.body && req.body.until, note: req.body && req.body.note, actor: req.user });
+        emitToChat(io, 'conversation_updated', { chat_key: row.chat_key, snoozed_until: row.snoozed_until, snooze_note: row.snooze_note });
+        res.json({ success: true, ...row });
+    } catch (e) { workspaceFail(res, e); }
+});
+
+app.get('/api/messages/search', async (req, res) => {
+    try {
+        res.json({ success: true, results: await chatWorkspace.searchMessages({ q: req.query.q, chatKey: req.query.chat || null, limit: req.query.limit }) });
+    } catch (e) { workspaceFail(res, e); }
+});
+
+// Follow-up reminders: due chats come back to the inbox and staff get a reminder
+const runChatReminderTick = async () => {
+    if (!(await conversations.hasWorkspaceColumns())) return [];
+    const due = await chatWorkspace.takeDueReminders();
+    due.forEach((r) => {
+        emitToChat(io, 'conversation_updated', { chat_key: r.chat_key, snoozed_until: null, snooze_note: null });
+        emitToChat(io, 'chat_reminder_due', { chat_key: r.chat_key, name: r.name, note: r.note, user_id: r.user_id });
+    });
+    return due;
+};
+app.runChatReminderTick = runChatReminderTick; // tests
+if (process.env.NODE_ENV !== 'test') {
+    setInterval(() => { runChatReminderTick().catch((e) => console.error('[Reminders]', e.message)); }, 30 * 1000);
+}
+
+// ─── Chat AI for staff (message-section Phase 3, on demand) ──────────────────────────────
+const chatAiFail = (res, e) => {
+    if (e instanceof chatAi.ChatAiError) return res.status(e.status).json({ success: false, error: e.message });
+    const msg = String((e && e.message) || e);
+    if (/No AI API configurations|AI System Exhausted/i.test(msg)) {
+        return res.status(503).json({ success: false, error: 'AI is not available right now (check the AI keys in Settings).' });
+    }
+    console.error('[ChatAI]', msg);
+    return res.status(500).json({ success: false, error: msg });
+};
+
+app.post('/api/conversations/:key/ai/suggest', async (req, res) => {
+    try {
+        const key = String(req.params.key);
+        const last = await require('./core/database/db-pg').query(
+            "SELECT text FROM messages WHERE number = $1 AND type = 'received' AND coalesce(text, '') <> '' ORDER BY timestamp DESC NULLS LAST, id DESC LIMIT 1", [key]
+        );
+        const profile = await db.getBusinessProfile().catch(() => ({}));
+        let businessContext = '';
+        try { businessContext = await vectorService.getUnifiedContext((last.rows[0] && last.rows[0].text) || '', key); } catch (e) { /* replies without context */ }
+        const suggestions = await chatAi.suggestReplies({ chatKey: key, businessContext, businessName: profile && profile.company_name });
+        res.json({ success: true, suggestions });
+    } catch (e) { chatAiFail(res, e); }
+});
+
+app.get('/api/conversations/:key/ai/summary', async (req, res) => {
+    try {
+        const { rows } = await require('./core/database/db-pg').query('SELECT ai_summary, ai_summary_at FROM conversations WHERE chat_key = $1', [String(req.params.key)]);
+        res.json({ success: true, summary: rows[0] ? rows[0].ai_summary : null, at: rows[0] ? rows[0].ai_summary_at : null });
+    } catch (e) { workspaceFail(res, e); }
+});
+
+app.post('/api/conversations/:key/ai/summary', async (req, res) => {
+    try { res.json({ success: true, ...(await chatAi.summarize({ chatKey: String(req.params.key) })) }); } catch (e) { chatAiFail(res, e); }
+});
+
+app.post('/api/messages/:id/transcribe', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isInteger(id)) return res.status(400).json({ success: false, error: 'Invalid message' });
+        const out = await chatAi.transcribe({ messageId: id, uploadsDir: UPLOADS_DIR });
+        if (!out.cached) emitToChat(io, 'message_transcribed', { id: out.id, number: out.number, transcript: out.transcript });
+        res.json({ success: true, transcript: out.transcript, cached: out.cached });
+    } catch (e) { chatAiFail(res, e); }
+});
+
+app.post('/api/conversations/:key/ai/order-draft', async (req, res) => {
+    try {
+        const key = String(req.params.key);
+        if (!/^\d{6,}$/.test(key)) return res.status(400).json({ success: false, error: 'Orders can only be drafted from a customer chat' });
+        const extract = await chatAi.extractOrder({ chatKey: key });
+        if (!extract.items.length) return res.status(422).json({ success: false, error: 'No order request found in this chat.' });
+        const lastMsg = await require('./core/database/db-pg').query(
+            'SELECT id FROM messages WHERE number = $1 ORDER BY timestamp DESC NULLS LAST, id DESC LIMIT 1', [key]
+        );
+        const draft = await createAiDraft({
+            customerNumber: key,
+            customerName: extract.name || undefined,
+            address: extract.address || null,
+            extract,
+            // one draft per chat state: pressing the button again without new messages returns the same draft
+            sourceMessageId: `chat:${key}:${lastMsg.rows[0] ? lastMsg.rows[0].id : 0}`,
+        });
+        if (!draft) return res.status(422).json({ success: false, error: 'No products from the catalog could be matched.' });
+        if (!draft.replayed) io.emit('order_created', draft.order);
+        res.json({ success: true, order: draft.order, unmatched: draft.unmatched, replayed: draft.replayed });
+    } catch (e) { chatAiFail(res, e); }
 });
 
 // --- WhatsApp sources settings (groups / status / channels / broadcast) ---

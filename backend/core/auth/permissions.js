@@ -27,6 +27,7 @@ const PERMISSIONS = Object.freeze({
     // Inbox & contacts
     'chat.view': 'Read conversations and message history',
     'chat.send': 'Send WhatsApp messages and reactions',
+    'chat.assign': 'Assign chats to other staff and manage everyone\'s chat notes',
     'messages.delete': 'Delete messages',
     'contacts.view': 'Read contacts, groups and profiles',
     'contacts.edit': 'Create/edit contacts, tags, addresses, group membership',

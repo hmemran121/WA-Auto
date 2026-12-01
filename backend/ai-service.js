@@ -638,5 +638,6 @@ module.exports = {
     generateIntelligenceBrief, 
     tuneProfileOverview,
     tuneKnowledge,
-    withRetry
+    withRetry,
+    executeAITask, // key failover + retries + usage logging; used by core/messaging/chat-ai.js
 };

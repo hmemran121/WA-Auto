@@ -1,0 +1,341 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { UserCheck, AlarmClock, Sparkles, FileText, ShoppingCart, X, Loader2, StickyNote, Trash2, Mic } from 'lucide-react';
+import { ChatAgent, ChatNote, InboxFilter, chatAiCall } from './useChatWorkspace';
+import { apiFetch } from '../../services/apiClient';
+
+/* ─── Inbox filter chips ─────────────────────────────────────────────────────────────── */
+const FILTERS: { id: InboxFilter; label: string }[] = [
+    { id: 'all', label: 'সব' },
+    { id: 'unread', label: 'Unread' },
+    { id: 'mine', label: 'আমার' },
+    { id: 'unassigned', label: 'কেউ নেয়নি' },
+    { id: 'waiting', label: 'উত্তর বাকি' },
+    { id: 'groups', label: 'গ্রুপ' },
+    { id: 'snoozed', label: '⏰ পরে' },
+];
+
+export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: InboxFilter) => void }> = ({ value, onChange }) => (
+    <div className="flex gap-1.5 overflow-x-auto pb-1 mb-2 custom-scrollbar">
+        {FILTERS.map(f => (
+            <button
+                key={f.id}
+                onClick={() => onChange(f.id)}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${value === f.id ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-gray-300 hover:text-white'}`}
+            >
+                {f.label}
+            </button>
+        ))}
+    </div>
+);
+
+/* ─── Message search results (sidebar) ───────────────────────────────────────────────── */
+export const MessageSearchResults: React.FC<{ query: string; onOpen: (chatKey: string) => void }> = ({ query, onOpen }) => {
+    const [results, setResults] = useState<any[]>([]);
+    const [loading, setLoading] = useState(false);
+    useEffect(() => {
+        const q = query.trim();
+        if (q.length < 2) { setResults([]); return; }
+        let gone = false;
+        setLoading(true);
+        const t = setTimeout(() => {
+            apiFetch(`/api/messages/search?q=${encodeURIComponent(q)}&limit=30`).then(r => r.json()).then(d => {
+                if (!gone) setResults(d.success ? d.results : []);
+            }).catch(() => { if (!gone) setResults([]); }).finally(() => { if (!gone) setLoading(false); });
+        }, 350);
+        return () => { gone = true; clearTimeout(t); };
+    }, [query]);
+    if (query.trim().length < 2) return null;
+    const mark = (text: string) => {
+        const q = query.trim();
+        const i = text.toLowerCase().indexOf(q.toLowerCase());
+        if (i === -1) return text.slice(0, 120);
+        const start = Math.max(0, i - 40);
+        return (
+            <>
+                {start > 0 ? '…' : ''}{text.slice(start, i)}
+                <mark className="bg-amber-200 text-gray-900 rounded px-0.5">{text.slice(i, i + q.length)}</mark>
+                {text.slice(i + q.length, i + q.length + 60)}
+            </>
+        );
+    };
+    return (
+        <div className="mt-2">
+            <div className="px-2 py-1 text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-2">
+                মেসেজে পাওয়া গেছে {loading && <Loader2 size={11} className="animate-spin" />}
+            </div>
+            {!loading && results.length === 0 && <div className="px-3 py-2 text-xs text-gray-400">কিছু পাওয়া যায়নি</div>}
+            {results.map(r => (
+                <button key={r.id} onClick={() => onOpen(r.number)} className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/70 transition-all">
+                    <div className="flex justify-between gap-2">
+                        <span className="text-xs font-bold text-gray-800 truncate">{r.chat_name}</span>
+                        <span className="text-[10px] text-gray-400 shrink-0">{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ''}</span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 line-clamp-2">{r.type === 'sent' ? 'আপনি: ' : ''}{mark(String(r.text || ''))}</p>
+                </button>
+            ))}
+        </div>
+    );
+};
+
+/* ─── Chat workspace bar (under the chat header) ─────────────────────────────────────── */
+const snoozeChoices = () => {
+    const now = new Date();
+    const at = (d: Date, h: number) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
+    const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
+    const nextWeek = new Date(now); nextWeek.setDate(now.getDate() + 7);
+    return [
+        { label: '১ ঘণ্টা পরে', at: new Date(now.getTime() + 3600e3) },
+        { label: '৩ ঘণ্টা পরে', at: new Date(now.getTime() + 3 * 3600e3) },
+        { label: 'আজ সন্ধ্যা ৬টা', at: at(now, 18) },
+        { label: 'কাল সকাল ১০টা', at: at(tomorrow, 10) },
+        { label: 'এক সপ্তাহ পরে', at: at(nextWeek, 10) },
+    ].filter(c => c.at.getTime() > now.getTime() + 60e3);
+};
+
+interface BarProps {
+    chatKey: string;
+    isCustomerChat: boolean;
+    assignedTo: string | null;
+    assigneeName: string | null;
+    snoozedUntil: string | null;
+    agents: ChatAgent[];
+    me: { id: string; name: string } | null;
+    canAssignOthers: boolean;
+    canCreateOrders: boolean;
+    onAssign: (userId: string | null) => Promise<any>;
+    onSnooze: (until: string | null, note?: string) => Promise<any>;
+    notify: (type: 'success' | 'error', message: string) => void;
+}
+
+export const ChatWorkspaceBar: React.FC<BarProps> = ({
+    chatKey, isCustomerChat, assignedTo, assigneeName, snoozedUntil, agents, me, canAssignOthers, canCreateOrders, onAssign, onSnooze, notify,
+}) => {
+    const [menu, setMenu] = useState<'assign' | 'snooze' | null>(null);
+    const [summary, setSummary] = useState<{ text: string; at: string | null } | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [custom, setCustom] = useState('');
+    const [snoozeNote, setSnoozeNote] = useState('');
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        setSummary(null); setMenu(null);
+        apiFetch(`/api/conversations/${encodeURIComponent(chatKey)}/ai/summary`).then(r => r.json()).then(d => {
+            if (d.success && d.summary) setSummary({ text: d.summary, at: d.at });
+        }).catch(() => {});
+    }, [chatKey]);
+
+    useEffect(() => {
+        if (!menu) return;
+        const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setMenu(null); };
+        document.addEventListener('mousedown', close);
+        return () => document.removeEventListener('mousedown', close);
+    }, [menu]);
+
+    const run = async (key: string, fn: () => Promise<any>) => {
+        setBusy(key);
+        try { await fn(); } catch (e: any) { notify('error', e?.message || 'Failed'); } finally { setBusy(null); }
+    };
+
+    const mine = !!me && assignedTo === me.id;
+    const snoozed = !!snoozedUntil && new Date(snoozedUntil).getTime() > Date.now();
+
+    return (
+        <div ref={ref} className="px-4 py-2 bg-white border-b border-gray-100 flex items-center gap-2 flex-wrap relative z-20">
+            {/* Assignment */}
+            <div className="relative">
+                <button
+                    onClick={() => setMenu(menu === 'assign' ? null : 'assign')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${assignedTo ? (mine ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-sky-50 border-sky-200 text-sky-700') : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                >
+                    <UserCheck size={13} />
+                    {assignedTo ? (mine ? 'আমার চ্যাট' : assigneeName || 'Assigned') : 'কেউ নেয়নি'}
+                </button>
+                {menu === 'assign' && (
+                    <div className="absolute top-full left-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-50">
+                        {me && !mine && (!assignedTo || canAssignOthers) && (
+                            <button onClick={() => run('assign', async () => { await onAssign(me.id); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50">✋ আমি নিলাম</button>
+                        )}
+                        {assignedTo && (mine || canAssignOthers) && (
+                            <button onClick={() => run('assign', async () => { await onAssign(null); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50">ছেড়ে দিন (কেউ নেয়নি)</button>
+                        )}
+                        {canAssignOthers && (
+                            <>
+                                <div className="px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-gray-400">কাউকে দিন</div>
+                                <div className="max-h-56 overflow-y-auto">
+                                    {agents.filter(a => a.id !== assignedTo).map(a => (
+                                        <button key={a.id} onClick={() => run('assign', async () => { await onAssign(a.id); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs hover:bg-gray-50 flex justify-between">
+                                            <span className="font-medium text-gray-800 truncate">{a.name}</span>
+                                            <span className="text-[10px] text-gray-400">{a.role}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </>
+                        )}
+                        {!canAssignOthers && assignedTo && !mine && (
+                            <div className="px-3 py-2 text-[11px] text-gray-500">এই চ্যাট {assigneeName || 'অন্য কেউ'} দেখছেন। বদলাতে ম্যানেজারকে বলুন।</div>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            {/* Follow-up reminder */}
+            <div className="relative">
+                <button
+                    onClick={() => setMenu(menu === 'snooze' ? null : 'snooze')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${snoozed ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                    title="পরে মনে করিয়ে দিন"
+                >
+                    <AlarmClock size={13} />
+                    {snoozed ? new Date(snoozedUntil as string).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'রিমাইন্ডার'}
+                </button>
+                {menu === 'snooze' && (
+                    <div className="absolute top-full left-0 mt-1 w-64 bg-white rounded-xl shadow-xl border border-gray-100 p-2 z-50 space-y-1">
+                        <input
+                            value={snoozeNote}
+                            onChange={e => setSnoozeNote(e.target.value)}
+                            placeholder="কী মনে করাবে? (ঐচ্ছিক)"
+                            maxLength={300}
+                            className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                        {snoozeChoices().map(c => (
+                            <button key={c.label} onClick={() => run('snooze', async () => { await onSnooze(c.at.toISOString(), snoozeNote); setMenu(null); setSnoozeNote(''); notify('success', 'রিমাইন্ডার সেট হয়েছে; চ্যাটটা "⏰ পরে" তালিকায় গেছে'); })} className="w-full text-left px-2 py-1.5 text-xs rounded-lg hover:bg-amber-50">
+                                {c.label}
+                            </button>
+                        ))}
+                        <div className="flex gap-1 pt-1">
+                            <input type="datetime-local" value={custom} onChange={e => setCustom(e.target.value)} className="flex-1 min-w-0 px-2 py-1 text-xs border border-gray-200 rounded-lg" />
+                            <button
+                                disabled={!custom}
+                                onClick={() => run('snooze', async () => { await onSnooze(new Date(custom).toISOString(), snoozeNote); setMenu(null); setCustom(''); setSnoozeNote(''); notify('success', 'রিমাইন্ডার সেট হয়েছে'); })}
+                                className="px-2 py-1 text-xs font-bold rounded-lg bg-amber-500 text-white disabled:opacity-50"
+                            >
+                                সেট
+                            </button>
+                        </div>
+                        {snoozed && (
+                            <button onClick={() => run('snooze', async () => { await onSnooze(null); setMenu(null); })} className="w-full text-left px-2 py-1.5 text-xs rounded-lg text-rose-600 hover:bg-rose-50">রিমাইন্ডার বাতিল</button>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            <div className="flex-1" />
+
+            {/* AI: summary + order draft (on demand) */}
+            <button
+                onClick={() => run('summary', async () => {
+                    const d = await chatAiCall(`/api/conversations/${encodeURIComponent(chatKey)}/ai/summary`);
+                    setSummary({ text: d.summary, at: d.at });
+                })}
+                disabled={busy === 'summary'}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 disabled:opacity-60"
+                title="AI দিয়ে চ্যাটের সারাংশ"
+            >
+                {busy === 'summary' ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />} সারাংশ
+            </button>
+            {isCustomerChat && canCreateOrders && (
+                <button
+                    onClick={() => run('order', async () => {
+                        const d = await chatAiCall(`/api/conversations/${encodeURIComponent(chatKey)}/ai/order-draft`);
+                        notify('success', `${d.replayed ? 'আগের' : 'নতুন'} AI ড্রাফট অর্ডার #${d.order.id}${d.unmatched && d.unmatched.length ? ` — যাচাই দরকার: ${d.unmatched.join(', ')}` : ''}। অর্ডার পেজে কনফার্ম করুন।`);
+                    })}
+                    disabled={busy === 'order'}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60"
+                    title="চ্যাট থেকে অর্ডারের ড্রাফট (দাম ক্যাটালগ থেকে)"
+                >
+                    {busy === 'order' ? <Loader2 size={13} className="animate-spin" /> : <ShoppingCart size={13} />} অর্ডার ড্রাফট
+                </button>
+            )}
+
+            {summary && (
+                <div className="w-full mt-1 p-3 rounded-xl bg-violet-50/70 border border-violet-100 text-xs text-gray-700 whitespace-pre-line relative">
+                    <button onClick={() => setSummary(null)} className="absolute top-2 right-2 text-gray-400 hover:text-gray-600"><X size={13} /></button>
+                    <div className="text-[10px] font-black uppercase tracking-widest text-violet-500 mb-1">
+                        AI সারাংশ{summary.at ? ` · ${new Date(summary.at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
+                    </div>
+                    {summary.text}
+                </div>
+            )}
+        </div>
+    );
+};
+
+/* ─── AI reply suggestions (above the composer) ──────────────────────────────────────── */
+export const AiSuggestions: React.FC<{ chatKey: string; onPick: (text: string) => void; notify: (type: 'success' | 'error', m: string) => void }> = ({ chatKey, onPick, notify }) => {
+    const [items, setItems] = useState<string[]>([]);
+    const [loading, setLoading] = useState(false);
+    useEffect(() => { setItems([]); }, [chatKey]);
+    const load = async () => {
+        setLoading(true);
+        try {
+            const d = await chatAiCall(`/api/conversations/${encodeURIComponent(chatKey)}/ai/suggest`);
+            setItems(d.suggestions || []);
+            if (!d.suggestions || d.suggestions.length === 0) notify('error', 'AI কোনো উত্তর দিতে পারেনি');
+        } catch (e: any) { notify('error', e?.message || 'AI failed'); } finally { setLoading(false); }
+    };
+    return (
+        <div className="mb-2 flex items-start gap-2 flex-wrap">
+            <button
+                onClick={load}
+                disabled={loading}
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-violet-600 text-white shadow-sm hover:bg-violet-700 disabled:opacity-60"
+                title="AI দিয়ে উত্তরের পরামর্শ (দাম শুধু ক্যাটালগ থেকে)"
+            >
+                {loading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} উত্তর সাজেস্ট
+            </button>
+            {items.map((s, i) => (
+                <button
+                    key={i}
+                    onClick={() => { onPick(s); setItems([]); }}
+                    className="max-w-full text-left px-3 py-1.5 rounded-2xl text-[12px] bg-white border border-violet-200 text-gray-700 hover:bg-violet-50 shadow-sm"
+                    title="ক্লিক করলে লেখার ঘরে বসবে; পাঠানোর আগে দেখে নিন"
+                >
+                    {s}
+                </button>
+            ))}
+            {items.length > 0 && (
+                <button onClick={() => setItems([])} className="text-gray-400 hover:text-gray-600 self-center"><X size={14} /></button>
+            )}
+        </div>
+    );
+};
+
+/* ─── Internal note bubble (in the timeline) ─────────────────────────────────────────── */
+export const NoteBubble: React.FC<{ note: ChatNote; canDelete: boolean; onDelete: () => void }> = ({ note, canDelete, onDelete }) => (
+    <div className="flex justify-center my-2">
+        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 shadow-sm text-sm text-amber-900 relative group">
+            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-600 mb-1">
+                <StickyNote size={11} /> ভেতরের নোট · {note.user_name || 'Staff'} · {new Date(note.created_at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            </div>
+            <p className="whitespace-pre-wrap">{note.body}</p>
+            {canDelete && (
+                <button onClick={onDelete} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-amber-200 text-amber-600 hidden group-hover:flex items-center justify-center" title="নোট মুছুন">
+                    <Trash2 size={11} />
+                </button>
+            )}
+        </div>
+    </div>
+);
+
+/* ─── Voice note -> text ─────────────────────────────────────────────────────────────── */
+export const VoiceTranscript: React.FC<{ messageId: string; initial?: string; live?: string; notify: (type: 'success' | 'error', m: string) => void }> = ({ messageId, initial, live, notify }) => {
+    const [text, setText] = useState<string | undefined>(initial);
+    const [loading, setLoading] = useState(false);
+    useEffect(() => { if (live) setText(live); }, [live]);
+    if (!/^\d+$/.test(messageId)) return null;
+    if (text) {
+        return <p className="mt-1 text-[12px] italic text-gray-600 bg-black/5 rounded-lg px-2 py-1">📝 {text}</p>;
+    }
+    return (
+        <button
+            onClick={async () => {
+                setLoading(true);
+                try { const d = await chatAiCall(`/api/messages/${messageId}/transcribe`); setText(d.transcript); } catch (e: any) { notify('error', e?.message || 'Failed'); } finally { setLoading(false); }
+            }}
+            disabled={loading}
+            className="mt-1 flex items-center gap-1 text-[10px] font-bold text-violet-600 hover:text-violet-800 disabled:opacity-60"
+        >
+            {loading ? <Loader2 size={11} className="animate-spin" /> : <Mic size={11} />} লেখায় দেখুন
+        </button>
+    );
+};

@@ -67,14 +67,46 @@ const decodeCursor = (cursor) => {
     return /^\d+$/.test(us || '') && key ? { us, key } : null;
 };
 
+// Code may run before migration 1765497600000_chat_workspace (rollout order, or a dev DB that has
+// not been migrated yet): the inbox must keep working, just without assignment / snooze.
+let workspaceCheck = { value: null, at: 0 };
+const hasWorkspaceColumns = async () => {
+    if (workspaceCheck.value === true) return true;
+    if (workspaceCheck.value === false && Date.now() - workspaceCheck.at < 60000) return false;
+    const r = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'conversations' AND column_name = 'snoozed_until'");
+    workspaceCheck = { value: r.rowCount > 0, at: Date.now() };
+    return workspaceCheck.value;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Inbox filters (Phase 2). Snoozed chats are hidden everywhere except the "snoozed" list. */
+const FILTERS = Object.freeze(['all', 'unread', 'mine', 'unassigned', 'waiting', 'groups', 'snoozed']);
+
 /**
  * Inbox page, newest activity first (keyset pagination: stable while new messages arrive).
+ * @param {{ filter?: string, userId?: string }} opts  filter 'mine' needs the signed-in user's id
  * @returns {Promise<{conversations: object[], nextCursor: string|null}>}
  */
-const listConversations = async ({ cursor = null, limit = 50, search = '', kind = null } = {}) => {
+const listConversations = async ({ cursor = null, limit = 50, search = '', kind = null, filter = 'all', userId = null } = {}) => {
     const size = Math.min(Math.max(parseInt(limit, 10) || 50, 1), MAX_PAGE);
     const params = [];
     const where = ['wa_source_visible(cv.kind, cv.chat_key)'];
+    const ws2 = await hasWorkspaceColumns();
+    const f = FILTERS.includes(filter) ? filter : 'all';
+    if (!ws2 && ['mine', 'unassigned', 'snoozed'].includes(f)) return { conversations: [], nextCursor: null };
+    if (!ws2) { /* migration 1765497600000_chat_workspace not applied yet: no assignment / snooze */ }
+    else if (f === 'snoozed') where.push('cv.snoozed_until > NOW()');
+    else where.push('(cv.snoozed_until IS NULL OR cv.snoozed_until <= NOW())');
+    if (f === 'unread') where.push('cv.unread_count > 0');
+    if (f === 'unassigned') where.push("cv.assigned_to IS NULL AND cv.kind = 'direct'");
+    if (f === 'waiting') where.push("cv.last_direction = 'in' AND cv.kind = 'direct'");
+    if (f === 'groups') where.push("cv.kind = 'group'");
+    if (f === 'mine') {
+        if (!userId || !UUID_RE.test(String(userId))) return { conversations: [], nextCursor: null };
+        params.push(String(userId));
+        where.push(`cv.assigned_to = $${params.length}::uuid`);
+    }
     const c = decodeCursor(cursor);
     if (c) {
         params.push(c.us, c.key);
@@ -94,12 +126,14 @@ const listConversations = async ({ cursor = null, limit = 50, search = '', kind 
     const { rows } = await query(
         `SELECT cv.chat_key, cv.jid, cv.kind, cv.last_message_at, cv.last_message_preview, cv.last_direction,
                 cv.unread_count, cv.archived, cv.pinned,
+                ${ws2 ? 'cv.assigned_to, au.name AS assignee_name, cv.snoozed_until, cv.snooze_note,' : ''}
                 coalesce(cu.name, ws.name, cv.name) AS display_name,
                 (cu.id IS NOT NULL) AS is_customer,
                 ${SORT_US} AS sort_us
            FROM conversations cv
            LEFT JOIN customers cu ON cu.number = cv.chat_key AND cv.kind = 'direct'
            LEFT JOIN wa_sources ws ON ws.chat_key = cv.chat_key AND cv.kind <> 'direct'
+           ${ws2 ? 'LEFT JOIN users au ON au.id = cv.assigned_to' : ''}
           WHERE ${where.join(' AND ')}
           ORDER BY sort_us DESC, cv.chat_key ASC
           LIMIT $${params.length}`,
@@ -118,4 +152,4 @@ const markRead = async (chatKey) => {
     return res.rowCount;
 };
 
-module.exports = { upsertThreads, listConversations, markRead, encodeCursor, decodeCursor };
+module.exports = { upsertThreads, listConversations, markRead, encodeCursor, decodeCursor, FILTERS, hasWorkspaceColumns };

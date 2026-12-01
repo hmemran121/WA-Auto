@@ -38,11 +38,16 @@ import {
     Users,
     AlertCircle,
     AlertTriangle,
-    RotateCw
+    RotateCw,
+    StickyNote,
+    BellRing
 } from 'lucide-react';
 import { MessageLog, Contact, Template } from '../types';
 import { useModal } from '../services/useModal';
 import { apiFetch } from '../services/apiClient';
+import { useAuth } from '../context/AuthContext';
+import { useChatWorkspace, InboxFilter } from './chat/useChatWorkspace';
+import { InboxFilterChips, MessageSearchResults, ChatWorkspaceBar, AiSuggestions, NoteBubble, VoiceTranscript } from './chat/WorkspaceParts';
 
 
 interface ChatBoxProps {
@@ -222,6 +227,40 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const [searchQuery, setSearchQuery] = useState('');
     const [sidebarTab, setSidebarTab] = useState<'chats' | 'contacts'>('chats');
     const [isSyncingInbox, setIsSyncingInbox] = useState(false);
+
+    // ── Team inbox (Phase 2) + chat AI (Phase 3) ─────────────────────────────────────────
+    const { user: me, can } = useAuth();
+    const [inboxFilter, setInboxFilter] = useState<InboxFilter>(() => {
+        try { return (localStorage.getItem('wa_inbox_filter') as InboxFilter) || 'all'; } catch { return 'all'; }
+    });
+    useEffect(() => { try { localStorage.setItem('wa_inbox_filter', inboxFilter); } catch { /* private mode */ } }, [inboxFilter]);
+    const [noteMode, setNoteMode] = useState(false);
+    const workspace = useChatWorkspace({
+        socket,
+        selectedKey: selectedChat ? (normalizePhone(selectedChat) || selectedChat) : null,
+        patchConversation: (chatKey, patch) => setConversations(prev => prev.map((cv: any) => cv.chat_key === chatKey ? { ...cv, ...patch } : cv)),
+    });
+    const notify = (type: 'success' | 'error', message: string) => showAlert({
+        type, title: type === 'success' ? 'হয়ে গেছে' : 'সমস্যা', message, autoDismiss: type === 'success', dismissAfter: 4000,
+    });
+
+    // Unsent text is kept per chat (switching chats no longer loses it)
+    const draftChatRef = useRef<string | null>(null);
+    const messageTextRef = useRef('');
+    messageTextRef.current = messageText;
+    useEffect(() => {
+        const prev = draftChatRef.current;
+        try {
+            if (prev) {
+                if (messageTextRef.current.trim()) localStorage.setItem(`wa_draft_${prev}`, messageTextRef.current);
+                else localStorage.removeItem(`wa_draft_${prev}`);
+            }
+            setMessageText(selectedChat ? (localStorage.getItem(`wa_draft_${selectedChat}`) || '') : '');
+        } catch { /* storage unavailable */ }
+        draftChatRef.current = selectedChat;
+        setNoteMode(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedChat]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const recordingInterval = useRef<any>(null);
@@ -248,6 +287,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             const params = new URLSearchParams({ limit: '50' });
             if (!reset && convCursor) params.set('cursor', convCursor);
             if (search.trim()) params.set('search', search.trim());
+            if (inboxFilter !== 'all') params.set('filter', inboxFilter);
             const res = await apiFetch(`/api/conversations?${params.toString()}`);
             const data = await res.json();
             if (reqId !== convRequestRef.current || !data.success) return; // a newer request won
@@ -268,7 +308,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         const t = setTimeout(() => loadConversations(true, searchQuery), searchQuery ? 300 : 0);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchQuery]);
+    }, [searchQuery, inboxFilter]);
 
     useEffect(() => {
         if (!socket) return;
@@ -276,7 +316,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         socket.on('inbox_chats_loaded', refresh);
         return () => { socket.off('inbox_chats_loaded', refresh); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [socket, searchQuery]);
+    }, [socket, searchQuery, inboxFilter]);
 
     // Auto-sync active WhatsApp chats on mount / connection
     useEffect(() => {
@@ -361,13 +401,25 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 time: c.last_message_at ? formatTimeHelper(c.last_message_at) : '',
                 rawTime: ts,
                 unread: c.unread_count || 0,
-                isContactOnly: false
+                isContactOnly: false,
+                assignedTo: c.assigned_to || null,
+                assigneeName: c.assignee_name || null,
+                waiting: c.last_direction === 'in' && c.kind === 'direct',
+                snoozedUntil: c.snoozed_until || null,
+                isCustomerChat: c.kind === 'direct' || !c.kind,
             });
         });
         logChatList.forEach((c) => {
             const existing = byPhone.get(c.phone);
+            // a filtered list (mine / waiting / …) shows only what the server matched
+            if (!existing && (inboxFilter !== 'all' || workspace.snoozedKeys.has(c.phone))) return;
             if (!existing || c.rawTime > existing.rawTime) {
-                byPhone.set(c.phone, { ...c, unread: existing ? existing.unread : c.unread });
+                byPhone.set(c.phone, {
+                    ...(existing || {}), ...c,
+                    unread: existing ? existing.unread : c.unread,
+                    waiting: existing ? existing.waiting : false,
+                    isCustomerChat: existing ? existing.isCustomerChat : !String(c.name || '').startsWith('👥'),
+                });
             }
         });
         return Array.from(byPhone.values()).sort((a, b) => b.rawTime - a.rawTime);
@@ -419,7 +471,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         if (!timestamp) return '';
         const date = new Date(timestamp);
         if (isNaN(date.getTime())) return '';
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const today = new Date();
+        const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+        const t = date.getTime();
+        if (t >= startOfToday) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if (t >= startOfToday - 86400000) return 'গতকাল';
+        if (t >= startOfToday - 6 * 86400000) return date.toLocaleDateString([], { weekday: 'short' });
+        return date.toLocaleDateString([], { day: '2-digit', month: 'short', ...(date.getFullYear() !== today.getFullYear() ? { year: '2-digit' } : {}) });
     }
 
     // Helper to format date for the sticky headers (e.g., "Today", "Yesterday", "24 Feb 2024")
@@ -718,8 +776,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     }, [selectedChat, socket]);
 
     const handleSend = () => {
+        if (noteMode) {
+            if (!selectedChat || !messageText.trim()) return;
+            const body = messageText;
+            workspace.addNote(normalizePhone(selectedChat) || selectedChat, body)
+                .then(() => { setMessageText(''); try { localStorage.removeItem(`wa_draft_${selectedChat}`); } catch { /* ignore */ } })
+                .catch((e: any) => notify('error', e?.message || 'নোট সেভ হয়নি'));
+            return;
+        }
         if (!selectedChat || !onSendMessage) return;
         if (!messageText.trim() && selectedFiles.length === 0) return;
+        try { localStorage.removeItem(`wa_draft_${selectedChat}`); } catch { /* ignore */ }
 
         // Extract attachments for the unified API
         const attachments = selectedFiles.map(f => ({ ...f }));
@@ -1008,6 +1075,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     const rawMessages = selectedChat ? [...(chats[selectedKey] || chats[selectedChat] || [])] : [];
     // Strict phantom filter: reject empty bubbles with neither text content nor media
     const activeMessages = rawMessages.filter(m => (m.content && m.content.trim()) || m.mediaPath);
+    const sortedNotes = [...workspace.notes].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     const activeChat = chatList.find(c => normalizePhone(c.phone) === selectedKey || c.phone === selectedChat) || (() => {
         const foundContact = contacts.find(c => normalizePhone(c.phone) === selectedKey);
         if (foundContact) {
@@ -1071,6 +1139,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             <span>Contacts ({contacts.length})</span>
                         </button>
                     </div>
+
+                    {sidebarTab === 'chats' && <InboxFilterChips value={inboxFilter} onChange={setInboxFilter} />}
 
                     {/* Search Input */}
                     <div className="relative">
@@ -1173,14 +1243,38 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             )
                                         )}
                                     </div>
-                                    <div className="flex justify-between items-center">
-                                        <p className="text-xs text-gray-500 truncate max-w-[90%]">
-                                            {chat.lastMessage || chat.phone}
-                                        </p>
+                                    <div className="flex justify-between items-center gap-2">
+                                        {workspace.typing[chat.phone] ? (
+                                            <p className="text-xs text-emerald-600 font-bold truncate">{workspace.typing[chat.phone].name} লিখছে…</p>
+                                        ) : (
+                                            <p className="text-xs text-gray-500 truncate max-w-[90%]">
+                                                {chat.lastMessage || chat.phone}
+                                            </p>
+                                        )}
+                                        {(chat as any).waiting && !chat.isContactOnly && (
+                                            <span className="shrink-0 w-2 h-2 rounded-full bg-amber-400" title="কাস্টমার শেষে লিখেছে — উত্তর বাকি"></span>
+                                        )}
                                     </div>
+                                    {((chat as any).assigneeName || ((chat as any).snoozedUntil && new Date((chat as any).snoozedUntil).getTime() > Date.now())) && (
+                                        <div className="flex gap-1 mt-1">
+                                            {(chat as any).assigneeName && (
+                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${(chat as any).assignedTo === me?.id ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>
+                                                    👤 {(chat as any).assignedTo === me?.id ? 'আমার' : (chat as any).assigneeName}
+                                                </span>
+                                            )}
+                                            {(chat as any).snoozedUntil && new Date((chat as any).snoozedUntil).getTime() > Date.now() && (
+                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">
+                                                    ⏰ {new Date((chat as any).snoozedUntil).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </motion.button>
                         ))
+                    )}
+                    {sidebarTab === 'chats' && searchQuery.trim().length >= 2 && (
+                        <MessageSearchResults query={searchQuery} onOpen={(key) => { setSelectedChat(key); }} />
                     )}
                 </div>
             </div>
@@ -1219,7 +1313,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     <div className="flex items-center gap-1.5 opacity-80">
                                         <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-400'}`}></span>
                                         <span className="text-xs font-medium text-gray-500">
-                                            {isConnected ? 'Online' : 'Offline'}
+                                            {workspace.typing[selectedKey]
+                                                ? <span className="text-emerald-600 font-bold">{workspace.typing[selectedKey].name} উত্তর লিখছে…</span>
+                                                : (isConnected ? 'Online' : 'Offline')}
                                         </span>
                                     </div>
                                 </div>
@@ -1269,6 +1365,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             </div>
                         </div>
 
+                        <ChatWorkspaceBar
+                            chatKey={selectedKey || selectedChat}
+                            isCustomerChat={/^\d{6,}$/.test(selectedKey || '') && (activeChat as any)?.isCustomerChat !== false}
+                            assignedTo={(activeChat as any)?.assignedTo || null}
+                            assigneeName={(activeChat as any)?.assigneeName || null}
+                            snoozedUntil={(activeChat as any)?.snoozedUntil || null}
+                            agents={workspace.agents}
+                            me={me ? { id: me.id, name: me.name } : null}
+                            canAssignOthers={can('chat.assign')}
+                            canCreateOrders={can('orders.create')}
+                            onAssign={(userId) => workspace.assign(selectedKey || selectedChat, userId)}
+                            onSnooze={(until, note) => workspace.snooze(selectedKey || selectedChat, until, note)}
+                            notify={notify}
+                        />
+
                         {/* Messages Area */}
                         <div
                             ref={scrollRef}
@@ -1314,8 +1425,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             </div>
 
                             <AnimatePresence initial={false}>
+                                {activeMessages.length === 0 && sortedNotes.map(n => (
+                                    <NoteBubble key={`note-${n.id}`} note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />
+                                ))}
                                 {activeMessages.map((msg, idx) => {
                                     const isSystem = msg.type === 'sent';
+                                    const msgTime = new Date(msg.timestamp).getTime();
+                                    const prevTime = idx === 0 ? -Infinity : new Date(activeMessages[idx - 1].timestamp).getTime();
+                                    const isLast = idx === activeMessages.length - 1;
+                                    const notesHere = sortedNotes.filter(n => { const t = new Date(n.created_at).getTime(); return t > prevTime && t <= msgTime; });
+                                    const notesAfter = isLast ? sortedNotes.filter(n => new Date(n.created_at).getTime() > msgTime) : [];
 
                                     // Determine if we need to show a date header
                                     const currentMsgDate = formatDateHeader(msg.timestamp);
@@ -1332,6 +1451,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
                                     return (
                                         <React.Fragment key={msg.whatsappId || idx}>
+                                            {notesHere.map(n => (
+                                                <NoteBubble key={`note-${n.id}`} note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />
+                                            ))}
                                             {/* Floating Date Header */}
                                             {showDateHeader && (
                                                 <div className="sticky top-2 z-30 flex justify-center w-full my-6 pointer-events-none">
@@ -1523,10 +1645,25 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                                     </div>
                                                                 );
                                                             })() : msg.mediaType?.startsWith('audio/') ? (
-                                                                <VoiceMessage
-                                                                    url={`${msg.mediaPath}`}
-                                                                    isSystem={isSystem}
-                                                                />
+                                                                <div>
+                                                                    <VoiceMessage
+                                                                        url={`${msg.mediaPath}`}
+                                                                        isSystem={isSystem}
+                                                                    />
+                                                                    <div className="px-2 pb-1">
+                                                                        <VoiceTranscript
+                                                                            messageId={String(msg.id)}
+                                                                            initial={(() => {
+                                                                                try {
+                                                                                    const m: any = typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata;
+                                                                                    return m && m.transcript ? String(m.transcript) : undefined;
+                                                                                } catch { return undefined; }
+                                                                            })()}
+                                                                            live={workspace.transcripts[String(msg.id)]}
+                                                                            notify={notify}
+                                                                        />
+                                                                    </div>
+                                                                </div>
                                                             ) : (
                                                                 <a
                                                                     href={`${msg.mediaPath}`}
@@ -1586,6 +1723,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     )}
                                                 </div>
                                             </motion.div>
+                                            {notesAfter.map(n => (
+                                                <NoteBubble key={`note-${n.id}`} note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />
+                                            ))}
                                         </React.Fragment>
                                     );
                                 })}
@@ -1593,7 +1733,19 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                         </div>
 
                         {/* Input Area */}
-                        <div className="p-4 bg-wa-light border-t border-gray-200">
+                        <div className={`p-4 border-t border-gray-200 ${noteMode ? 'bg-amber-50' : 'bg-wa-light'}`}>
+                            {!noteMode && (
+                                <AiSuggestions
+                                    chatKey={selectedKey || selectedChat}
+                                    onPick={(text) => { setMessageText(text); setTimeout(() => document.getElementById('chat-message-input')?.focus(), 0); }}
+                                    notify={notify}
+                                />
+                            )}
+                            {noteMode && (
+                                <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-amber-700">
+                                    <StickyNote size={13} /> ভেতরের নোট — কাস্টমার এটা দেখবে না, শুধু টিম দেখবে।
+                                </div>
+                            )}
                             {replyingTo && (
                                 <motion.div
                                     initial={{ opacity: 0, y: 10 }}
@@ -1808,6 +1960,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             onChange={(e) => {
                                                 const val = e.target.value;
                                                 setMessageText(val);
+                                                if (!noteMode && val.trim()) workspace.notifyTyping();
 
                                                 const lastSlashIdx = val.lastIndexOf('/');
                                                 if (lastSlashIdx !== -1 && (lastSlashIdx === 0 || val[lastSlashIdx - 1] === ' ' || val[lastSlashIdx - 1] === '\n')) {
@@ -1857,10 +2010,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     handleSend();
                                                 }
                                             }}
-                                            placeholder={selectedFiles.length > 0 ? "Add a caption..." : "Type a message..."}
-                                            className="w-full bg-white border-none rounded-2xl py-3 px-6 text-sm font-medium outline-none shadow-sm focus:ring-1 focus:ring-wa-teal transition-all"
+                                            placeholder={noteMode ? 'ভেতরের নোট লিখুন (কাস্টমার দেখবে না)…' : (selectedFiles.length > 0 ? "Add a caption..." : "Type a message...")}
+                                            className={`w-full border-none rounded-2xl py-3 px-6 text-sm font-medium outline-none shadow-sm transition-all ${noteMode ? 'bg-amber-100 focus:ring-1 focus:ring-amber-400' : 'bg-white focus:ring-1 focus:ring-wa-teal'}`}
                                         />
                                     </div>
+                                )}
+                                {!isRecording && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setNoteMode(m => !m)}
+                                        className={`p-3 rounded-full transition-all ${noteMode ? 'bg-amber-400 text-white shadow-md' : 'text-gray-500 hover:bg-amber-50 hover:text-amber-600'}`}
+                                        title={noteMode ? 'নোট মোড বন্ধ করুন' : 'ভেতরের নোট লিখুন (কাস্টমার দেখবে না)'}
+                                    >
+                                        <StickyNote size={18} />
+                                    </button>
                                 )}
 
                                 {isRecording ? (
@@ -2266,6 +2429,26 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                     </div>
                 )}
             </AnimatePresence>
+            {workspace.reminders.length > 0 && (
+                <div className="absolute top-4 right-4 z-[60] space-y-2 w-72">
+                    {workspace.reminders.map(r => (
+                        <div key={r.chat_key} className="p-3 rounded-2xl bg-white shadow-2xl border border-amber-200 flex gap-3 items-start">
+                            <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><BellRing size={16} /></div>
+                            <div className="flex-1 min-w-0">
+                                <p className="text-xs font-black text-gray-800">রিমাইন্ডার: {r.name}</p>
+                                {r.note && <p className="text-[11px] text-gray-600 mt-0.5">{r.note}</p>}
+                                <button
+                                    onClick={() => { setSelectedChat(r.chat_key); workspace.dismissReminder(r.chat_key); }}
+                                    className="mt-1.5 text-[11px] font-bold text-emerald-700 hover:underline"
+                                >
+                                    চ্যাট খুলুন
+                                </button>
+                            </div>
+                            <button onClick={() => workspace.dismissReminder(r.chat_key)} className="text-gray-400 hover:text-gray-600"><X size={14} /></button>
+                        </div>
+                    ))}
+                </div>
+            )}
             {lightbox && createPortal(
                 <div
                     className="fixed inset-0 z-[1000] bg-black/90 flex items-center justify-center p-4"
