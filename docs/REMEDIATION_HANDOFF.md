@@ -16,7 +16,7 @@ and what is left. Keep it current at every checkpoint.
   (`SET default_transaction_read_only = on`). Never start the real WhatsApp worker.
 - `npm run db:migrate` targets the DB in `backend/.env` (= live). Only run it with an explicit
   `PG_DATABASE=wa_auto_test` during development. `down` is blocked unless `ALLOW_MIGRATE_DOWN=1`.
-- Dev preview against the test DB: `.claude/launch.json` (`backend-testdb`, `frontend`), uncommitted.
+- Dev preview against the test DB: `cd backend && npm run dev:testdb` (`scripts/dev/start-backend-testdb.js`: hub on :3001 against `PG_TEST_DATABASE`, refuses any non-`*_test` DB, no WhatsApp worker) + `npm --prefix frontend run dev`. The local `.claude/launch.json` (`backend-testdb`, `frontend`) calls the same npm script and stays uncommitted.
 - Verify at each checkpoint: `npm test` (backend), `npm run typecheck:ratchet` + `vite build` (frontend).
 - Quarantine / known failures: `backend/tests/QUARANTINE.md`.
 
