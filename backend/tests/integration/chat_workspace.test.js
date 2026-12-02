@@ -311,9 +311,10 @@ describe('chat AI (fake model)', () => {
     test('order draft from the chat uses catalog prices and needs orders.create', async () => {
         await testQuery(
             'INSERT INTO intelligent_product_catalog (name, price, stock_quantity, variants) VALUES ($1, $2, $3, $4)',
-            ['P23 ইলিশ মাছ', 1200, 50, JSON.stringify([])]
+            ['P23 Zetafish Royal', 1200, 50, JSON.stringify([])]
         );
-        fakeAnswer = () => JSON.stringify({ items: [{ name: 'ইলিশ মাছ', qty: 2, unit: 'kg', price: 1 }], address: 'Mirpur 10', name: 'Rahim' });
+        // a name no other suite's catalog rows resemble (suites run in varying order and share the test DB)
+        fakeAnswer = () => JSON.stringify({ items: [{ name: 'Zetafish Royal', qty: 2, unit: 'kg', price: 1 }], address: 'Mirpur 10', name: 'Rahim' });
         const res = await operator.post(`/api/conversations/${A}/ai/order-draft`).send({}).expect(200);
         expect(res.body.order.status).toBe('ai_draft');
         expect(res.body.unmatched).toEqual([]);
