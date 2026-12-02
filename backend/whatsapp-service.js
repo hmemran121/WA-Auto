@@ -21,8 +21,11 @@ console.log('[WA-PRO] FFprobe Path:', finalFfprobePath);
 
 // Crash policy is installed below, once the WhatsApp client exists (Phase A-9).
 
-// whatsapp-web.js fixes (Store.js setPushname guard, v1.34.8 media-send fix) are applied at
-// install time from patches/whatsapp-web.js+1.34.6.patch (npm postinstall -> patch-package).
+// whatsapp-web.js 1.34.8 (npm registry, exact). The upstream socket-state fix for the new WhatsApp
+// Web login page (#201990, after 1.34.8) is applied at install time from
+// patches/whatsapp-web.js+1.34.8.patch (npm postinstall -> patch-package).
+// 1.34.8 removed window.Store: core/whatsapp/store-compat.js provides it for our own page code.
+const { exposeStoreCompat } = require('./core/whatsapp/store-compat');
 
 const phoneFormatter = require('./utils/phoneFormatter');
 const { DEFAULT_POLICY, classifyJid, isAllowed, shouldDownloadMedia } = require('./core/messaging/source-policy');
@@ -268,6 +271,8 @@ const flushQueue = async () => {
 };
 
 const client = new Client({
+    // whatsapp-web.js >= 1.34.8 no longer exposes window.Store; our page code still uses it
+    evalOnNewDoc: exposeStoreCompat,
     authStrategy: new LocalAuth({
         clientId: "wa-auto-client",
         dataPath: path.join(__dirname, ".wwebjs_auth")
