@@ -11,6 +11,7 @@
 const { query } = require('../database/db-pg');
 const orderService = require('./order-service');
 const { variantList, variantNameOf, toNum } = require('./order-items');
+const { hasColumn } = require('../database/schema-cache');
 
 const BN_DIGITS = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
 const bnToAscii = (s) => String(s || '').replace(/[০-৯]/g, (d) => BN_DIGITS[d]);
@@ -46,10 +47,20 @@ const nameScore = (a, b) => {
 const MIN_SCORE = 0.55;
 const MARGIN = 0.08;
 
+/** Best score of a said name against a product's name and its aliases (other local names). */
+const productScore = (name, p) => {
+    let best = nameScore(name, p.name);
+    (Array.isArray(p.aliases) ? p.aliases : []).forEach((a) => {
+        const s = nameScore(name, a);
+        if (s > best) best = s;
+    });
+    return best;
+};
+
 /** Best catalog product for a name, or null when nothing (or several things) match well enough. */
 const matchProduct = (name, catalog) => {
     const ranked = catalog
-        .map((p) => ({ p, score: nameScore(name, p.name) }))
+        .map((p) => ({ p, score: productScore(name, p) }))
         .filter((r) => r.score >= MIN_SCORE)
         .sort((a, b) => b.score - a.score);
     if (!ranked.length) return { product: null, candidates: [] };
@@ -88,7 +99,7 @@ const buildDraftItems = (extracted, catalog) => {
         // An id from the LLM is used only if that product's name really matches what was said
         let product = null;
         const claimed = byId.get(Number(raw.product_id ?? raw.id));
-        if (claimed && (!said || nameScore(said, claimed.name) >= MIN_SCORE)) product = claimed;
+        if (claimed && (!said || productScore(said, claimed) >= MIN_SCORE)) product = claimed;
         let candidates = [];
         if (!product && said) ({ product, candidates } = matchProduct(said, catalog));
 
@@ -138,8 +149,9 @@ const draftReplyText = (order) => {
  * @returns {Promise<{order:object, replayed:boolean, unmatched:string[]}|null>} null when nothing usable was extracted
  */
 const createAiDraft = async ({ customerNumber, customerName, address, extract, sourceMessageId }) => {
+    const withAliases = await hasColumn('intelligent_product_catalog', 'aliases');
     const { rows: catalog } = await query(
-        'SELECT id, name, unit_price, variants FROM intelligent_product_catalog ORDER BY id LIMIT 5000'
+        `SELECT id, name, unit_price, variants${withAliases ? ', aliases' : ''} FROM intelligent_product_catalog ORDER BY id LIMIT 5000`
     );
     const { items, unmatched } = buildDraftItems(extract && extract.items, catalog);
     if (!items.length) return null;
@@ -174,4 +186,4 @@ const confirmDraft = async ({ orderId, items, deliveryCharge, discount, packagin
     return orderService.changeStatus({ orderId, status: 'pending', user });
 };
 
-module.exports = { createAiDraft, confirmDraft, buildDraftItems, draftReplyText, nameScore, matchProduct, parseQuantity, normName };
+module.exports = { createAiDraft, confirmDraft, buildDraftItems, draftReplyText, nameScore, productScore, matchProduct, parseQuantity, normName };

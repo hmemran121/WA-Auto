@@ -70,6 +70,9 @@ const { SERVICE_ROOM, CHAT_ROOM, enforceEventPolicy, emitToService, joinPermissi
 const chatActions = require('./core/messaging/chat-actions');
 const chatWorkspace = require('./core/messaging/chat-workspace');
 const chatAi = require('./core/messaging/chat-ai');
+const chatViews = require('./core/messaging/chat-views');
+const chatSla = require('./core/messaging/chat-sla');
+const webPush = require('./core/notify/web-push');
 const messageStore = require('./core/messaging/message-store');
 const paymentService = require('./core/payments/payment-service');
 const { getLedgerDueMap } = require('./core/ledger/balances');
@@ -338,6 +341,7 @@ const startOutboxWorker = () => {
                     mediaType: mediaPayload?.type || null,
                     options: options,
                     queueId: item.id, // THE ANCHOR: Service MUST return this
+                    sentVia: metadata.isSystemMemo ? 'system' : (metadata.sent_via || 'ai'),
                     to: metadata.customer_number || item.chat_id.split('@')[0],
                     contactName: metadata.contactName || 'Customer'
                 });
@@ -1033,6 +1037,7 @@ io.on('connection', async (socket) => {
 
         const savedMsg = await db.addMessage(cleanFrom, text, timestamp, 'received', 'received', whatsappId, mediaPath, mediaType, null, quotedMsg, metadata);
         if (savedMsg && savedMsg.id) {
+            webPush.notifyIncoming({ chatKey: cleanFrom, name: finalContactName, text }).catch(() => {});
             chatWorkspace.wakeOnIncoming(cleanFrom)
                 .then((woke) => { if (woke) emitToChat(io, 'conversation_updated', { chat_key: cleanFrom, snoozed_until: null, snooze_note: null }); })
                 .catch(() => { /* before the chat-workspace migration */ });
@@ -1077,6 +1082,7 @@ io.on('connection', async (socket) => {
                 if (isHandoverRequested) {
                     await db.updateCustomerAIStatusByNumber(from, { handover_requested: 1 });
                     emitToChat(io, 'handover_alert', { number: from, name: notifyName });
+                    webPush.notify(null, { type: 'handover', chatKey: from, tag: `handover-${from}`, title: '🙋 কাস্টমার মানুষের সাথে কথা বলতে চান', body: notifyName || from }).catch(() => {});
                 }
 
                 if (!isHandoverRequested) {
@@ -1174,6 +1180,7 @@ io.on('connection', async (socket) => {
                         if (aiResult.handover) {
                             await db.updateCustomerAIStatusByNumber(cleanFrom, { handover_requested: 1 });
                             emitToChat(io, 'handover_alert', { number: cleanFrom, name: notifyName });
+                            webPush.notify(null, { type: 'handover', chatKey: cleanFrom, tag: `handover-${cleanFrom}`, title: '🙋 কাস্টমার মানুষের সাথে কথা বলতে চান', body: notifyName || cleanFrom }).catch(() => {});
                         }
 
                         // 🧠 Intelligence Sync: Update global CRM with AI-detected tags/intel
@@ -1360,6 +1367,7 @@ io.on('connection', async (socket) => {
                 text: body,
                 status: messageStore.STATUS_FROM_ACK(ack || 1),
                 timestamp: data.timestamp ? new Date(data.timestamp * 1000).toISOString() : null,
+                sentVia: 'phone', // replaced by staff / ai / campaign when our own send result arrives
             });
             emitToChat(io, 'message_status_update', {
                 id: row.id, whatsapp_id: row.whatsappId, whatsappId: row.whatsappId, status: row.status, ack,
@@ -1419,6 +1427,8 @@ io.on('connection', async (socket) => {
                     metadata,
                     campaignId: originalData.campaignId || null,
                     correlationId: originalData.correlationId || null,
+                    sentBy: originalData.sentBy || null,
+                    sentVia: originalData.sentVia || (originalData.campaignId ? 'campaign' : (data.queueId ? 'ai' : null)),
                 });
             } catch (storeErr) {
                 console.error('[Hub] Failed to store sent message:', storeErr.message);
@@ -1563,6 +1573,8 @@ io.on('connection', async (socket) => {
 
         emitToService(io, 'service_send_message', {
             correlationId,
+            sentBy: socket.user ? socket.user.userId : null,
+            sentVia: 'staff',
             chatId, text: finalText, options,
             mediaPath: mediaUrl ? `uploads/${path.basename(mediaUrl)}` : null,
             to: cleanNumber, contactId: data.contactId, contactName: data.contactName, mediaUrl, mediaType,
@@ -2006,9 +2018,10 @@ app.post('/api/messages/:id/download-media', async (req, res) => {
 // --- Conversations (inbox list): newest activity first, keyset pagination, server-side search ---
 app.get('/api/conversations', async (req, res) => {
     try {
-        const { cursor, limit, search, kind, filter } = req.query;
-        res.json({ success: true, ...(await conversations.listConversations({ cursor, limit, search, kind, filter, userId: req.user?.userId })) });
-    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+        const { cursor, limit, search, kind, filter, view } = req.query;
+        const rules = view ? (await chatViews.getView(view, req.user?.userId)).rules : null;
+        res.json({ success: true, ...(await conversations.listConversations({ cursor, limit, search, kind, filter, userId: req.user?.userId, rules })) });
+    } catch (e) { res.status(e.status || 500).json({ success: false, error: e.message }); }
 });
 
 app.post('/api/conversations/:key/read', async (req, res) => {
@@ -2033,6 +2046,12 @@ app.put('/api/conversations/:key/assign', async (req, res) => {
     try {
         const row = await chatWorkspace.assign({ chatKey: req.params.key, assigneeId: req.body ? req.body.userId : null, actor: req.user });
         emitToChat(io, 'conversation_updated', { chat_key: row.chat_key, assigned_to: row.assigned_to, assignee_name: row.assignee_name, by: req.user.name || null });
+        if (row.assigned_to && row.assigned_to !== req.user.userId) {
+            webPush.notify([row.assigned_to], {
+                type: 'assigned', chatKey: row.chat_key, tag: `assigned-${row.chat_key}`,
+                title: 'আপনাকে একটা চ্যাট দেওয়া হয়েছে', body: `${req.user.name || 'Manager'} → ${row.chat_key}`,
+            }).catch(() => {});
+        }
         res.json({ success: true, ...row });
     } catch (e) { workspaceFail(res, e); }
 });
@@ -2078,6 +2097,10 @@ const runChatReminderTick = async () => {
     due.forEach((r) => {
         emitToChat(io, 'conversation_updated', { chat_key: r.chat_key, snoozed_until: null, snooze_note: null });
         emitToChat(io, 'chat_reminder_due', { chat_key: r.chat_key, name: r.name, note: r.note, user_id: r.user_id });
+        webPush.notify(r.user_id ? [r.user_id] : null, {
+            type: 'reminder', chatKey: r.chat_key, tag: `reminder-${r.chat_key}`,
+            title: `⏰ রিমাইন্ডার: ${r.name}`, body: r.note || 'এই চ্যাটে ফিরে যাওয়ার সময় হয়েছে',
+        }).catch(() => {});
     });
     return due;
 };
@@ -2085,6 +2108,70 @@ app.runChatReminderTick = runChatReminderTick; // tests
 if (process.env.NODE_ENV !== 'test') {
     setInterval(() => { runChatReminderTick().catch((e) => console.error('[Reminders]', e.message)); }, 30 * 1000);
 }
+
+// ─── Saved inbox filters (message-section Phase 4) ────────────────────────────────────────
+const viewFail = (res, e) => {
+    const missing = e && (e.code === '42P01' || e.code === '42703');
+    const status = missing ? 503 : (e && e.status) || 500;
+    if (status === 500) console.error('[ChatViews]', e && e.message);
+    res.status(status).json({ success: false, error: missing ? 'Run the database migration first (chat views).' : e.message });
+};
+app.get('/api/chat-views', async (req, res) => {
+    try { res.json({ success: true, ...(await chatViews.listViews(req.user.userId)) }); } catch (e) { viewFail(res, e); }
+});
+app.post('/api/chat-views/preview', async (req, res) => {
+    try { res.json({ success: true, count: await chatViews.countMatches({ rules: req.body && req.body.rules, userId: req.user.userId }) }); } catch (e) { viewFail(res, e); }
+});
+app.post('/api/chat-views', async (req, res) => {
+    try {
+        const b = req.body || {};
+        const view = await chatViews.createView({ actor: req.user, name: b.name, icon: b.icon, rules: b.rules, shared: b.shared });
+        if (view.shared) emitToChat(io, 'chat_views_changed', { by: req.user.userId });
+        res.json({ success: true, view });
+    } catch (e) { viewFail(res, e); }
+});
+app.put('/api/chat-views/:id', async (req, res) => {
+    try {
+        const b = req.body || {};
+        const view = await chatViews.updateView({ id: req.params.id, actor: req.user, name: b.name, icon: b.icon, rules: b.rules });
+        if (view.shared) emitToChat(io, 'chat_views_changed', { by: req.user.userId });
+        res.json({ success: true, view });
+    } catch (e) { viewFail(res, e); }
+});
+app.delete('/api/chat-views/:id', async (req, res) => {
+    try {
+        const out = await chatViews.deleteView({ id: req.params.id, actor: req.user });
+        if (out.shared) emitToChat(io, 'chat_views_changed', { by: req.user.userId });
+        res.json({ success: true });
+    } catch (e) { viewFail(res, e); }
+});
+app.put('/api/chat-views-order', async (req, res) => {
+    try { res.json({ success: true, ...(await chatViews.reorderViews({ actor: req.user, ids: req.body && req.body.ids })) }); } catch (e) { viewFail(res, e); }
+});
+app.put('/api/chat-views-prefs', async (req, res) => {
+    try { res.json({ success: true, ...(await chatViews.savePrefs({ actor: req.user, hiddenBuiltins: req.body && req.body.hiddenBuiltins })) }); } catch (e) { viewFail(res, e); }
+});
+
+// ─── Response-time report (managers) ──────────────────────────────────────────────────────
+app.get('/api/reports/chat-sla', async (req, res) => {
+    try { res.json({ success: true, ...(await chatSla.report({ days: req.query.days, tzOffsetMin: req.query.tz })) }); } catch (e) {
+        console.error('[SLA]', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// ─── Browser push (PWA) ───────────────────────────────────────────────────────────────────
+app.get('/api/push/public-key', async (req, res) => {
+    try { res.json({ success: true, publicKey: await webPush.publicKey() }); } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+});
+app.post('/api/push/subscribe', async (req, res) => {
+    try {
+        res.json({ success: true, ...(await webPush.subscribe({ userId: req.user.userId, subscription: req.body && req.body.subscription, userAgent: req.headers['user-agent'] })) });
+    } catch (e) { viewFail(res, e); }
+});
+app.post('/api/push/unsubscribe', async (req, res) => {
+    try { res.json({ success: true, ...(await webPush.unsubscribe({ userId: req.user.userId, endpoint: req.body && req.body.endpoint })) }); } catch (e) { viewFail(res, e); }
+});
 
 // ─── Chat AI for staff (message-section Phase 3, on demand) ──────────────────────────────
 const chatAiFail = (res, e) => {
@@ -2143,7 +2230,9 @@ app.post('/api/messages/:id/transcribe', async (req, res) => {
 app.post('/api/conversations/:key/ai/order-draft', async (req, res) => {
     try {
         const key = String(req.params.key);
-        if (!/^\d{6,}$/.test(key)) return res.status(400).json({ success: false, error: 'Orders can only be drafted from a customer chat' });
+        const kindRow = await require('./core/database/db-pg').query('SELECT kind FROM conversations WHERE chat_key = $1', [key]);
+        const isGroup = (kindRow.rows[0] && kindRow.rows[0].kind !== 'direct') || require('./core/messaging/source-policy').looksLikeGroupKey(key);
+        if (!/^\d{6,}$/.test(key) || isGroup) return res.status(400).json({ success: false, error: 'Orders can only be drafted from a customer chat (not a group).' });
         const extract = await chatAi.extractOrder({ chatKey: key });
         if (!extract.items.length) return res.status(422).json({ success: false, error: 'No order request found in this chat.' });
         const lastMsg = await require('./core/database/db-pg').query(
@@ -2272,11 +2361,17 @@ app.post('/api/ai-brain/products', async (req, res) => {
 
 app.put('/api/ai-brain/products/:id', async (req, res) => {
     try {
-        const { category_id, ...rest } = req.body;
+        const { category_id, aliases, ...rest } = req.body;
         const productId = req.params.id;
-        
+
         // 1. Update Database
         await db.updateAIProduct(productId, { ...rest, category_id, manual_override: 1, embedding: null });
+        // Other names customers use for this product (AI order drafts match them too)
+        if (aliases !== undefined && await require('./core/database/schema-cache').hasColumn('intelligent_product_catalog', 'aliases')) {
+            const list = (Array.isArray(aliases) ? aliases : String(aliases || '').split(','))
+                .map((a) => String(a || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+            await require('./core/database/db-pg').query('UPDATE intelligent_product_catalog SET aliases = $2::text[] WHERE id = $1', [productId, [...new Set(list)]]);
+        }
         
         // 2. Trigger Real-time AI Vector Re-indexing (Fire and forget or wait depending on UX)
         // We trigger it without blocking the response for maximum speed, 
@@ -3338,7 +3433,7 @@ app.post(['/api/send-message', '/send-message'], async (req, res) => {
 
     // Emulate socket call to service
     emitToService(io, 'service_send_message', {
-        chatId: `${cleanNumber}@c.us`, text: message, to: cleanNumber
+        chatId: `${cleanNumber}@c.us`, text: message, to: cleanNumber, sentVia: 'system'
     });
     res.json({ success: true, note: 'Message queued to service' });
 });

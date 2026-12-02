@@ -116,6 +116,9 @@ const createOrder = async (input) => {
         sourceMessageId = null, needsReview = false } = input;
     const number = formatNumber(String(customer.number || '').trim());
     if (!number) throw new OrderInputError('Customer number is required.');
+    if (require('../messaging/source-policy').looksLikeGroupKey(number)) {
+        throw new OrderInputError('Orders belong to a customer, not to a WhatsApp group chat.', 400, 'group_chat');
+    }
     if (idempotencyKey !== null && idempotencyKey !== undefined && !KEY_PATTERN.test(String(idempotencyKey))) {
         throw new OrderInputError('Invalid idempotency_key.');
     }

@@ -19,6 +19,28 @@
 'use strict';
 
 const { query } = require('../database/db-pg');
+const { hasColumn } = require('../database/schema-cache');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SENT_VIA = ['staff', 'ai', 'campaign', 'phone', 'system'];
+
+/**
+ * Who sent it (response-time report). A known source (staff / ai / campaign / system) wins over
+ * 'phone' (WhatsApp's message_create, which fires for every send and may arrive first); the first
+ * known user stays. No-op before the migration that adds the columns.
+ */
+const attributeSent = async (id, sentBy, sentVia) => {
+    const by = sentBy && UUID_RE.test(String(sentBy)) ? String(sentBy) : null;
+    const via = SENT_VIA.includes(sentVia) ? sentVia : null;
+    if (!id || (!by && !via) || !(await hasColumn('messages', 'sent_via'))) return;
+    await query(
+        `UPDATE messages SET sent_by = COALESCE(sent_by, $2::uuid),
+                sent_via = CASE WHEN $3::text IS NOT NULL AND (sent_via IS NULL OR (sent_via = 'phone' AND $3::text <> 'phone'))
+                                THEN $3::text ELSE sent_via END
+          WHERE id = $1`,
+        [id, by, via]
+    );
+};
 
 const STATUS_FROM_ACK = (ack) => {
     const n = Number(ack);
@@ -72,7 +94,7 @@ const takeBufferedAck = (whatsappId) => {
 const upsertSentMessage = async ({
     whatsappId, number, text = null, status = 'sent', timestamp = null,
     mediaPath = null, mediaType = null, quotedMsg = null, metadata = null,
-    campaignId = null, correlationId = null,
+    campaignId = null, correlationId = null, sentBy = null, sentVia = null,
 }) => {
     if (!whatsappId || !number) throw new Error('upsertSentMessage requires whatsappId and number');
 
@@ -99,6 +121,7 @@ const upsertSentMessage = async ({
                  WHERE id = $1 RETURNING id, status, whatsapp_id`,
                 [twin.rows[0].id, mediaPath, mediaType, quotedMsg, metadata, campaignId, correlationId]
             );
+            await attributeSent(res.rows[0].id, sentBy, sentVia);
             return { id: res.rows[0].id, status: res.rows[0].status, inserted: false, whatsappId: res.rows[0].whatsapp_id };
         }
     }
@@ -137,6 +160,7 @@ const upsertSentMessage = async ({
             campaignId, correlationId]
     );
     const row = res.rows[0];
+    await attributeSent(row.id, sentBy, sentVia);
     return { id: row.id, status: row.status, inserted: row.inserted, whatsappId: row.whatsapp_id };
 };
 

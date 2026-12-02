@@ -114,6 +114,17 @@ const RULES = [
     R(['POST'], '/api/conversations/:key/notes', any('chat.send')),
     R(['DELETE'], '/api/chat-notes/:id', any('chat.send')),
     R(['PUT'], '/api/conversations/:key/snooze', any('chat.send')),
+    // Saved inbox filters (Phase 4): team filters need chat.assign, checked inside
+    R(GET, '/api/chat-views', any('chat.view')),
+    R(['POST'], '/api/chat-views/preview', any('chat.view')),
+    R(['POST'], '/api/chat-views', any('chat.view')),
+    R(['PUT', 'DELETE'], '/api/chat-views/:id', any('chat.view')),
+    R(['PUT'], '/api/chat-views-order', any('chat.view')),
+    R(['PUT'], '/api/chat-views-prefs', any('chat.view')),
+    R(GET, '/api/reports/chat-sla', any('chat.assign')),
+    R(GET, '/api/push/public-key', any('chat.view')),
+    R(['POST'], '/api/push/subscribe', any('chat.view')),
+    R(['POST'], '/api/push/unsubscribe', any('chat.view')),
     // Chat AI (Phase 3), on demand
     R(['POST'], '/api/conversations/:key/ai/suggest', any('chat.send')),
     R(GET, '/api/conversations/:key/ai/summary', any('chat.view')),

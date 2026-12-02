@@ -336,7 +336,8 @@ const sendWhatsAppMessage = (phone, text) => {
         emitToService(global.io, 'service_send_message', {
             chatId,
             to: cleanNumber,
-            text
+            text,
+            sentVia: 'system'
         });
         return { success: true, chatId, dispatched: true };
     } else {

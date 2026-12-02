@@ -88,14 +88,16 @@ const FILTERS = Object.freeze(['all', 'unread', 'mine', 'unassigned', 'waiting',
  * @param {{ filter?: string, userId?: string }} opts  filter 'mine' needs the signed-in user's id
  * @returns {Promise<{conversations: object[], nextCursor: string|null}>}
  */
-const listConversations = async ({ cursor = null, limit = 50, search = '', kind = null, filter = 'all', userId = null } = {}) => {
+const listConversations = async ({ cursor = null, limit = 50, search = '', kind = null, filter = 'all', userId = null, rules = null } = {}) => {
     const size = Math.min(Math.max(parseInt(limit, 10) || 50, 1), MAX_PAGE);
     const params = [];
     const where = ['wa_source_visible(cv.kind, cv.chat_key)'];
     const ws2 = await hasWorkspaceColumns();
-    const f = FILTERS.includes(filter) ? filter : 'all';
-    if (!ws2 && ['mine', 'unassigned', 'snoozed'].includes(f)) return { conversations: [], nextCursor: null };
-    if (!ws2) { /* migration 1765497600000_chat_workspace not applied yet: no assignment / snooze */ }
+    // a saved view (chat-views.js) replaces the built-in filter
+    const f = rules ? 'view' : (FILTERS.includes(filter) ? filter : 'all');
+    if (!ws2 && ['mine', 'unassigned', 'snoozed', 'view'].includes(f)) return { conversations: [], nextCursor: null };
+    if (f === 'view') where.push(...require('./chat-views').rulesToSql(rules, params, userId));
+    else if (!ws2) { /* migration 1765497600000_chat_workspace not applied yet: no assignment / snooze */ }
     else if (f === 'snoozed') where.push('cv.snoozed_until > NOW()');
     else where.push('(cv.snoozed_until IS NULL OR cv.snoozed_until <= NOW())');
     if (f === 'unread') where.push('cv.unread_count > 0');
