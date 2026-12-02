@@ -16,7 +16,7 @@ module.exports = function register(socket, ctx) {
             campaignService.updateActiveContent(id, text);
         } else if (campaignId) {
             // Scheduled Campaign
-            const { updateScheduledContent } = require('./scheduler');
+            const { updateScheduledContent } = require('../../scheduler');
             updateScheduledContent(campaignId, text);
         }
 

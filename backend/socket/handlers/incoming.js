@@ -133,7 +133,7 @@ module.exports = function register(socket, ctx) {
                 }
 
                 if (!isHandoverRequested) {
-                    const languageNeutralParser = require('./utils/languageNeutralParser');
+                    const languageNeutralParser = require('../../utils/languageNeutralParser');
                     const queryAnalysis = languageNeutralParser.analyzeQueryIntent(text);
 
                     // 🛡️ GUARD 2.5: Silently ignore internal system tasks (e.g. 'Task: auto_reply')
