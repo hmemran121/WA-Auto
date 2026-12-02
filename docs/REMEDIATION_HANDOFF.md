@@ -1,6 +1,6 @@
 # WA-Auto remediation — living handoff
 
-Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-02 · Backend tests: **440/440 (41 suites)** ·
+Branch: `chore/phase0-safety-rails` · Last updated: 2026-12-02 · Backend tests: **441/441 (42 suites)** ·
 Frontend: type-check ratchet **54 errors** (baseline, never raise), `vite build` OK.
 
 Read this first when resuming. It records what is done, what was decided, what must happen at rollout,
@@ -51,6 +51,11 @@ and what is left. Keep it current at every checkpoint.
 | `f22d5ef` | Chat summary: reuse / update / regenerate; automation memory fixed | The summary button offers the saved summary (with how many messages came after it), an update that reads only the new messages, or a full rewrite; no new messages = no AI call. One cumulative summary per chat (`conversations.ai_summary`) is also written to `customers.ai_memory_summary`, the auto-reply's long memory — which was never written before (the old trigger compared a 10-message window with 15). Under automation the summary refreshes in the background every 10 new messages (`chatAi.autoSummarizeIfDue`, `conversation_summary_updated`). |
 | `0d741a8` | Phase 4 backend: saved filters, SLA, push, aliases, group guard | Migration `1765584000000_chat_views_sla_push`: `chat_views` (personal / team), `user_settings`, `messages.sent_by` + `sent_via` (staff / ai / campaign / phone / system), `intelligent_product_catalog.aliases`, `push_subscriptions`. `core/messaging/chat-views.js` (whitelisted rules → parameterised SQL, `GET /api/conversations?view=`), `core/messaging/chat-sla.js` (`GET /api/reports/chat-sla`, managers), `core/notify/web-push.js` (web-push 3.6.7; VAPID from env `WEB_PUSH_PUBLIC_KEY/PRIVATE_KEY/SUBJECT` or generated once into `app_settings.web_push_vapid`; pushes for new customer messages, reminders, hand-over, assignment). `core/database/schema-cache.js` lets new code run before its migration. AI drafts match product aliases; OrderService rejects WhatsApp group keys. Live AI settings checked read-only: funnel rules / stage-3 template already say "no total", no custom instructions. Tests: `chat_phase4.test.js` |
 | `befc853` | Phase 4 frontend + mobile | Filter chips with saved filters + FilterBuilder (team sharing for managers, live count, hide built-ins), CustomerCard in the side panel (due, open orders, history, due-reminder text), SlaReport window, PWA (`public/manifest.webmanifest`, `public/sw.js`, icons; bell button per device; notification click opens the chat via `?chat=` / SW message), layout fixes (chat column `min-w-0`, navigation drawer under 768 px, fewer composer icons on phones). Verified in the browser preview against `wa_auto_test` (desktop + 375 px). |
+| `def247d` | Catalog aliases in the product form | "অন্য নাম" field (comma separated) saved on create and update; AI order drafts match them. |
+| `ec07fb2` | Virtualized chat + ChatBox split | `chat/MessageList.tsx` (react-virtuoso 4.18.22): only visible rows in the DOM, older history prepended keeps the reading position (anchored on the first message row, not the date row), follows the bottom only when the reader is there, own sends and the growth of the last bubble stay in view, floating date pill. `chat/MessageBubble.tsx` (React.memo + one stable actions object) and `chat/VoiceMessage.tsx` moved out; hand-written scroll anchoring removed. Verified in the preview with a 700-message chat. |
+| `a619bac` | B-5: route modules | 16 modules in `backend/routes/` (chat-inbox, wa-sources, ai-brain, oms, intelligence, data, analytics, ai-orders, templates, contacts, ai-content, bulk-delete, campaigns, ai-control, ai-config, ai-cache) registered in the original order with explicit deps; `waStatus` read via `getWaStatus()`; `routes/oms.js` returns `sendOrderError` / `handleOrderPayment` for `routes/ai-orders.js`. server.js 4656 → 2147 lines. Note: `routes/ai-content.js` also holds `DELETE /api/messages/:id` (it sat in that section). Still in server.js: the Socket.io hub and background workers. |
+| `081ce31` | B-4 / B-7: PostgreSQL only, cleanup | SQLite branch + 765-line SQLite schema removed from db.js (`DB_DRIVER` other than postgres fails fast); 11 dead db.js functions removed; `sqlite3` dependency removed; 37 one-off root scripts + 5 SQLite-era `scripts/*` deleted; committed `coverage/` and `tmp/` untracked; `QRCodeView.jsx` deleted. Migration `1765670400000_crawler_frontier_unique` (dedupe + UNIQUE (process_id, url_hash)); `addToFrontier` is a real upsert. The local `backend/*.db` SQLite files were left on disk untouched. |
+| `1c9fb78` | B-6: coverage gate, code-splitting | Jest thresholds from measured numbers (global = files outside the strict folders: lines 71 / statements 70 / functions 71 / branches 57; orders, ledger, payments, messaging, auth have stricter floors); `npm run test:coverage` passes. Frontend pages are `React.lazy` + one `Suspense`, vendor chunks for react / UI / socket.io: first load ~0.5 MB instead of 2.0 MB. `oms_production_integrity` now asserts stock deduction/reversion and exact stock after 10 concurrent orders. |
 
 Migrations on the branch (apply in order): `1764201600000_baseline` · `1764288000000_numeric_stock_and_order_totals` ·
 `1764374400000_user_sessions_rotation` · `1764460800000_messaging_integrity` · `1764547200000_payment_idempotency` · `1764633600000_ledger_and_stock_movements` · `1764720000000_ledger_posting` · `1764806400000_order_service` · `1764892800000_ai_draft_orders` · `1765065600000_whatsapp_sources` · `1765152000000_contact_cleanup` · `1765238400000_conversations`.
@@ -95,14 +100,14 @@ The local production DB was prepared for manual testing (backup first:
 - new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
 - `1765324800000_message_id_cleanup` and `1765411200000_message_deletions` applied by the user (2026-12-02).
 - `1765497600000_chat_workspace` applied (2026-12-02, run by Claude at the user's request; pg_trgm index created).
-- pending on this DB: `npm --prefix backend run db:migrate -- up` for `1765584000000_chat_views_sla_push` (saved filters, SLA attribution, push, aliases; everything else keeps working before it).
+- pending on this DB (run together: `npm --prefix backend run db:migrate -- up`): `1765584000000_chat_views_sla_push` (saved filters, SLA attribution, push, aliases) and `1765670400000_crawler_frontier_unique`. The code works before them.
 On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
 must be changed from the public default before then.
 
 ## 4. Live rollout checklist (do together, after a backup)
 
 1. **Backup** `wa_auto_prod` (+ `uploads/`).
-2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 15 later migrations). Pre-check query for the NUMERIC migration is in its header.
+2. `npm run db:migrate -- up 1 --fake` (marks the baseline as applied), then `npm run db:migrate -- up` (applies the 16 later migrations). Pre-check query for the NUMERIC migration is in its header.
 3. **Ledger cutover** (hub + worker stopped, after the backup and migrations):
    a. `node scripts/reports/opening-balance-reconcile.js --exclude-orders 5,7-44` (read-only) and compare with the signed-off numbers (expected Σ opening ৳2,740 after zeroing).
    b. Dry run: `node scripts/ledger/cutover.js --db wa_auto_prod --delete-orders 5,7-44 --zero-due-for <…766 number>,<…986 number>` (full numbers are in the reconcile CSV in `backend/reports/`). Check the printed summary.
@@ -136,10 +141,10 @@ must be changed from the public default before then.
   Code findings from the reconcile: fish `/orders/create` takes `previousDue` from the client and overwrites `customers.previous_due` with the net balance (double count with the open order) and records `amountPaid` without a payment row; the UI due shows only the newest active order. All fixed by B-1b/B-2.
 - B-2 **done** (see section 2). Still on the legacy path: `POST /api/ai-brain/orders` (`db.addOrder`), handled in B-3.
 - B-3 **done** (see section 2). Check-in point before B-4/B-5/B-6 (Phase C may come first).
-- B-4 Repositories per domain with `ctx`/`tenant_id`, then delete `db-adapter.js` + `sqlite3`.
-- B-5 Split `server.js` into route modules + `socket/hub.js` (no behaviour change).
-- B-6 Real coverage gate (services/repositories/scheduler); strengthen `oms_production_integrity` (logs instead of asserting); bundle code-splitting (2.1 MB).
-- B-7 Cleanup: 39 one-off scripts in `backend/`, `tmp/`, committed `coverage/`, dead `QRCodeView.jsx`; `crawler_frontier` unique `(process_id, url_hash)`.
+- B-4 **partly done** (`081ce31`): PostgreSQL only, `sqlite3` and dead functions gone. Left: split db.js into per-domain repositories with `ctx`/`tenant_id`, then delete `db-adapter.js` (still translates the callback-style SQL).
+- B-5 **routes done** (`a619bac`). Left: move the Socket.io hub and background workers into `socket/hub.js` / `workers/`.
+- B-6 **done** (`1c9fb78`). Next: raise the thresholds as coverage grows; ContactsView (506 kB) is the largest page chunk.
+- B-7 **done** (`081ce31`).
 
 **Phase C (VPS go-live)** — **approved, PAUSED until the VPS is provisioned** (2026-12-01). Plan, findings and the chosen D1–D7 (4 vCPU/8 GB Singapore VPS, `app`/`staging` subdomains, Cloudflare R2, Telegram alerts, separate staging SIM, low-traffic night cutover, sandboxed Chrome under a non-root `wa` user first) are in `docs/PHASE_C_PLAN.md`. Meanwhile: manual testing on Windows localhost and product features. B-4/B-5/B-6 deferred until after go-live.
 - C-1 Linux Chromium lifecycle (orphan cleanup is Windows-only today), non-root `wa` user, Chromium sandbox, `pm2-logrotate`.
