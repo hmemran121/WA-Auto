@@ -29,6 +29,18 @@ export default defineConfig(() => {
         }
       },
       plugins: [react()],
+      build: {
+        rollupOptions: {
+          output: {
+            // big libraries change rarely: their own chunks stay cached across app releases (B-6)
+            manualChunks: {
+              'vendor-react': ['react', 'react-dom'],
+              'vendor-ui': ['framer-motion', 'lucide-react'],
+              'vendor-io': ['socket.io-client'],
+            },
+          },
+        },
+      },
       // NOTE: no `define` for API keys. A key defined here is inlined into the public JS bundle.
       // AI calls go through the backend (Phase A-9).
       resolve: {

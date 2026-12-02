@@ -123,6 +123,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
                 discount: 0
             });
         
+        expect(res.status).toBe(200);
         const orderId = res.body.order.id;
         logResult('Lifecycle', 'Order Creation', 'PASS', `Order #${orderId} created.`);
 
@@ -132,6 +133,8 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const variants = parseJson(variantProd.variants);
         const redStock = variants.find(v => v.name === 'Red').stock;
 
+        // B-6: real assertions (this suite used to only write a report and always pass)
+        expect([Number(simpleProd.stock_quantity), Number(redStock)]).toEqual([48, 39]);
         if (simpleProd.stock_quantity === 48 && redStock === 39) {
             logResult('Inventory', 'Stock Deduction', 'PASS', 'Correctly deducted 2 simple and 1 variant item.');
         } else {
@@ -147,6 +150,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const variantsRev = parseJson(variantProdRev.variants);
         const redStockRev = variantsRev.find(v => v.name === 'Red').stock;
 
+        expect([Number(simpleProdRev.stock_quantity), Number(redStockRev)]).toEqual([50, 40]);
         if (simpleProdRev.stock_quantity === 50 && redStockRev === 40) {
             logResult('Inventory', 'Stock Reversion', 'PASS', 'Correctly restored stock after cancellation.');
         } else {
@@ -184,6 +188,9 @@ describe('OMS Production-Grade Integrity Suite', () => {
             total_amount: 3000 // 1000 (C) + 1000 (B items) + 1000 (A debt)
         });
         const orderIdC = resC.body.order.id;
+        // what still holds after B-2 (ledger): all three orders are accepted; the old merge /
+        // previous_due chain below is reported only (that behaviour was replaced by the ledger)
+        expect([resA.status, resB.status, resC.status]).toEqual([200, 200, 200]);
 
         // Verify Chain Logic
         const orderB = await api.get(`/api/oms/orders/${orderIdB}`);
@@ -215,6 +222,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
         const customerBase = '880190000100';
         const batchSize = 10;
         const requests = [];
+        const stockBefore = Number((await getProductColumn('stock_quantity', simpleProductId)).stock_quantity);
 
         for (let i = 0; i < batchSize; i++) {
             requests.push(api.post('/api/oms/orders').send({
@@ -226,6 +234,7 @@ describe('OMS Production-Grade Integrity Suite', () => {
 
         const responses = await Promise.all(requests);
         const successCount = responses.filter(r => r.body.success).length;
+        expect(successCount).toBe(batchSize);
 
         if (successCount === batchSize) {
             logResult('Load Test', 'Concurrency Success', 'PASS', `Successfully processed ${batchSize} concurrent orders.`);
@@ -235,6 +244,8 @@ describe('OMS Production-Grade Integrity Suite', () => {
 
         // Check if stock is exactly 50 - 10 = 40 (assuming previous tests restored stock)
         const finalProd = await getProductColumn('stock_quantity', simpleProductId);
+        // no lost update under concurrency: exactly one unit per order
+        expect(Number(finalProd.stock_quantity)).toBe(stockBefore - batchSize);
         if (finalProd.stock_quantity <= 40) { // Might be less if other tests ran, but let's check relative to known start
             logResult('Load Test', 'Stock Consistency', 'PASS', `Final stock quantity: ${finalProd.stock_quantity}`);
         } else {

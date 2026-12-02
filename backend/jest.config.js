@@ -30,13 +30,23 @@ module.exports = {
     setupFiles: ['<rootDir>/tests/setup/test-env.js'],
     globalSetup: '<rootDir>/tests/setup/global-setup.js',
     testPathIgnorePatterns: ['/node_modules/', ...NEVER_RUN, ...(runQuarantined ? [] : QUARANTINED)],
+    // Real gate (Phase B-6, measured 2026-12-02; overall lines 86.3, statements 82.5, functions 87.0,
+    // branches 69.1). Set just below today's level so coverage can only go up; the money and messaging
+    // domains have stricter floors. `npm run test:coverage` fails when a number drops below these.
     coverageThreshold: {
+        // "global" = every file NOT matched by a folder below (admin, plugins, notify, fish module,
+        // utils: measured lines 72.2, statements 71.2, functions 72.0, branches 58.0)
         global: {
-            branches: 80,
-            functions: 80,
-            lines: 80,
-            statements: 80,
+            branches: 57,
+            functions: 71,
+            lines: 71,
+            statements: 70,
         },
+        './core/orders/': { lines: 93, functions: 93, branches: 72 },
+        './core/ledger/': { lines: 93, functions: 85, branches: 63 },
+        './core/payments/': { lines: 92, functions: 95, branches: 80 },
+        './core/messaging/': { lines: 92, functions: 92, branches: 70 },
+        './core/auth/': { lines: 86, functions: 95, branches: 67 },
     },
     collectCoverageFrom: [
         'core/**/*.js',

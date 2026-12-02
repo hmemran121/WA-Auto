@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import {
   LayoutDashboard,
   QrCode,
@@ -19,32 +19,32 @@ import {
 
 import { AppTab, Contact, MessageLog, Group } from './types';
 import DashboardView from './components/DashboardView';
-import ConnectView from './components/ConnectView';
-import ContactsView from './components/ContactsView';
-import CampaignView from './components/CampaignView';
-import HistoryView from './components/HistoryView';
-import ChatBox from './components/ChatBox';
-import TemplatesView from './components/TemplatesView';
-import AnalyticsView from './components/AnalyticsView';
+const ConnectView = React.lazy(() => import('./components/ConnectView'));
+const ContactsView = React.lazy(() => import('./components/ContactsView'));
+const CampaignView = React.lazy(() => import('./components/CampaignView'));
+const HistoryView = React.lazy(() => import('./components/HistoryView'));
+const ChatBox = React.lazy(() => import('./components/ChatBox'));
+const TemplatesView = React.lazy(() => import('./components/TemplatesView'));
+const AnalyticsView = React.lazy(() => import('./components/AnalyticsView'));
 import ProcessModal from './components/ProcessModal';
 import { ModalProvider } from './components/ModalProvider';
-import SettingsView from './components/SettingsView';
-import AIBrainView from './components/AIBrainView';
-import PurchaseView from './components/PurchaseView';
-import IntelligenceHubView from './components/IntelligenceHubView';
-import AIFailoverView from './components/AIFailoverView';
-import OMSView from './components/OMSView';
-import SuppliersView from './components/SuppliersView';
-import FinanceView from './components/FinanceView';
+const SettingsView = React.lazy(() => import('./components/SettingsView'));
+const AIBrainView = React.lazy(() => import('./components/AIBrainView'));
+const PurchaseView = React.lazy(() => import('./components/PurchaseView'));
+const IntelligenceHubView = React.lazy(() => import('./components/IntelligenceHubView'));
+const AIFailoverView = React.lazy(() => import('./components/AIFailoverView'));
+const OMSView = React.lazy(() => import('./components/OMSView'));
+const SuppliersView = React.lazy(() => import('./components/SuppliersView'));
+const FinanceView = React.lazy(() => import('./components/FinanceView'));
 import FloatingActiveExecutions from './components/FloatingActiveExecutions';
 import { ShieldCheck, Truck, Wallet, Crown, LogOut, Fish, Store } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
 import { canSeeTab } from './navPermissions';
 import LoginView from './components/LoginView';
-import SuperAdminView from './components/SuperAdminView';
-import FishBusinessView from './components/FishBusinessView';
-import PluginsMarketplaceView from './components/PluginsMarketplaceView';
+const SuperAdminView = React.lazy(() => import('./components/SuperAdminView'));
+const FishBusinessView = React.lazy(() => import('./components/FishBusinessView'));
+const PluginsMarketplaceView = React.lazy(() => import('./components/PluginsMarketplaceView'));
 import { usePlugins } from './context/PluginContext';
 
 import { io, Socket } from 'socket.io-client';
@@ -383,6 +383,8 @@ const AuthenticatedApp: React.FC = () => {
             transition={{ duration: 0.2 }}
             className="h-full"
           >
+            {/* Pages load on demand (code-splitting, Phase B-6): only the open page is downloaded */}
+            <Suspense fallback={<div className="h-full flex items-center justify-center"><div className="w-9 h-9 border-4 border-wa-teal/20 border-t-wa-teal rounded-full animate-spin" /></div>}>
             {(() => {
               switch (activeTab) {
                 case AppTab.DASHBOARD:
@@ -470,6 +472,7 @@ const AuthenticatedApp: React.FC = () => {
                   return <DashboardView contacts={contacts} logs={messageLogs} isConnected={isConnected} />;
               }
             })()}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
 

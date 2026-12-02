@@ -15,6 +15,7 @@
  * The function is serialised into the page: it must not reference anything outside its own body.
  */
 'use strict';
+/* istanbul ignore file -- page code: serialised into WhatsApp Web, coverage counters cannot follow it */
 
 function exposeStoreCompat() {
     if (Object.getOwnPropertyDescriptor(window, 'Store')) return; // already defined in this document
