@@ -4,6 +4,7 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const customersRepo = require('./core/repositories/customers');
 const groupsRepo = require('./core/repositories/groups');
 const templatesRepo = require('./core/repositories/templates');
 const settingsRepo = require('./core/repositories/settings');
@@ -323,251 +324,16 @@ const dbUtils = {
     },
 
     // Customers
-    addCustomer: (data) => {
-        const { name, number, email, address, city, companyName, lastPurchase, saved_addresses = '[]' } = data;
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('INSERT OR IGNORE INTO customers (name, number, email, address, city, company_name, last_purchase, saved_addresses) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-            stmt.run(name, cleanNumber, email, address, city, companyName, lastPurchase, saved_addresses, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
-    getCustomers: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT c.*, GROUP_CONCAT(g.name) as groupNames, GROUP_CONCAT(g.id) as groupIds
-                FROM customers c
-                LEFT JOIN contact_groups cg ON c.id = cg.contact_id
-                LEFT JOIN groups g ON cg.group_id = g.id
-                GROUP BY c.id
-    `, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-    updateCustomer: (id, data) => {
-        const { name, number, email, address, city, companyName, lastPurchase, saved_addresses } = data;
-        const cleanNumber = number ? formatNumber(number) : undefined;
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-            if (name !== undefined) { fields.push('name = ?'); params.push(name); }
-            if (cleanNumber !== undefined) { fields.push('number = ?'); params.push(cleanNumber); }
-            if (email !== undefined) { fields.push('email = ?'); params.push(email); }
-            if (address !== undefined) { fields.push('address = ?'); params.push(address); }
-            if (city !== undefined) { fields.push('city = ?'); params.push(city); }
-            if (companyName !== undefined) { fields.push('company_name = ?'); params.push(companyName); }
-            if (lastPurchase !== undefined) { fields.push('last_purchase = ?'); params.push(lastPurchase); }
-            if (saved_addresses !== undefined) { fields.push('saved_addresses = ?'); params.push(saved_addresses); }
+    addCustomer: customersRepo.addCustomer,
+    getCustomers: customersRepo.getCustomers,
+    updateCustomer: customersRepo.updateCustomer,
 
-            if (fields.length === 0) return resolve({ success: true });
-
-            params.push(id);
-            const query = `UPDATE customers SET ${fields.join(', ')} WHERE id = ?`;
-            db.run(query, params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
-
-    manageSavedAddress: (number, action, addressData) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.get('SELECT saved_addresses FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
-                if (err) return reject(err);
-                let addresses = [];
-                try { addresses = parseJson(row?.saved_addresses, []); } catch (e) { }
-
-                if (action === 'add') {
-                    // Check if address already exists
-                    const existing = addresses.find(a => a.address.trim() === addressData.address.trim());
-                    if (existing) {
-                        existing.tag = addressData.tag || existing.tag;
-                        existing.usage_count = (existing.usage_count || 0) + 1;
-                    } else {
-                        addresses.push({
-                            address: addressData.address.trim(),
-                            tag: addressData.tag || 'Home',
-                            is_verified: addressData.is_verified || false,
-                            usage_count: 1,
-                            created_at: new Date().toISOString()
-                        });
-                    }
-                } else if (action === 'remove') {
-                    addresses = addresses.filter(a => a.address.trim() !== addressData.address.trim());
-                } else if (action === 'verify') {
-                    const target = addresses.find(a => a.address.trim() === addressData.address.trim());
-                    if (target) target.is_verified = true;
-                }
-
-                db.run('UPDATE customers SET saved_addresses = ? WHERE number = ?', [JSON.stringify(addresses), cleanNumber], (upErr) => {
-                    if (upErr) reject(upErr);
-                    else resolve({ success: true, count: addresses.length });
-                });
-            });
-        });
-    },
-    updateCustomerTags: (id, tags) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE customers SET tags = ? WHERE id = ?');
-            stmt.run(JSON.stringify(tags), id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-    updateCustomerScore: (id, score) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE customers SET engagement_score = ? WHERE id = ?');
-            stmt.run(score, id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-    deleteCustomer: (id) => {
-        return new Promise((resolve, reject) => {
-            db.serialize(() => {
-                db.run('DELETE FROM customers WHERE id = ?', [id]);
-                // With CASCADE enabled on FOREIGN KEY (contact_id) REFERENCES customers(id),
-                // we don't strictly need the next line, but keeping for safety if cascade isn't active on current DB session
-                db.run('DELETE FROM contact_groups WHERE contact_id = ?', [id], (err) => {
-                    if (err) reject(err);
-                    else resolve({ success: true });
-                });
-            });
-        });
-    },
-    bulkDeleteCustomers: (ids) => {
-        return new Promise((resolve, reject) => {
-            if (!ids || ids.length === 0) return resolve({ success: true, deleted: 0 });
-
-            db.serialize(() => {
-                db.run('BEGIN TRANSACTION');
-                const placeholders = ids.map(() => '?').join(',');
-                db.run(`DELETE FROM customers WHERE id IN(${placeholders})`, ids, function (err) {
-                    if (err) {
-                        db.run('ROLLBACK');
-                        return reject(err);
-                    }
-                    const deletedCount = this.changes;
-                    db.run('COMMIT', (commitErr) => {
-                        if (commitErr) reject(commitErr);
-                        else resolve({ success: true, deleted: deletedCount });
-                    });
-                });
-            });
-        });
-    },
-    syncCustomer: (name, number) => {
-        const cleanNumber = formatNumber(number);
-        // Groups and non-numbers are never customers (see core/messaging/source-policy.js)
-        if (require('./core/messaging/source-policy').looksLikeGroupKey(cleanNumber) || !/^\d{6,}$/.test(String(cleanNumber || ''))) {
-            return Promise.resolve({ id: null, action: 'skipped' });
-        }
-        return new Promise((resolve, reject) => {
-            // First, find if we have this number
-            db.get('SELECT * FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
-                if (err) return reject(err);
-
-                if (!row) {
-                    // New customer
-                    const stmt = db.prepare('INSERT INTO customers (name, number) VALUES (?, ?)');
-                    stmt.run(name || 'Unknown', cleanNumber, function (insErr) {
-                        if (insErr) reject(insErr);
-                        else resolve({ id: this.lastID, action: 'created' });
-                    });
-                    stmt.finalize();
-                } else {
-                    // Existing customer - Update name only if it was Unknown and new name is better
-                    // Ensure we don't overwrite detailed data with "Unknown"
-                    const currentName = row.name || 'Unknown';
-                    const newName = name || 'Unknown';
-                    const isGeneric = (n) => !n || n === 'Unknown' || n === 'Guest' || n === 'Customer';
-
-                    if (!isGeneric(newName) && isGeneric(currentName)) {
-                        db.run('UPDATE customers SET name = ? WHERE id = ?', [newName, row.id], (upErr) => {
-                            if (upErr) reject(upErr);
-                            else resolve({ id: row.id, action: 'updated_name' });
-                        });
-                    } else {
-                        resolve({ id: row.id, action: 'none' });
-                    }
-                }
-            });
-        });
-    },
-    updateCustomerIntel: (number, data) => {
-        const cleanNumber = formatNumber(number);
-        
-        // Flatten nested extraction data if coming from AI "extract" block
-        const mergedData = { ...data };
-        if (data.extract) {
-            Object.assign(mergedData, data.extract);
-        }
-
-        return new Promise((resolve, reject) => {
-            // First, fetch current status to handle smart transitions
-            db.get('SELECT lifecycle_stage, name, address, city FROM customers WHERE number = ?', [cleanNumber], (err, current) => {
-                if (err) return reject(err);
-
-                const fields = [];
-                const params = [];
-
-                if (mergedData.name) { fields.push('name = ?'); params.push(mergedData.name); }
-                if (mergedData.email) { fields.push('email = ?'); params.push(mergedData.email); }
-                if (mergedData.address) { fields.push('address = ?'); params.push(mergedData.address); }
-                if (mergedData.city) { fields.push('city = ?'); params.push(mergedData.city); }
-                if (mergedData.funnel_notes) { fields.push('funnel_notes = ?'); params.push(mergedData.funnel_notes); }
-                if (mergedData.sentiment_score !== undefined) { fields.push('sentiment_score = ?'); params.push(mergedData.sentiment_score); }
-                
-                // AUTOMATION: Lifecycle Upgrade
-                // If we have both name, address and phone (either in DB or new data)
-                // and current stage is 'lead', upgrade to 'prospect' or 'customer'
-                let targetStage = mergedData.lifecycle_stage;
-                const hasAddress = mergedData.address || (current && current.address);
-                const isLead = current && current.lifecycle_stage === 'lead';
-                
-                if (!targetStage && isLead) {
-                    if (hasAddress) {
-                        targetStage = 'prospect';
-                    }
-                }
-
-                if (targetStage) {
-                    fields.push('lifecycle_stage = ?');
-                    params.push(targetStage);
-                }
-
-                // Handle tags if provided (merge with existing)
-                if (mergedData.tags && Array.isArray(mergedData.tags)) {
-                    db.get('SELECT tags FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
-                        if (row) {
-                            let currentTags = [];
-                            try { currentTags = parseJson(row.tags, []); } catch (e) {}
-                            const newTags = Array.from(new Set([...currentTags, ...mergedData.tags]));
-                            db.run('UPDATE customers SET tags = ? WHERE number = ?', [JSON.stringify(newTags), cleanNumber]);
-                        }
-                    });
-                }
-
-                if (fields.length === 0) return resolve({ success: true });
-
-                params.push(cleanNumber);
-                db.run(`UPDATE customers SET ${fields.join(', ')} WHERE number = ?`, params, function (upErr) {
-                    if (upErr) reject(upErr);
-                    else resolve({ success: true, changes: this.changes, upgraded: targetStage && targetStage !== current?.lifecycle_stage });
-                });
-            });
-        });
-    },
+    manageSavedAddress: customersRepo.manageSavedAddress,
+    updateCustomerScore: customersRepo.updateCustomerScore,
+    deleteCustomer: customersRepo.deleteCustomer,
+    bulkDeleteCustomers: customersRepo.bulkDeleteCustomers,
+    syncCustomer: customersRepo.syncCustomer,
+    updateCustomerIntel: customersRepo.updateCustomerIntel,
 
     getConversationContext: (number, limit = 10) => {
         const cleanNumber = formatNumber(number);
@@ -618,71 +384,12 @@ const dbUtils = {
         });
     },
 
-    getCustomerAIStatus: (number) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.get('SELECT ai_paused, handover_requested FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
-                if (err) reject(err);
-                else resolve(row || { ai_paused: 0, handover_requested: 0 });
-            });
-        });
-    },
+    getCustomerAIStatus: customersRepo.getCustomerAIStatus,
 
-    updateCustomerAIStatusByNumber: (number, { ai_paused, handover_requested }) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-            if (ai_paused !== undefined) { fields.push('ai_paused = ?'); params.push(ai_paused); }
-            if (handover_requested !== undefined) { fields.push('handover_requested = ?'); params.push(handover_requested); }
-            
-            if (fields.length === 0) return resolve({ success: true });
-            
-            params.push(cleanNumber);
-            db.run(`UPDATE customers SET ${fields.join(', ')} WHERE number = ?`, params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
-    getCustomerByNumber: (number) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.get('SELECT * FROM customers WHERE number = ?', [cleanNumber], (err, row) => {
-                if (err) reject(err);
-                else resolve(row);
-            });
-        });
-    },
+    updateCustomerAIStatusByNumber: customersRepo.updateCustomerAIStatusByNumber,
 
-    updateCustomerMetrics: (number, metrics) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-            
-            if (metrics.interest_score !== undefined) { fields.push('interest_score = ?'); params.push(metrics.interest_score); }
-            if (metrics.price_sensitivity_score !== undefined) { fields.push('price_sensitivity_score = ?'); params.push(metrics.price_sensitivity_score); }
-            if (metrics.loyalty_score !== undefined) { fields.push('loyalty_score = ?'); params.push(metrics.loyalty_score); }
-            if (metrics.engagement_score !== undefined) { fields.push('engagement_score = ?'); params.push(metrics.engagement_score); }
-            
-            if (fields.length === 0) return resolve({ success: true });
-            
-            params.push(cleanNumber);
-            db.run(`UPDATE customers SET ${fields.join(', ')} WHERE number = ?`, params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
-    updateCustomerTags: (id, tags) => {
-        return new Promise((resolve, reject) => {
-            db.run('UPDATE customers SET tags = ? WHERE id = ?', [tags, id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
+    updateCustomerMetrics: customersRepo.updateCustomerMetrics,
+    updateCustomerTags: customersRepo.updateCustomerTags,
 
     // Groups
     getGroups: groupsRepo.getGroups,
@@ -2163,11 +1870,7 @@ SELECT
         });
     },
 
-    getCustomerByNumber: (number) => new Promise((resolve, reject) => {
-        db.get('SELECT * FROM customers WHERE number = ?', [number], (err, row) => {
-            if (err) reject(err); else resolve(row);
-        });
-    }),
+    getCustomerByNumber: customersRepo.getCustomerByNumber,
 
     /**
      * AUTO-SUCCESSION ENGINE (Re-mastering)
