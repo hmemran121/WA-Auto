@@ -100,7 +100,7 @@ The local production DB was prepared for manual testing (backup first:
 - new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
 - `1765324800000_message_id_cleanup` and `1765411200000_message_deletions` applied by the user (2026-12-02).
 - `1765497600000_chat_workspace` applied (2026-12-02, run by Claude at the user's request; pg_trgm index created).
-- pending on this DB (run together: `npm --prefix backend run db:migrate -- up`): `1765584000000_chat_views_sla_push` (saved filters, SLA attribution, push, aliases) and `1765670400000_crawler_frontier_unique`. The code works before them.
+- `1765584000000_chat_views_sla_push` and `1765670400000_crawler_frontier_unique` applied (2026-12-02, run by Claude at the user's request).
 On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
 must be changed from the public default before then.
 
