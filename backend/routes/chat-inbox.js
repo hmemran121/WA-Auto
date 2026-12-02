@@ -5,6 +5,7 @@
 'use strict';
 
 const { getWaStatus, state: hub } = require('../socket/hub-state');
+const { createChatReminderTick } = require('../workers/chat-reminders');
 
 module.exports = function register(app, ctx) {
     const { MEDIA_REQUEST_TIMEOUT_MS, UPLOADS_DIR, chatAi, chatSla, chatViews,
@@ -121,24 +122,8 @@ module.exports = function register(app, ctx) {
         } catch (e) { workspaceFail(res, e); }
     });
 
-    // Follow-up reminders: due chats come back to the inbox and staff get a reminder
-    const runChatReminderTick = async () => {
-        if (!(await conversations.hasWorkspaceColumns())) return [];
-        const due = await chatWorkspace.takeDueReminders();
-        due.forEach((r) => {
-            emitToChat(io, 'conversation_updated', { chat_key: r.chat_key, snoozed_until: null, snooze_note: null });
-            emitToChat(io, 'chat_reminder_due', { chat_key: r.chat_key, name: r.name, note: r.note, user_id: r.user_id });
-            webPush.notify(r.user_id ? [r.user_id] : null, {
-                type: 'reminder', chatKey: r.chat_key, tag: `reminder-${r.chat_key}`,
-                title: `⏰ রিমাইন্ডার: ${r.name}`, body: r.note || 'এই চ্যাটে ফিরে যাওয়ার সময় হয়েছে',
-            }).catch(() => {});
-        });
-        return due;
-    };
-    app.runChatReminderTick = runChatReminderTick; // tests
-    if (process.env.NODE_ENV !== 'test') {
-        setInterval(() => { runChatReminderTick().catch((e) => console.error('[Reminders]', e.message)); }, 30 * 1000);
-    }
+    // Follow-up reminders: the 30 s interval runs in workers/chat-reminders.js; tests call the tick directly
+    app.runChatReminderTick = createChatReminderTick({ chatWorkspace, conversations, emitToChat, io, webPush }); // tests
 
     // ─── Saved inbox filters (message-section Phase 4) ────────────────────────────────────────
     const viewFail = (res, e) => {

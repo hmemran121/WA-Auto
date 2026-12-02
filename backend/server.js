@@ -208,16 +208,6 @@ try {
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
-// PRODUCTION-GRADE: Proactive Memory Management Pulse
-setInterval(() => {
-    if (global.gc) {
-        const startMem = Math.round(process.memoryUsage().rss / 1024 / 1024);
-        global.gc();
-        const endMem = Math.round(process.memoryUsage().rss / 1024 / 1024);
-        console.log(`[Pulse] 🧠 RAM Cleared: ${startMem}MB -> ${endMem}MB`);
-    }
-}, 1000 * 60 * 30); // Every 30 minutes
-
 const { cancelledProcesses, pausedProcesses } = require('./processManager');
 const campaignService = new CampaignService(io, db, cancelledProcesses, pausedProcesses);
 
@@ -288,231 +278,6 @@ app.patch('/api/processes/:id/resume', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
-
-// ── Enterprise Outbox Dispatcher (Background Worker) ────────────────
-const startOutboxWorker = () => {
-    console.log('[Outbox] Starting Background Dispatcher...');
-    
-    // Recovery: On startup, reset any 'sending' status messages to 'pending'
-    db.resetStaleOutbox().then(res => {
-        if (res && res.changes > 0) console.log(`[Outbox] 🩹 Recovered ${res.changes} stalled messages.`);
-    }).catch(e => console.error('[Outbox] Recovery failed:', e));
-
-    let isDispatching = false; // Mutex to strictly prevent overlapping ticks and duplicate sends
-
-    setInterval(async () => {
-        // Concurrency Guard: Only dispatch if service is READY and worker is not already running
-        if (isDispatching) return;
-        if (hub.waStatus.state !== 'ready') return;
-
-        isDispatching = true;
-        try {
-            // Periodic Recovery: Reset any messages stuck in 'sending' for > 3 minutes (e.g. if connection dropped)
-            try { await db.resetStaleOutbox(3); } catch (recErr) {}
-
-            const pending = await db.getPendingFromOutbox(5); // Process in small batches
-            if (!pending || pending.length === 0) return;
-
-            console.log(`[Outbox] 📦 Dispatching batch of ${pending.length} pending messages...`);
-
-            for (const item of pending) {
-                // --- SANITY CHECK: MALFORMED JID GUARD ---
-                if (!item.chat_id || item.chat_id === '@c.us' || item.chat_id === '@g.us') {
-                    console.warn(`[Outbox] ⚠️ Skipping malformed entry ${item.id}: Invalid chat_id='${item.chat_id}'`);
-                    await db.updateOutboxStatus(item.id, 'failed', 'Malformed Chat ID (Empty Number)', true);
-                    continue;
-                }
-
-                // Atomic CAS: Mark as sending to prevent duplicate dispatch in next interval
-                await db.updateOutboxStatus(item.id, 'sending');
-
-                const mediaPayload = item.media_payload ? parseJson(item.media_payload) : null;
-                const options = item.options ? JSON.parse(item.options) : {};
-                const metadata = item.metadata ? parseJson(item.metadata) : {};
-
-                let targetChatId = item.chat_id;
-                if (phoneFormatter.isLid(targetChatId)) {
-                    const pureDigits = targetChatId.split('@')[0].replace(/[^\d]/g, '');
-                    targetChatId = `${pureDigits}@lid`;
-                }
-
-                emitToService(io, 'service_send_message', {
-                    chatId: targetChatId,
-                    text: item.text,
-                    mediaPath: mediaPayload?.url || null,
-                    mediaType: mediaPayload?.type || null,
-                    options: options,
-                    queueId: item.id, // THE ANCHOR: Service MUST return this
-                    sentVia: metadata.isSystemMemo ? 'system' : (metadata.sent_via || 'ai'),
-                    to: metadata.customer_number || item.chat_id.split('@')[0],
-                    contactName: metadata.contactName || 'Customer'
-                });
-
-                // Anti-Ban & Puppeteer stability gap (1.2s delay between outbox items to prevent DOM clashes)
-                await new Promise(r => setTimeout(r, 1200));
-            }
-        } catch (err) {
-            console.error('[Outbox Worker Error]', err);
-        } finally {
-            isDispatching = false;
-        }
-    }, 4000); // Check every 4 seconds
-};
-
-if (process.env.NODE_ENV !== 'test') {
-    startOutboxWorker();
-}
-
-/**
- * AI Configuration Recovery Worker (Persistence Guard)
- * Automatically resets 'limit_exceeded' and 'error' flags to 'active' 
- * periodically to allow the system to recover from transient outages.
- */
-const startAIConfigRecoveryWorker = () => {
-    // Initial reset on startup
-    db.resetStaleAIConfigs().catch(e => console.error('[AI Recovery] Startup reset error:', e));
-
-    setInterval(async () => {
-        try {
-            const result = await db.resetStaleAIConfigs();
-            if (result.changes > 0) {
-                console.log(`[AI Recovery] 🔄 Automatically re-enabled ${result.changes} AI configurations.`);
-            }
-        } catch (err) {
-            console.error('[AI Recovery Worker Error]', err);
-        }
-    }, 30 * 60000); // Check every 30 minutes
-};
-
-if (process.env.NODE_ENV !== 'test') {
-    startAIConfigRecoveryWorker();
-}
-
-/**
- * AI Generation Retry Worker (Business Continuity)
- * Picks up failed AI generation tasks from the queue and retries them.
- * This ensures no customer message goes unanswered due to temporary AI outages.
- */
-const recoverUnrepliedMessages = async () => {
-    try {
-        const profile = await db.getBusinessProfile();
-        if (!profile || profile.ai_auto_reply_enabled !== 'true') return;
-
-        const unreplied = await db.getUnrepliedIncomingMessages(24);
-        if (!unreplied || unreplied.length === 0) return;
-
-        console.log(`[Offline-Recovery] 🔄 Found ${unreplied.length} un-replied customer messages. Processing recovery...`);
-
-        for (const msg of unreplied) {
-            const customerNumber = msg.number;
-            const text = msg.text;
-
-            // 🛡️ Guard 1: Skip if human agent manually replied since customer message
-            const hasReplied = await db.hasRepliedSince(customerNumber, msg.timestamp);
-            if (hasReplied) {
-                console.log(`[Offline-Recovery] 🛑 Skipping ${customerNumber}. Manual reply detected.`);
-                continue;
-            }
-
-            // 🛡️ Guard 2: Skip if task is already in queue
-            const isQueued = await db.isAIRetryQueuedForNumber(customerNumber);
-            if (isQueued) continue;
-
-            console.log(`[Offline-Recovery] ⚡ Auto-queuing recovery task for ${customerNumber}: "${text.substring(0, 30)}..."`);
-            
-            const enhancedContext = await db.getEnhancedConversationContext(customerNumber, 10);
-            
-            await db.addAIRetryTask(
-                customerNumber,
-                text,
-                {
-                    context: enhancedContext.fullContext,
-                    history: enhancedContext.fullContext,
-                    userMessage: text,
-                    businessName: profile.company_name,
-                    customerNumber: customerNumber,
-                    receivedAt: msg.timestamp,
-                    notifyName: msg.contact_name || 'Customer'
-                }
-            );
-        }
-    } catch (e) {
-        console.error('[Offline-Recovery Error]', e.message);
-    }
-};
-
-const startAIRetryWorker = () => {
-    // Initial startup reset and unreplied recovery scan
-    db.resetStaleAIRetryTasks()
-        .then(() => recoverUnrepliedMessages())
-        .catch(e => console.error('[AI-Retry] Startup reset error:', e));
-
-    setInterval(async () => {
-        // Periodically check for unreplied offline messages
-        await recoverUnrepliedMessages();
-
-        try {
-            const pendingTasks = await db.getPendingAIRetryTasks(5);
-            if (!pendingTasks || pendingTasks.length === 0) return;
-
-            console.log(`[AI-Retry-Worker] 🔄 Attempting recovery for ${pendingTasks.length} pending AI tasks...`);
-
-            for (const task of pendingTasks) {
-                try {
-                    // Mark as processing to handle concurrent workers/restarts
-                    await db.updateAIRetryStatus(task.id, 'processing');
-
-                    const payload = parseJson(task.payload);
-                    const { context, history, userMessage, businessName, customerNumber, receivedAt } = payload;
-
-                    // 🛡️ SUPER HYBRID GUARD: Check if human already replied manually
-                    if (receivedAt) {
-                        const hasReplied = await db.hasRepliedSince(customerNumber, receivedAt);
-                        if (hasReplied) {
-                            console.log(`[AI-Hybrid] 🛑 Skipping retry for ${customerNumber}. Manual reply detected.`);
-                            await db.deleteAIRetryTask(task.id);
-                            continue;
-                        }
-                    }
-
-                    // Execute AI generation
-                    const aiResult = await aiService.generateAutoReply({
-                        context,
-                        history,
-                        userMessage,
-                        businessName,
-                        customerNumber
-                    });
-
-                    if (aiResult && aiResult.reply) {
-                        const cleanNumber = phoneFormatter.formatNumber(customerNumber);
-                        const chatId = `${cleanNumber}@c.us`;
-
-                        // Queue to Outbox (Standard Delivery)
-                        await db.addOutgoingQueue(chatId, aiResult.reply, null, {}, {
-                            customer_number: cleanNumber,
-                            contactName: payload.notifyName || 'Customer',
-                            isRecovered: true
-                        });
-
-                        // Mark as completed (Delete from queue)
-                        await db.deleteAIRetryTask(task.id);
-                        console.log(`[AI-Retry-Worker] ✅ Successfully recovered reply for ${customerNumber}`);
-                    }
-                } catch (taskErr) {
-                    console.error(`[AI-Retry-Worker] ❌ Retry failed for task ${task.id}:`, taskErr.message);
-                    await db.updateAIRetryStatus(task.id, 'failed', taskErr.message);
-                }
-            }
-        } catch (err) {
-            console.error('[AI-Retry-Worker Internal Error]', err);
-        }
-    }, 2 * 60000); // Check every 2 minutes
-};
-
-if (process.env.NODE_ENV !== 'test') {
-    startAIRetryWorker();
-}
 
 /**
  * POST /api/campaigns/run-instant
@@ -798,16 +563,11 @@ const settleDashboardSend = (correlationId) => {
 
 // Inbox thread index: full sync on 'ready' / manual Sync, delta (changed chats) every 10 minutes
 const INBOX_FULL_LIMIT = 5000;
-const INBOX_DELTA_MS = 10 * 60 * 1000;
 const requestInboxSync = (delta = false) => {
     hub.inboxRequestAt = Date.now();
     const since = delta && hub.lastThreadSyncSec ? hub.lastThreadSyncSec - 60 : 0; // 1 min overlap
     emitToService(io, 'service_get_inbox_chats', since ? { limit: INBOX_FULL_LIMIT, since } : { limit: INBOX_FULL_LIMIT });
 };
-setInterval(() => {
-    if (hub.waStatus.state !== 'ready' || Date.now() - hub.inboxRequestAt < 15000) return;
-    requestInboxSync(true);
-}, INBOX_DELTA_MS).unref();
 
 const handleSourceMessage = async (data) => {
     const { chatKind, chatKey, jid, text, whatsappId, media, senderNumber, senderName, chatName, quotedMsg, metadata } = data;
@@ -2033,6 +1793,9 @@ const { PORT, ensurePortAvailable } = require('./routes/ai-config')(app, { Serve
 
 // AI semantic cache control (human in the loop). -> routes/ai-cache.js (B-5)
 require('./routes/ai-cache')(app, { aiService, crypto, db, vectorService });
+
+// Background workers (outbox, AI retry/recovery, inbox delta, reminders, memory pulse): workers/
+require('./workers').startAll({ aiService, chatWorkspace, conversations, db, emitToChat, emitToService, io, parseJson, phoneFormatter, requestInboxSync, webPush });
 
 // Final error middleware (after all routes): thrown/next(err) errors -> generic 500 + request id
 app.use(errorHandler);
