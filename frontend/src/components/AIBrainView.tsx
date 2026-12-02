@@ -1218,6 +1218,7 @@ function ProductsTab({
             product_url: p.product_url || '',
             full_description: p.full_description || '',
             sku: p.sku || '',
+            aliases: Array.isArray(p.aliases) ? p.aliases.join(', ') : (p.aliases || ''),
             regular_price: p.regular_price || '',
             sale_price: p.sale_price || '',
             composition: p.composition || '',
@@ -1477,6 +1478,11 @@ function ProductsTab({
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">SKU / Code</label>
                             <input type="text" placeholder="e.g. PROD-123" value={formData.sku || ''} onChange={e => setFormData({ ...formData, sku: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                        </div>
+                        <div className="col-span-2">
+                            <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">অন্য নাম (কাস্টমার যা লেখে, কমা দিয়ে)</label>
+                            <input type="text" placeholder="যেমন: ইলিশ, ilish, padmar ilish" value={formData.aliases || ''} onChange={e => setFormData({ ...formData, aliases: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <p className="mt-1 text-[10px] text-gray-400">AI অর্ডার ড্রাফট এই নামগুলোও এই পণ্যের সাথে মেলাবে।</p>
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Regular Price</label>

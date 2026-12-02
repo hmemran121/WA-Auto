@@ -2351,9 +2351,19 @@ app.get('/api/ai-brain/products', async (req, res) => {
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
+// Other names customers use for a product ("ইলিশ, ilish"): AI order drafts match them too
+const saveProductAliases = async (productId, aliases) => {
+    if (!(await require('./core/database/schema-cache').hasColumn('intelligent_product_catalog', 'aliases'))) return;
+    const list = (Array.isArray(aliases) ? aliases : String(aliases || '').split(','))
+        .map((a) => String(a || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+    await require('./core/database/db-pg').query('UPDATE intelligent_product_catalog SET aliases = $2::text[] WHERE id = $1', [productId, [...new Set(list)]]);
+};
+
 app.post('/api/ai-brain/products', async (req, res) => {
     try {
-        const result = await db.addAIProduct({ ...req.body, source: 'manual', manual_override: 1 });
+        const { aliases, ...body } = req.body || {};
+        const result = await db.addAIProduct({ ...body, source: 'manual', manual_override: 1 });
+        if (aliases !== undefined && result && result.id) await saveProductAliases(result.id, aliases);
         io.emit('intelligent_products_changed');
         res.json({ success: true, id: result.id });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
@@ -2366,12 +2376,7 @@ app.put('/api/ai-brain/products/:id', async (req, res) => {
 
         // 1. Update Database
         await db.updateAIProduct(productId, { ...rest, category_id, manual_override: 1, embedding: null });
-        // Other names customers use for this product (AI order drafts match them too)
-        if (aliases !== undefined && await require('./core/database/schema-cache').hasColumn('intelligent_product_catalog', 'aliases')) {
-            const list = (Array.isArray(aliases) ? aliases : String(aliases || '').split(','))
-                .map((a) => String(a || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
-            await require('./core/database/db-pg').query('UPDATE intelligent_product_catalog SET aliases = $2::text[] WHERE id = $1', [productId, [...new Set(list)]]);
-        }
+        if (aliases !== undefined) await saveProductAliases(productId, aliases);
         
         // 2. Trigger Real-time AI Vector Re-indexing (Fire and forget or wait depending on UX)
         // We trigger it without blocking the response for maximum speed, 
