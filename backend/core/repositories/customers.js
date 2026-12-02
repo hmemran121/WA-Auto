@@ -194,8 +194,84 @@ const updateCustomerMetrics = async (number, metrics, ctx) => {
     return { success: true };
 };
 
+// ── Contact book: stats, history, duplicates, intelligence counters (part B) ──────────────────
+
+/** Totals for the contacts page; COUNT values are strings (bigint) and the keys lower-case, as before. */
+const getContactStats = async (ctx) => one(
+    `SELECT
+         (SELECT COUNT(*) FROM customers) AS totalContacts,
+         (SELECT COUNT(*) FROM groups) AS totalGroups,
+         (SELECT COUNT(*) FROM messages WHERE type = 'sent') AS sentCount,
+         (SELECT COUNT(*) FROM messages WHERE type = 'received') AS receivedCount`,
+    [],
+    ctx,
+);
+
+const CONTACT_WITH_GROUPS = (where) => `
+    SELECT c.*, GROUP_CONCAT(g.name) AS groupNames, GROUP_CONCAT(g.id) AS groupIds
+    FROM customers c
+    LEFT JOIN contact_groups cg ON c.id = cg.contact_id
+    LEFT JOIN groups g ON cg.group_id = g.id
+    WHERE ${where} = $1
+    GROUP BY c.id`;
+
+const lastMessages = (number, ctx) => many('SELECT * FROM messages WHERE number = $1 ORDER BY id DESC LIMIT 100', [number], ctx);
+
+/** { contact (with groups), history (last 100 messages, newest first) }; rejects for an unknown id. */
+const getContactHistory = async (contactId, ctx) => {
+    const contact = await one(CONTACT_WITH_GROUPS('c.id'), [contactId], ctx);
+    if (!contact) throw new Error('Customer not found');
+    return { contact, history: await lastMessages(contact.number, ctx) };
+};
+
+/** Same by phone number; an unknown number gets { number, name: 'Anonymous', tags: '[]' }. */
+const getContactHistoryByPhone = async (number, ctx) => {
+    const contact = (await one(CONTACT_WITH_GROUPS('c.number'), [number], ctx)) || { number, name: 'Anonymous', tags: '[]' };
+    return { contact, history: await lastMessages(number, ctx) };
+};
+
+/** Numbers stored more than once (none while customers.number is UNIQUE). */
+const getDuplicates = async (ctx) => many(
+    `SELECT number, COUNT(*) AS count, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(name) AS names
+     FROM customers
+     GROUP BY number
+     HAVING COUNT(*) > 1`,
+    [],
+    ctx,
+);
+
+/**
+ * Deletes the duplicates and their memberships. Kept 1:1: the primary contact is not changed (nothing is
+ * moved to it) and an empty duplicate list rejects (empty IN ()).
+ */
+const mergeContacts = async (primaryId, duplicateIds, ctx) => withTransaction(async (tx) => {
+    const list = duplicateIds.map((_, i) => `$${i + 1}`).join(',');
+    await query(`DELETE FROM contact_groups WHERE contact_id IN (${list})`, duplicateIds, tx);
+    await query(`DELETE FROM customers WHERE id IN (${list})`, duplicateIds, tx);
+    return { success: true };
+}, ctx);
+
+const INTELLIGENCE_COUNTERS = {
+    hot_leads: "interest_score > 70 OR lifecycle_stage = 'opportunity'",
+    churn_risks: 'sentiment_score < 40',
+    premium_buyers: 'loyalty_score > 70 AND price_sensitivity_score < 30',
+    bargainers: 'price_sensitivity_score > 70',
+    info_seekers: 'interest_score > 60 AND (lifetime_value = 0 OR lifetime_value IS NULL)',
+    total_intel_tracked: 'interest_score > 0 OR price_sensitivity_score > 0',
+};
+
+/** CRM intelligence counters for the AI control page (COUNT strings, as before). */
+const getIntelligenceStats = async (ctx) => {
+    const entries = await Promise.all(Object.entries(INTELLIGENCE_COUNTERS).map(async ([key, where]) => {
+        const row = await one(`SELECT COUNT(*) AS count FROM customers WHERE ${where}`, [], ctx);
+        return [key, row?.count || 0];
+    }));
+    return Object.fromEntries(entries);
+};
+
 module.exports = {
     addCustomer, getCustomers, updateCustomer, getCustomerByNumber, manageSavedAddress, updateCustomerTags,
     updateCustomerScore, deleteCustomer, bulkDeleteCustomers, syncCustomer, updateCustomerIntel,
     getCustomerAIStatus, updateCustomerAIStatusByNumber, updateCustomerMetrics,
+    getContactStats, getContactHistory, getContactHistoryByPhone, getDuplicates, mergeContacts, getIntelligenceStats,
 };

@@ -433,96 +433,11 @@ const dbUtils = {
     /* Bot Rules functions removed */
 
     // Statistics
-    getContactStats: () => {
-        return new Promise((resolve, reject) => {
-            db.get(`
-SELECT
-    (SELECT COUNT(*) FROM customers) as totalContacts,
-    (SELECT COUNT(*) FROM groups) as totalGroups,
-        (SELECT COUNT(*) FROM messages WHERE type = 'sent') as sentCount,
-            (SELECT COUNT(*) FROM messages WHERE type = 'received') as receivedCount
-                `, (err, row) => {
-                if (err) reject(err);
-                else resolve(row);
-            });
-        });
-    },
-    getContactHistory: (contactId) => {
-        return new Promise((resolve, reject) => {
-            // Get contact with groups
-            db.get(`
-                SELECT c.*, GROUP_CONCAT(g.name) as groupNames, GROUP_CONCAT(g.id) as groupIds
-                FROM customers c
-                LEFT JOIN contact_groups cg ON c.id = cg.contact_id
-                LEFT JOIN groups g ON cg.group_id = g.id
-                WHERE c.id = ?
-    GROUP BY c.id
-        `, [contactId], (err, customer) => {
-                if (err || !customer) return reject(err || new Error('Customer not found'));
-
-                // Get messages
-                db.all('SELECT * FROM messages WHERE number = ? ORDER BY id DESC LIMIT 100', [customer.number], (err, rows) => {
-                    if (err) reject(err);
-                    else resolve({
-                        contact: customer,
-                        history: rows
-                    });
-                });
-            });
-        });
-    },
-    getContactHistoryByPhone: (number) => {
-        return new Promise((resolve, reject) => {
-            // Get contact with groups
-            db.get(`
-                SELECT c.*, GROUP_CONCAT(g.name) as groupNames, GROUP_CONCAT(g.id) as groupIds
-                FROM customers c
-                LEFT JOIN contact_groups cg ON c.id = cg.contact_id
-                LEFT JOIN groups g ON cg.group_id = g.id
-                WHERE c.number = ?
-    GROUP BY c.id
-        `, [number], (err, customer) => {
-                // If customer not found, we still want the history but with basic contact info
-                if (err) return reject(err);
-
-                const finalContact = customer || { number, name: 'Anonymous', tags: '[]' };
-
-                // Get messages
-                db.all('SELECT * FROM messages WHERE number = ? ORDER BY id DESC LIMIT 100', [number], (err, rows) => {
-                    if (err) reject(err);
-                    else resolve({
-                        contact: finalContact,
-                        history: rows
-                    });
-                });
-            });
-        });
-    },
-    getDuplicates: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT number, COUNT(*) as count, GROUP_CONCAT(id) as ids, GROUP_CONCAT(name) as names
-                FROM customers
-                GROUP BY number
-                HAVING COUNT(*) > 1 -- PostgreSQL does not allow an output alias in HAVING
-    `, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-    mergeContacts: (primaryId, duplicateIds) => {
-        return new Promise((resolve, reject) => {
-            db.serialize(() => {
-                const placeholders = duplicateIds.map(() => '?').join(',');
-                db.run(`DELETE FROM contact_groups WHERE contact_id IN(${placeholders})`, duplicateIds);
-                db.run(`DELETE FROM customers WHERE id IN(${placeholders})`, duplicateIds, (err) => {
-                    if (err) reject(err);
-                    else resolve({ success: true });
-                });
-            });
-        });
-    },
+    getContactStats: customersRepo.getContactStats,
+    getContactHistory: customersRepo.getContactHistory,
+    getContactHistoryByPhone: customersRepo.getContactHistoryByPhone,
+    getDuplicates: customersRepo.getDuplicates,
+    mergeContacts: customersRepo.mergeContacts,
 
     // Analytics
     addTemplateAnalytic: templatesRepo.addTemplateAnalytic,
@@ -2198,31 +2113,7 @@ SELECT
         });
     },
 
-    getIntelligenceStats: () => {
-        return new Promise((resolve, reject) => {
-            const queries = {
-                hot_leads: "SELECT COUNT(*) as count FROM customers WHERE interest_score > 70 OR lifecycle_stage = 'opportunity'",
-                churn_risks: "SELECT COUNT(*) as count FROM customers WHERE sentiment_score < 40",
-                premium_buyers: "SELECT COUNT(*) as count FROM customers WHERE loyalty_score > 70 AND price_sensitivity_score < 30",
-                bargainers: "SELECT COUNT(*) as count FROM customers WHERE price_sensitivity_score > 70",
-                info_seekers: "SELECT COUNT(*) as count FROM customers WHERE interest_score > 60 AND (lifetime_value = 0 OR lifetime_value IS NULL)",
-                total_intel_tracked: "SELECT COUNT(*) as count FROM customers WHERE interest_score > 0 OR price_sensitivity_score > 0"
-            };
-
-            const stats = {};
-            const keys = Object.keys(queries);
-            let completed = 0;
-
-            keys.forEach(key => {
-                db.get(queries[key], (err, row) => {
-                    if (err) return reject(err);
-                    stats[key] = row?.count || 0;
-                    completed++;
-                    if (completed === keys.length) resolve(stats);
-                });
-            });
-        });
-    },
+    getIntelligenceStats: customersRepo.getIntelligenceStats,
 
     // Intent Management Helpers
     getIntents: () => {
