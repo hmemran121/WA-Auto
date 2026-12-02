@@ -1,0 +1,17 @@
+# Small follow-ups (open)
+
+When one is done, replace its row with `✅ Sx — <commit>`.
+
+| # | Item | Proposal |
+|---|---|---|
+| S1 | Pre-B-2 fish orders carry the ice-box fee in `total_amount`, `packaging_charge` 0; editing at `/manifest` drops it | one-off data migration into `packaging_charge` (dry-run report first; money: own test) |
+| S2 | `/api/v1/fish/calculate*` previews add the client's `previousDue` | read the due from the ledger on the server |
+| S3 | `tenant_plugins.tenant_id` VARCHAR vs `tenants.id` UUID | migration to UUID (Phase D prep) |
+| S4 | Type-check baseline 54 | fix missing types (`OrderStatus` lacks `'merged'`, …), lower the ratchet stepwise |
+| S5 | `real_data_campaign.test.js` quarantined | `scripts/db/clone-prod-to-test.js` (anonymised), then un-quarantine |
+| S6 | `ContactsView` chunk 506 kB | lazy-load its sub-panels |
+| S7 | `patches/whatsapp-web.js+1.34.8.patch` (upstream #201990) | drop when an upstream release contains it |
+| S8 | Coverage floors | raise after each B-4/B-5 phase |
+
+Accepted, no work: Playwright DNS-rebinding window (superadmin/manager-only scraper); nginx static-asset
+headers are Phase C-2.

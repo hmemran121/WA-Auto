@@ -8,6 +8,7 @@
     "dev": "nodemon --config nodemon.json --exec \"node --expose-gc\" server.js",
     "service": "nodemon --config nodemon.json --exec \"node --expose-gc\" whatsapp-service.js",
     "watchdog": "node resource-watchdog.js",
+    "status": "node scripts/status.js",
     "test": "cross-env NODE_ENV=test jest --runInBand --forceExit",
     "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand --forceExit",
     "test:quarantine": "cross-env NODE_ENV=test RUN_QUARANTINED=1 jest --runInBand --forceExit tests/flows/real_data",

@@ -1,0 +1,66 @@
+# History index
+
+One line per commit (newest first). Details and reasons: `git show <hash>` (commit message + diff).
+The full narrative handoff as of 2026-12-02: `git show 942770d:docs/archive/REMEDIATION_HISTORY_2026-12.md`
+(locked decisions in full, B-1 reconcile numbers, per-checkpoint explanations). Search: `grep -i <word> docs/HISTORY.md`.
+
+- `1c9fb78` 2026-12-02 build: real coverage gate, page code-splitting, OMS integrity asserts (B-6)
+- `081ce31` 2026-12-02 refactor(db): PostgreSQL only, dead code and one-off scripts removed (B-4, B-7)
+- `a619bac` 2026-12-02 refactor(server): split server.js routes into backend/routes modules (B-5)
+- `ec07fb2` 2026-12-02 perf(chat): virtualized message list, memoized bubbles, ChatBox split
+- `def247d` 2026-12-02 feat(catalog): edit product aliases (other customer names) in the product form
+- `befc853` 2026-12-02 feat(chat): saved filter UI, customer card, SLA report, PWA push, mobile layout
+- `0d741a8` 2026-12-02 feat(chat): saved filters, response-time report, push API, product aliases
+- `f22d5ef` 2026-12-02 feat(chat): reusable cumulative summary, auto refresh under automation
+- `00a7c70` 2026-12-02 chore(whatsapp): upgrade whatsapp-web.js to 1.34.8 with a window.Store layer
+- `0d0f57c` 2026-12-02 feat(chat): mouse-friendly inbox filter row with a slim scrollbar
+- `0ef1770` 2026-12-02 feat(chat): team inbox and on-demand chat AI
+- `5a5fa3a` 2026-12-02 fix(chat): confirm attachment sends, same-size photo thumbnails
+- `a481cd1` 2026-12-02 fix(chat): reliable sends and deletes, chat events only for chat viewers
+- `2792744` 2026-12-02 fix(whatsapp): full message ids, media re-download and old data cleanup
+- `c9c5059` 2026-12-02 fix(whatsapp): incoming media downloads and sent messages filed under the own number
+- `395e44a` 2026-12-02 chore: keep patch-package patches LF on checkout
+- `fc0fd0e` 2026-12-02 fix(whatsapp): voice/media send and receive on current WhatsApp Web
+- `8f22ca4` 2026-12-01 feat(inbox): conversation-based inbox with every WhatsApp thread, paginated and searchable
+- `fd82579` 2026-12-01 fix(chat): groups never become customers, manual phone history, inbox cooldown, log/dev hygiene
+- `f8decf2` 2026-12-01 feat(whatsapp): hybrid WhatsApp sources (groups/status/channels/broadcast) + P0 worker fixes
+- `dc97af6` 2026-12-01 chore(dev): commit test-DB hub starter (npm run dev:testdb)
+- `26fa62c` 2026-12-01 feat(ui): sidebar by permission; Phase C paused with chosen D1-D7
+- `11dd3d6` 2026-12-01 feat(ai-orders): AI orders become catalog-priced drafts that staff confirm (B-3)
+- `f20cb91` 2026-12-01 feat(orders): unified OrderService, server pricing, labelled stock, ledger memos (B-2)
+- `113e456` 2026-12-01 feat(ledger): live ledger + stock posting via triggers, one-time cutover (B-1b)
+- `288050e` 2026-12-01 feat(ledger): append-only ledger/stock tables + read-only opening-balance reconcile (B-1a)
+- `6078850` 2026-12-01 feat(security): SSRF guard, safe template preview + CSP, generic 500s, crash policy, no browser AI key (A-9)
+- `c655f2a` 2026-12-01 feat(payments): idempotent, locked payment recording with audited corrections (A-8)
+- `6ce74b1` 2026-12-01 fix(messaging): order-independent sent-message storage + honest campaign sending (A-7)
+- `3351a90` 2026-11-27 feat(files): confine media paths to uploads/, safe uploads, authenticated /uploads (A-5)
+- `9111f12` 2026-11-27 feat(socket): authenticated Socket.io with event policy and worker-only commands (A-4)
+- `caa471b` 2026-11-27 feat(auth): cookie sessions with rotation + permission map and global route gate (A-2, A-3)
+- `b830f68` 2026-11-27 feat(frontend): same-origin API (A-1) — apiFetch everywhere, relative URLs, shared socket
+- `576c1a2` 2026-11-27 fix(db): real PG transactions, NUMERIC stock/totals, upserts, JSONB parsing, OMS merge
+- `54a7455` 2026-11-27 chore(phase0): isolated test DB guard, migration baseline, quarantine and CI
+- `d1d0b6a` 2026-11-03 fix(messaging): eliminate duplicate chat rows and optimize WhatsApp Web hydration
+- `27e7fba` 2026-11-03 fix(messaging): solve history scroll-up loading, timestamp pagination, and zero-loss cloud sync
+- `bbf022a` 2026-11-03 fix(history): eliminate blank phantom messages, enhance WhatsApp Web store loading depth, and auto-sync on chat select
+- `2a0f12d` 2026-11-03 fix(database): add resilient timeout and automatic retry on transient PostgreSQL connection drop
+- `a2b669f` 2026-11-01 fix(messaging): resolve WhatsApp Web store history fetch and PostgreSQL stanza pagination
+- `52833ab` 2026-11-01 fix(whatsapp-service): dual-method history fetch and robust error retry recovery
+- `217d478` 2026-11-01 feat(messaging): canonicalize history fetch and bind real-time WhatsApp delivery and read receipts
+- `52c86a5` 2026-11-01 fix(inbox): resolve LID to real phone numbers, history fetching, and read receipt ticks
+- `81eb80d` 2026-11-01 fix(wa-service): resilient error handling for getChatById during history fetch
+- `c6f05c7` 2026-11-01 feat(inbox): smart active chats sync and contact discovery with zero-duplicate protection
+- `ec664bd` 2026-11-01 fix(messaging): enterprise zero-duplicate message engine, outbox mutex and audio protection
+- `a336de1` 2026-11-01 fix(plugins): parse json response in PluginContext and add resilient initial fallback extensions
+- `14564be` 2026-11-01 feat(plugins): implement enterprise modular plugin & extension marketplace architecture with dynamic sidebar injection
+- `4680a6b` 2026-11-01 feat(fish-business): add physics-based cubic easing scroll and Framer Motion sliding pill tab animation
+- `3ac9263` 2026-11-01 feat(fish-business): auto-scroll tab bar to smoothly center active tab when selecting via stat cards or toolbar
+- `cc022ff` 2026-11-01 style(fish-business): expand tab padding, eliminate badge clipping, and apply modern 6px teal pill scrollbar
+- `e348516` 2026-11-01 fix(fish-business): decouple navigation tabs into dedicated toolbar section, remove h-full flex shrinking, and enable interactive KPI cards
+- `aa79735` 2026-11-01 feat(fish-business): adjust container width, fix tab bar visibility and convert UI to concise international English
+- `b14c6e2` 2026-11-01 style(fish-business): complete responsive redesign adhering to project design system
+- `2881caa` 2026-11-01 feat(fish-business): Fish Business Command Center with Hybrid OMS and Due Ledger
+- `be370e1` 2026-11-01 feat(core): PostgreSQL 16 migration, Universal DB Adapter and Enterprise Auth Control Plane
+- `83d00d3` 2026-10-31 fix(whatsapp): resolve Store injection failure, dynamic web cache & auto-sync bridge
+- `3dc2f6f` 2026-10-31 feat: enterprise AI architecture, OMS, finance engine & UI updates
+- `2a50d12` 2026-04-19 Initial commit: Project stable state (Phase 6)
+- `0fac7c4` 2026-03-07 feat: AI Brain Sync Engine V8.8 - Stable Baseline
