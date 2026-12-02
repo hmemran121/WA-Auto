@@ -90,7 +90,7 @@ The local production DB was prepared for manual testing (backup first:
 - `ai_stage3_template` / `ai_funnel_rules` aligned with B-3 (no totals);
 - new random `JWT_SECRET` / `JWT_REFRESH_SECRET` in `backend/.env`; `VITE_AI_API_KEY` removed from `frontend/.env`.
 - `1765324800000_message_id_cleanup` and `1765411200000_message_deletions` applied by the user (2026-12-02).
-- pending on this DB: `npm --prefix backend run db:migrate -- up` for `1765497600000_chat_workspace` (assignment, notes, reminders, AI summary; the inbox keeps working before it, those features answer 503).
+- `1765497600000_chat_workspace` applied (2026-12-02, run by Claude at the user's request; pg_trgm index created).
 On the VPS (Phase C) the same steps run again from a fresh dump of this DB; the superadmin password
 must be changed from the public default before then.
 
