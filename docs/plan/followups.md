@@ -12,6 +12,7 @@ When one is done, replace its row with `✅ Sx — <commit>`.
 | S6 | `ContactsView` chunk 506 kB | lazy-load its sub-panels |
 | S7 | `patches/whatsapp-web.js+1.34.8.patch` (upstream #201990) | drop when an upstream release contains it |
 | S8 | Coverage floors | raise after each B-4/B-5 phase |
+| S9 | Audience analytics (`getAudiencePerformanceAnalytics`) adds COUNT/SUM strings: '0'+'2' = '02', two rows of a tag = '021' | `Number()` the counts (behaviour change: own commit; test pins today's output) |
 
 Accepted, no work: Playwright DNS-rebinding window (superadmin/manager-only scraper); nginx static-asset
 headers are Phase C-2.
