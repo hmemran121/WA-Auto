@@ -125,9 +125,11 @@ io.use((socket, next) => {
 });
 global.io = io; // Make io accessible globally for db.js and other modules
 
-let waStatus = { state: 'disconnected', data: null, error: null };
+// Hub state (WhatsApp status, inbox sync guards, pending worker requests): socket/hub-state.js
+const hubState = require('./socket/hub-state');
+const hub = hubState.state;
 // Campaign loops check this before every send (C-12): no sending while WhatsApp is not ready
-require('./core/messaging/send-guard').setWhatsAppStateProvider(() => waStatus.state);
+require('./core/messaging/send-guard').setWhatsAppStateProvider(() => hub.waStatus.state);
 
 const debugLog = (msg) => {
     try { fs.appendFileSync(path.join(__dirname, 'debug.log'), `[${new Date().toISOString()}] ${msg}\n`); } catch (e) { }
@@ -301,7 +303,7 @@ const startOutboxWorker = () => {
     setInterval(async () => {
         // Concurrency Guard: Only dispatch if service is READY and worker is not already running
         if (isDispatching) return;
-        if (waStatus.state !== 'ready') return;
+        if (hub.waStatus.state !== 'ready') return;
 
         isDispatching = true;
         try {
@@ -553,7 +555,7 @@ app.post('/api/campaigns/run-instant', (req, res) => {
 app.get('/api/system/status', (req, res) => {
     res.json({
         success: true,
-        whatsapp: waStatus.state, // 'initial', 'ready', 'qr', etc.
+        whatsapp: hub.waStatus.state, // 'initial', 'ready', 'qr', etc.
         timestamp: new Date().toISOString()
     });
 });
@@ -757,63 +759,53 @@ app.get('/api/location', async (req, res) => {
 // Non-direct chats are kept only when switched on in Settings > WhatsApp sources. They are stored as
 // their own chats (messages.chat_kind), never as customers, and the AI never answers them.
 const sourceRefreshWaiters = new Set();
-let inboxRequestAt = 0;       // in-flight guard: one inbox sync at a time
-let inboxCompletedAt = 0;     // cooldown: a finished sync is reused for 60 s
-let lastInboxChats = [];
 const INBOX_COOLDOWN_MS = 60 * 1000;
 const HISTORY_RETENTION_DAYS = 730; // Q6: message text is kept >= 2 years; older WhatsApp history is not imported
 
 // "Load older messages from the phone": manual and rate-limited (WhatsApp may flag aggressive syncing)
 const OLDER_HISTORY_PER_CHAT_MS = 60 * 1000;
 const OLDER_HISTORY_PER_HOUR = 10;
-const olderHistoryLastByChat = new Map();
-let olderHistoryWindow = [];
 const isTooOld = (ts) => {
     const t = typeof ts === 'number' ? ts * 1000 : new Date(ts).getTime();
     return Number.isFinite(t) && Date.now() - t > HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 };
-let lastLoggedServiceState = null;
 
 // Media re-download requests (staff press "download" on a message without its file)
-const mediaRequests = new Map(); // requestId -> resolve
 const MEDIA_REQUEST_TIMEOUT_MS = 45000;
 
 // "Delete for everyone" requests waiting for the worker's answer. The answer arrives on the worker's
 // socket; it used to be awaited with io.on(), which never fires for socket events, so every delete
 // timed out and reported failure although WhatsApp had deleted the message.
-const deleteRequests = new Map(); // whatsappId -> [resolve]
 const requestWhatsAppDelete = (whatsappId, timeoutMs = 15000) => new Promise((resolve) => {
     const done = (r) => { clearTimeout(timer); resolve(r); };
     const timer = setTimeout(() => {
-        const list = (deleteRequests.get(whatsappId) || []).filter((f) => f !== done);
-        if (list.length) deleteRequests.set(whatsappId, list); else deleteRequests.delete(whatsappId);
+        const list = (hub.deleteRequests.get(whatsappId) || []).filter((f) => f !== done);
+        if (list.length) hub.deleteRequests.set(whatsappId, list); else hub.deleteRequests.delete(whatsappId);
         resolve({ success: false, error: 'WhatsApp did not answer in time.' });
     }, timeoutMs);
-    deleteRequests.set(whatsappId, [...(deleteRequests.get(whatsappId) || []), done]);
+    hub.deleteRequests.set(whatsappId, [...(hub.deleteRequests.get(whatsappId) || []), done]);
     emitToService(io, 'service_delete_message', { whatsappId });
 });
 
 // Dashboard sends waiting for the worker's result: no answer in time -> the chat shows "unconfirmed"
 // (never "sent"), so staff check WhatsApp instead of trusting a single tick.
-const dashboardSends = new Map(); // correlationId -> timer
 const DASHBOARD_SEND_TIMEOUT_MS = 60 * 1000;
 const DASHBOARD_MEDIA_SEND_TIMEOUT_MS = 150 * 1000;
 const settleDashboardSend = (correlationId) => {
-    const t = correlationId && dashboardSends.get(correlationId);
-    if (t) { clearTimeout(t); dashboardSends.delete(correlationId); }
+    const t = correlationId && hub.dashboardSends.get(correlationId);
+    if (t) { clearTimeout(t); hub.dashboardSends.delete(correlationId); }
 };
 
 // Inbox thread index: full sync on 'ready' / manual Sync, delta (changed chats) every 10 minutes
 const INBOX_FULL_LIMIT = 5000;
 const INBOX_DELTA_MS = 10 * 60 * 1000;
-let lastThreadSyncSec = 0;
 const requestInboxSync = (delta = false) => {
-    inboxRequestAt = Date.now();
-    const since = delta && lastThreadSyncSec ? lastThreadSyncSec - 60 : 0; // 1 min overlap
+    hub.inboxRequestAt = Date.now();
+    const since = delta && hub.lastThreadSyncSec ? hub.lastThreadSyncSec - 60 : 0; // 1 min overlap
     emitToService(io, 'service_get_inbox_chats', since ? { limit: INBOX_FULL_LIMIT, since } : { limit: INBOX_FULL_LIMIT });
 };
 setInterval(() => {
-    if (waStatus.state !== 'ready' || Date.now() - inboxRequestAt < 15000) return;
+    if (hub.waStatus.state !== 'ready' || Date.now() - hub.inboxRequestAt < 15000) return;
     requestInboxSync(true);
 }, INBOX_DELTA_MS).unref();
 
@@ -854,8 +846,8 @@ io.on('connection', async (socket) => {
     console.log('Socket Client connected:', socket.id, socket.isService ? '(wa-service)' : `(${socket.user && socket.user.role})`);
 
     // Initial status for Dashboard and all new clients
-    socket.emit('status_update', waStatus);
-    if (waStatus.state === 'qr' && waStatus.data) socket.emit('qr', waStatus.data);
+    socket.emit('status_update', hub.waStatus);
+    if (hub.waStatus.state === 'qr' && hub.waStatus.data) socket.emit('qr', hub.waStatus.data);
 
     // Initial DB-backed sync runs in the BACKGROUND. It used to be awaited before any socket.on()
     // below was registered, so events a client sent right after connecting (e.g. the worker's first
@@ -874,9 +866,9 @@ io.on('connection', async (socket) => {
             const account = await db.getConnectedAccount();
             if (account) {
                 // Merge account info into status if it's missing but we have it in DB
-                if (!waStatus.accountInfo && (waStatus.state === 'ready' || waStatus.state === 'authenticated')) {
-                    waStatus.accountInfo = account;
-                    socket.emit('status_update', waStatus);
+                if (!hub.waStatus.accountInfo && (hub.waStatus.state === 'ready' || hub.waStatus.state === 'authenticated')) {
+                    hub.waStatus.accountInfo = account;
+                    socket.emit('status_update', hub.waStatus);
                 }
             }
         } catch (e) { }
@@ -884,47 +876,47 @@ io.on('connection', async (socket) => {
 
     // Manual status request
     socket.on('get_status', () => {
-        socket.emit('status_update', waStatus);
-        if (waStatus.state === 'qr' && waStatus.data) socket.emit('qr', waStatus.data);
+        socket.emit('status_update', hub.waStatus);
+        if (hub.waStatus.state === 'qr' && hub.waStatus.data) socket.emit('qr', hub.waStatus.data);
     });
 
     // --- FROM WA-SERVICE ---
     socket.on('service_account_info', async (data) => {
         console.log(`[Hub] Received Account Info: ${data.name} (${data.number})`);
-        waStatus.accountInfo = data;
+        hub.waStatus.accountInfo = data;
         try {
             await db.updateConnectedAccount(data);
         } catch (err) {
             console.error('[Hub] DB Error saving account info:', err.message);
         }
-        io.emit('status_update', waStatus);
+        io.emit('status_update', hub.waStatus);
     });
 
     socket.on('service_status_update', (data) => {
         socket.isWaService = true;
-        if (data.state !== lastLoggedServiceState) {
+        if (data.state !== hub.lastLoggedServiceState) {
             console.log(`[Hub] Service Status Update: ${data.state}`);
-            lastLoggedServiceState = data.state;
+            hub.lastLoggedServiceState = data.state;
         }
         
         // Preserve accountInfo if not provided in the update
-        const currentAccount = waStatus.accountInfo;
-        waStatus = { ...data };
-        if (!waStatus.accountInfo) waStatus.accountInfo = currentAccount;
+        const currentAccount = hub.waStatus.accountInfo;
+        hubState.setWaStatus({ ...data });
+        if (!hub.waStatus.accountInfo) hub.waStatus.accountInfo = currentAccount;
 
         if (data.state === 'error') {
-            waStatus.error = data.data || 'Unknown Service Error';
+            hub.waStatus.error = data.data || 'Unknown Service Error';
         } else {
-            waStatus.error = null;
+            hub.waStatus.error = null;
         }
 
-        io.emit('status_update', waStatus);
+        io.emit('status_update', hub.waStatus);
         if (data.state === 'qr') io.emit('qr', data.data);
         if (data.state === 'ready') {
             emitToService(io, 'service_list_sources', {});
             io.emit('ready');
             setTimeout(() => {
-                if (Date.now() - inboxRequestAt < 15000 || Date.now() - inboxCompletedAt < INBOX_COOLDOWN_MS) return; // already asked / just synced
+                if (Date.now() - hub.inboxRequestAt < 15000 || Date.now() - hub.inboxCompletedAt < INBOX_COOLDOWN_MS) return; // already asked / just synced
                 console.log('[Hub] ⚡ WhatsApp ready: syncing the inbox thread index...');
                 requestInboxSync(false);
             }, 2000);
@@ -953,7 +945,7 @@ io.on('connection', async (socket) => {
             console.log('[Hub] WA-Service socket closed. Waiting for heartbeat/reconnect...');
             // Don't immediately reset to initial, wait a bit for potential reconnection
             setTimeout(() => {
-                if (waStatus.state !== 'ready' && waStatus.state !== 'authenticated') {
+                if (hub.waStatus.state !== 'ready' && hub.waStatus.state !== 'authenticated') {
                     // Check if it's still disconnected after 5s
                     // This prevents UI flicker during service restarts
                 }
@@ -1540,13 +1532,13 @@ io.on('connection', async (socket) => {
 
         // Nothing would carry the message: say so now instead of leaving it waiting forever
         const workerOnline = (io.sockets.adapter.rooms.get(SERVICE_ROOM) || new Set()).size > 0;
-        if (!workerOnline || waStatus.state !== 'ready') {
+        if (!workerOnline || hub.waStatus.state !== 'ready') {
             await failNow(workerOnline ? 'WhatsApp is not connected right now.' : 'The WhatsApp service is not running.');
             return;
         }
         const hasMedia = !!mediaUrl || (Array.isArray(attachments) && attachments.length > 0);
-        dashboardSends.set(correlationId, setTimeout(() => {
-            dashboardSends.delete(correlationId);
+        hub.dashboardSends.set(correlationId, setTimeout(() => {
+            hub.dashboardSends.delete(correlationId);
             emitToChat(io, 'message_send_unconfirmed', { to: cleanNumber || to, correlationId });
         }, hasMedia ? DASHBOARD_MEDIA_SEND_TIMEOUT_MS : DASHBOARD_SEND_TIMEOUT_MS));
 
@@ -1613,7 +1605,7 @@ io.on('connection', async (socket) => {
         console.log('[Hub] Requesting WA-Service restart. Data:', data);
         if (data.clearSession) {
             try { await db.clearConnectedAccount(); } catch (e) { }
-            waStatus.accountInfo = null;
+            hub.waStatus.accountInfo = null;
         }
         emitToService(io, 'service_restart', data);
     });
@@ -1873,10 +1865,10 @@ io.on('connection', async (socket) => {
     // --- Active Inbox Chats Sync Engine ---
     socket.on('get-inbox-chats', (data) => {
         // In-flight guard: one inbox sync at a time (the UI asks on mount AND on connect)
-        if (Date.now() - inboxRequestAt < 15000) return;
+        if (Date.now() - hub.inboxRequestAt < 15000) return;
         // Cooldown: a sync that finished < 60 s ago is reused (the manual Sync button sends force)
-        if (!(data && data.force) && Date.now() - inboxCompletedAt < INBOX_COOLDOWN_MS) {
-            socket.emit('inbox_chats_loaded', { count: lastInboxChats.length, cached: true });
+        if (!(data && data.force) && Date.now() - hub.inboxCompletedAt < INBOX_COOLDOWN_MS) {
+            socket.emit('inbox_chats_loaded', { count: hub.lastInboxChats.length, cached: true });
             return;
         }
         console.log(`[Hub] Inbox sync requested by a user${data && data.force ? ' (manual)' : ''}`);
@@ -1887,19 +1879,19 @@ io.on('connection', async (socket) => {
         const chatKey = String(data.chatId || '').replace(/[^\d-]/g, '');
         const answer = (status, message) => socket.emit('older_history_status', { chatId: chatKey, status, message });
         if (!chatKey) return answer('error', 'Unknown chat');
-        if (waStatus.state !== 'ready') return answer('error', 'WhatsApp is not connected.');
+        if (hub.waStatus.state !== 'ready') return answer('error', 'WhatsApp is not connected.');
         const now = Date.now();
-        if (now - (olderHistoryLastByChat.get(chatKey) || 0) < OLDER_HISTORY_PER_CHAT_MS) {
+        if (now - (hub.olderHistoryLastByChat.get(chatKey) || 0) < OLDER_HISTORY_PER_CHAT_MS) {
             return answer('limited', 'Please wait a minute before asking the phone again for this chat.');
         }
-        olderHistoryWindow = olderHistoryWindow.filter((t) => now - t < 60 * 60 * 1000);
-        if (olderHistoryWindow.length >= OLDER_HISTORY_PER_HOUR) {
+        hub.olderHistoryWindow = hub.olderHistoryWindow.filter((t) => now - t < 60 * 60 * 1000);
+        if (hub.olderHistoryWindow.length >= OLDER_HISTORY_PER_HOUR) {
             return answer('limited', `At most ${OLDER_HISTORY_PER_HOUR} phone history requests per hour.`);
         }
         const source = await waSources.sourceByKey(chatKey).catch(() => null);
         if (source && !(await waSources.allowedNow(source.kind, source.jid))) return answer('error', 'This source is switched off.');
-        olderHistoryLastByChat.set(chatKey, now);
-        olderHistoryWindow.push(now);
+        hub.olderHistoryLastByChat.set(chatKey, now);
+        hub.olderHistoryWindow.push(now);
         answer('requested', 'Asking the phone for older messages…');
         emitToService(io, 'service_request_older_history', {
             chatId: chatKey, ...(source ? { jid: source.jid } : {}), requestId: `${chatKey}:${now}`,
@@ -1907,15 +1899,15 @@ io.on('connection', async (socket) => {
     });
 
     socket.on('service_delete_result', (data = {}) => {
-        const waiting = deleteRequests.get(data.whatsappId);
+        const waiting = hub.deleteRequests.get(data.whatsappId);
         if (!waiting) return;
-        deleteRequests.delete(data.whatsappId);
+        hub.deleteRequests.delete(data.whatsappId);
         waiting.forEach((done) => done(data));
     });
 
     socket.on('service_media_result', (data = {}) => {
-        const done = mediaRequests.get(data.requestId);
-        if (done) { mediaRequests.delete(data.requestId); done(data); }
+        const done = hub.mediaRequests.get(data.requestId);
+        if (done) { hub.mediaRequests.delete(data.requestId); done(data); }
     });
 
     socket.on('service_older_history_result', (data = {}) => {
@@ -1945,7 +1937,7 @@ io.on('connection', async (socket) => {
 
     socket.on('service_inbox_chats_result', async (data) => {
         const { success, error } = data;
-        inboxRequestAt = 0;
+        hub.inboxRequestAt = 0;
         // 1:1 chats only: a group must never become a customer (recognised by jid, not by isGroup)
         const chats = Array.isArray(data.chats)
             ? data.chats.filter((c) => !String(c.chatId || '').endsWith('@g.us') && !looksLikeGroupKey(c.phone))
@@ -1970,9 +1962,9 @@ io.on('connection', async (socket) => {
                 pinned: chat.pinned,
             })));
             console.log(`[Hub] 📥 Inbox: ${written} conversation(s) updated${data.since ? ' (delta)' : ` (full sync, ${data.total ?? chats.length} chats on the phone)`}.`);
-            lastThreadSyncSec = Math.floor(Date.now() / 1000);
-            inboxCompletedAt = Date.now();
-            lastInboxChats = chats;
+            hub.lastThreadSyncSec = Math.floor(Date.now() / 1000);
+            hub.inboxCompletedAt = Date.now();
+            hub.lastInboxChats = chats;
             emitToChat(io, 'inbox_chats_loaded', { count: chats.length, delta: !!data.since });
             io.emit('data_refreshed');
         } catch (err) {
@@ -1982,15 +1974,15 @@ io.on('connection', async (socket) => {
 });
 
 // Chat inbox API: media re-download, conversations, team inbox, saved filters, SLA report, push, chat AI. -> routes/chat-inbox.js (B-5)
-require('./routes/chat-inbox')(app, { MEDIA_REQUEST_TIMEOUT_MS, UPLOADS_DIR, chatAi, chatSla, chatViews, chatWorkspace, conversations, createAiDraft, db, emitToChat, emitToService, fs, getWaStatus: () => waStatus, io, mediaRequests, path, server, storedFilename, uploadsDir, vectorService, webPush });
+require('./routes/chat-inbox')(app, { MEDIA_REQUEST_TIMEOUT_MS, UPLOADS_DIR, chatAi, chatSla, chatViews, chatWorkspace, conversations, createAiDraft, db, emitToChat, emitToService, fs, io, path, server, storedFilename, uploadsDir, vectorService, webPush });
 
 // WhatsApp sources settings (groups / status / channels / broadcast). -> routes/wa-sources.js (B-5)
-require('./routes/wa-sources')(app, { emitToService, getWaStatus: () => waStatus, io, sourceRefreshWaiters, waSources });
+require('./routes/wa-sources')(app, { emitToService, io, sourceRefreshWaiters, waSources });
 
 // --- REST Endpoint for WhatsApp Inbox Sync ---
 app.get('/api/whatsapp/chats', async (req, res) => {
     try {
-        if (waStatus.state !== 'ready') {
+        if (hub.waStatus.state !== 'ready') {
             return res.status(503).json({ success: false, error: 'WhatsApp service not ready', chats: [] });
         }
         requestInboxSync(false);
@@ -2019,13 +2011,13 @@ require('./routes/analytics')(app, { db });
 require('./routes/ai-orders')(app, { db, handleOrderPayment, io, orderService, sendOrderError });
 
 // Template management and the legacy send API. -> routes/templates.js (B-5)
-require('./routes/templates')(app, { db, emitToService, getWaStatus: () => waStatus, io, phoneFormatter });
+require('./routes/templates')(app, { db, emitToService, io, phoneFormatter });
 
 // Group and contact management. -> routes/contacts.js (B-5)
 require('./routes/contacts')(app, { db, getFinancialDNA, getFinancialTimeline, getLedgerDueMap });
 
 // AI template and content refinement. -> routes/ai-content.js (B-5)
-require('./routes/ai-content')(app, { aiService, cancelledProcesses, chatActions, db, emitToChat, getWaStatus: () => waStatus, io, requestWhatsAppDelete });
+require('./routes/ai-content')(app, { aiService, cancelledProcesses, chatActions, db, emitToChat, io, requestWhatsAppDelete });
 
 // Smart bulk delete of campaign messages. -> routes/bulk-delete.js (B-5)
 require('./routes/bulk-delete')(app, { cancelledProcesses, chatActions, db, emitToChat, io, requestWhatsAppDelete });

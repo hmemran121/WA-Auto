@@ -29,7 +29,7 @@ const ackTimeoutFor = (payload = {}) => {
 // ── WhatsApp readiness (provided by server.js from the worker's last status) ──────────────────
 let waStateProvider = null;
 
-/** server.js registers () => waStatus.state */
+/** server.js registers () => hub.waStatus.state (socket/hub-state.js) */
 const setWhatsAppStateProvider = (fn) => { waStateProvider = typeof fn === 'function' ? fn : null; };
 
 const NOT_READY_STATES = new Set(['qr', 'error', 'auth_failure', 'disconnected', 'initial', 'loading']);

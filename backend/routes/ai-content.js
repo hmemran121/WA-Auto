@@ -4,9 +4,11 @@
  */
 'use strict';
 
+const { getWaStatus } = require('../socket/hub-state');
+
 module.exports = function register(app, ctx) {
     const { aiService, cancelledProcesses, chatActions, db, emitToChat,
-        getWaStatus, io, requestWhatsAppDelete, } = ctx;
+        io, requestWhatsAppDelete, } = ctx;
 
     // --- AI Template & Content Refinement ---
     app.post('/api/ai/generate', async (req, res) => {

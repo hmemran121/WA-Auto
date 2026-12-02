@@ -4,8 +4,10 @@
  */
 'use strict';
 
+const { getWaStatus } = require('../socket/hub-state');
+
 module.exports = function register(app, ctx) {
-    const { emitToService, getWaStatus, io, sourceRefreshWaiters, waSources, } = ctx;
+    const { emitToService, io, sourceRefreshWaiters, waSources, } = ctx;
 
     // --- WhatsApp sources settings (groups / status / channels / broadcast) ---
     app.get('/api/wa-sources', async (req, res) => {

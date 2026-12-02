@@ -4,10 +4,12 @@
  */
 'use strict';
 
+const { getWaStatus, state: hub } = require('../socket/hub-state');
+
 module.exports = function register(app, ctx) {
     const { MEDIA_REQUEST_TIMEOUT_MS, UPLOADS_DIR, chatAi, chatSla, chatViews,
         chatWorkspace, conversations, createAiDraft, db, emitToChat,
-        emitToService, fs, getWaStatus, io, mediaRequests, path, server,
+        emitToService, fs, io, path, server,
         storedFilename, uploadsDir, vectorService, webPush, } = ctx;
 
     // --- Media re-download: a stored message whose file is missing (e.g. it failed when it arrived) ---
@@ -27,8 +29,8 @@ module.exports = function register(app, ctx) {
 
             const requestId = `media:${id}:${Date.now()}`;
             const result = await new Promise((resolve) => {
-                const timer = setTimeout(() => { mediaRequests.delete(requestId); resolve({ ok: false, error: 'WhatsApp did not answer in time.' }); }, MEDIA_REQUEST_TIMEOUT_MS);
-                mediaRequests.set(requestId, (r) => { clearTimeout(timer); resolve(r); });
+                const timer = setTimeout(() => { hub.mediaRequests.delete(requestId); resolve({ ok: false, error: 'WhatsApp did not answer in time.' }); }, MEDIA_REQUEST_TIMEOUT_MS);
+                hub.mediaRequests.set(requestId, (r) => { clearTimeout(timer); resolve(r); });
                 emitToService(io, 'service_download_media', { requestId, whatsappId: msg.whatsapp_id });
             });
             if (!result.ok || !result.media || !result.media.data) {

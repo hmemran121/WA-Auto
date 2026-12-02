@@ -4,8 +4,10 @@
  */
 'use strict';
 
+const { getWaStatus } = require('../socket/hub-state');
+
 module.exports = function register(app, ctx) {
-    const { db, emitToService, getWaStatus, io, phoneFormatter, } = ctx;
+    const { db, emitToService, io, phoneFormatter, } = ctx;
 
     // Original template management APIs below...
     app.get('/api/templates', async (req, res) => {
