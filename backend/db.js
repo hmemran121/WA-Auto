@@ -45,47 +45,6 @@ const enqueue = (task) => new Promise((resolve, reject) => {
  */
 const commitThen = (onCommitted, onFailed) => db.run('COMMIT', (err) => (err ? onFailed(err) : onCommitted()));
 
-// [ENTERPRISE STOCK ENGINE] - Standalone helper for robust inventory sync
-const _adjustStockInternal = async (items, type = 'deduct') => {
-    const factor = type === 'deduct' ? -1 : 1;
-    for (const item of items) {
-        if (!item.id) continue;
-        await new Promise((res) => {
-            db.get("SELECT name, stock_quantity, variants FROM intelligent_product_catalog WHERE id = ?", [item.id], (err, product) => {
-                if (err || !product) { console.error(`[STOCK ENGINE] Product Not Found: ${item.id}`, err); return res(); }
-                
-                let newGlobal = (parseFloat(product.stock_quantity) || 0) + ((item.qty || 1) * factor);
-                let newVariants = product.variants;
-                if ((item.variant || item.variantName) && product.variants) {
-                    try {
-                        const vName = (item.variantName || item.variant).toString().trim();
-                        let vObj = parseJson(product.variants);
-                        let vItems = Array.isArray(vObj) ? vObj : (vObj.items || []);
-                        let matchFound = false;
-                        vItems = vItems.map((v, i) => {
-                            const dbVName = (v.name || (v.type && v.value ? `${v.type}: ${v.value}` : (v.value || v.type || v.sku || `Variant ${i + 1}`))).toString().trim();
-                            if (dbVName === vName) { 
-                                v.stock = (parseFloat(v.stock) || 0) + ((item.qty || 1) * factor); 
-                                matchFound = true; 
-                            }
-                            return v;
-                        });
-                        if (matchFound) {
-                            if (Array.isArray(vObj)) vObj = vItems; else vObj.items = vItems;
-                            newVariants = JSON.stringify(vObj);
-                            newGlobal = vItems.reduce((sum, v) => sum + (parseFloat(v.stock) || 0), 0);
-                        }
-                    } catch (e) { console.error("[STOCK ENGINE] Variant error", e); }
-                }
-                db.run("UPDATE intelligent_product_catalog SET stock_quantity = ?, variants = ? WHERE id = ?", [newGlobal, newVariants, item.id], () => {
-                    dbUtils.invalidateTenantCache('default').catch(() => {});
-                    res();
-                });
-            });
-        });
-    }
-};
-
 // Schema: PostgreSQL only, managed by backend/migrations (node-pg-migrate). The old SQLite driver and
 // its inline schema were removed in Phase B-4.
 
@@ -160,19 +119,6 @@ const dbUtils = {
                 }
             });
             stmt.finalize();
-        });
-    },
-    // Phase A-7: exact WhatsApp id only, and the status can only move forward (see
-    // core/messaging/message-store.js). The old version also matched LIKE '%stanza%' (several rows)
-    // and could move 'read' back to 'delivered'.
-    updateMessageStatus: (whatsappId, status) => {
-        return new Promise((resolve, reject) => {
-            if (!whatsappId) return resolve({ changes: 0 });
-            db.run('UPDATE messages SET status = ? WHERE whatsapp_id = ? AND message_status_rank(?) > message_status_rank(status)',
-                [status, whatsappId, status], function (err) {
-                    if (err) reject(err);
-                    else resolve({ changes: this.changes });
-                });
         });
     },
     getMessages: () => {
@@ -357,26 +303,6 @@ const dbUtils = {
             } catch (err) {
                 reject(err);
             }
-        });
-    },
-    bulkDeleteMessages: (ids) => {
-        return new Promise((resolve, reject) => {
-            if (!ids || ids.length === 0) return resolve({ success: true, deleted: 0 });
-            db.serialize(() => {
-                db.run('BEGIN TRANSACTION');
-                const placeholders = ids.map(() => '?').join(',');
-                db.run(`DELETE FROM messages WHERE id IN(${placeholders})`, ids, function (err) {
-                    if (err) {
-                        db.run('ROLLBACK');
-                        return reject(err);
-                    }
-                    const deletedCount = this.changes;
-                    db.run('COMMIT', (commitErr) => {
-                        if (commitErr) reject(commitErr);
-                        else resolve({ success: true, deleted: deletedCount });
-                    });
-                });
-            });
         });
     },
     updateMessageReaction: (whatsappId, reaction) => {
@@ -636,19 +562,6 @@ const dbUtils = {
             });
         });
     },
-    incrementCustomerSpent: (number, amount) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.run(
-                'UPDATE customers SET lifetime_value = lifetime_value + ?, lifecycle_stage = "customer" WHERE number = ?',
-                [amount, cleanNumber],
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ success: true, changes: this.changes });
-                }
-            );
-        });
-    },
 
     getConversationContext: (number, limit = 10) => {
         const cleanNumber = formatNumber(number);
@@ -726,16 +639,6 @@ const dbUtils = {
             });
         });
     },
-
-    updateCustomerSummary: (number, summary) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.run(`UPDATE customers SET ai_memory_summary = ?, last_summary_at = CURRENT_TIMESTAMP WHERE number = ?`, [summary, cleanNumber], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
     getCustomerByNumber: (number) => {
         const cleanNumber = formatNumber(number);
         return new Promise((resolve, reject) => {
@@ -769,23 +672,6 @@ const dbUtils = {
     updateCustomerTags: (id, tags) => {
         return new Promise((resolve, reject) => {
             db.run('UPDATE customers SET tags = ? WHERE id = ?', [tags, id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
-
-    updateCustomerAIStatus: (id, { ai_paused, handover_requested }) => {
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-            if (ai_paused !== undefined) { fields.push('ai_paused = ?'); params.push(ai_paused); }
-            if (handover_requested !== undefined) { fields.push('handover_requested = ?'); params.push(handover_requested); }
-            
-            if (fields.length === 0) return resolve({ success: true });
-            
-            params.push(id);
-            db.run(`UPDATE customers SET ${fields.join(', ')} WHERE id = ?`, params, function (err) {
                 if (err) reject(err);
                 else resolve({ success: true });
             });
@@ -1368,14 +1254,6 @@ ta.whatsapp_id, ta.status, ta.responded, ta.timestamp,
             });
         });
     },
-    deleteMessage: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM messages WHERE id = ?', [id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
 
     /**
      * getDeleteCandidates — Smart Bulk Delete query
@@ -1565,7 +1443,6 @@ ta.template_id,
             );
         });
     },
-
 
     /**
      * getScheduledCampaigns — Get all non-completed scheduled campaigns (for UI queue)
@@ -1853,7 +1730,6 @@ ta.template_id,
             });
         });
     },
-
 
     // ── App Settings ──────────────────────────────────────────────────────────
     getSetting: (key) => {
@@ -2890,58 +2766,6 @@ ta.template_id,
     },
 
     // Order Handlers
-
-    // Internal helper for production-grade stock adjustments
-    _adjustStockInternal: (items, type = 'deduct') => {
-        const factor = type === 'deduct' ? -1 : 1;
-        return Promise.all(items.map(item => {
-            // Logic: Deduct if new order item, return if cancelled/deleted. 
-            // Skip items that were merged (unless we are returning stock for the WHOLE order)
-            if (!item.id) return Promise.resolve();
-            
-            return new Promise((res) => {
-                db.get("SELECT name, stock_quantity, variants FROM intelligent_product_catalog WHERE id = ?", [item.id], (err, product) => {
-                    if (err || !product) {
-                        console.error(`[STOCK ENGINE] Product Not Found: ${item.id}`, err);
-                        return res();
-                    }
-
-                    let newGlobal = (parseFloat(product.stock_quantity) || 0) + ((item.qty || 1) * factor);
-                    let newVariants = product.variants;
-                    
-                    if ((item.variant || item.variantName) && product.variants) {
-                        try {
-                            const vName = (item.variantName || item.variant).toString().trim();
-                            let vObj = parseJson(product.variants);
-                            let vItems = Array.isArray(vObj) ? vObj : (vObj.items || []);
-                            
-                            let matchFound = false;
-                            vItems = vItems.map((v, i) => {
-                                const dbVName = (v.name || (v.type && v.value ? `${v.type}: ${v.value}` : (v.value || v.type || v.sku || `Variant ${i + 1}`))).toString().trim();
-                                if (dbVName === vName) {
-                                    v.stock = (parseFloat(v.stock) || 0) + ((item.qty || 1) * factor);
-                                    matchFound = true;
-                                }
-                                return v;
-                            });
-
-                            if (matchFound) {
-                                if (Array.isArray(vObj)) vObj = vItems; else vObj.items = vItems;
-                                newVariants = JSON.stringify(vObj);
-                                newGlobal = vItems.reduce((sum, v) => sum + (parseFloat(v.stock) || 0), 0);
-                            } else {
-                                console.warn(`[STOCK ENGINE] No Variant Match: "${vName}" for ${product.name}`);
-                            }
-                        } catch (e) { console.error("[STOCK ENGINE] Variant processing error", e); }
-                    }
-
-                    db.run("UPDATE intelligent_product_catalog SET stock_quantity = ?, variants = ? WHERE id = ?", [newGlobal, newVariants, item.id], () => res());
-                });
-            });
-        }));
-    },
-
-
     verifyOrder: (id, status) => {
         return new Promise((resolve, reject) => {
             db.run('UPDATE orders SET human_verified = ? WHERE id = ?', [status ? 1 : 0, id], function (err) {
@@ -2951,22 +2775,17 @@ ta.template_id,
         });
     },
 
-
     getCustomerByNumber: (number) => new Promise((resolve, reject) => {
         db.get('SELECT * FROM customers WHERE number = ?', [number], (err, row) => {
             if (err) reject(err); else resolve(row);
         });
     }),
 
-
-
     /**
      * AUTO-SUCCESSION ENGINE (Re-mastering)
      * Finds all orphaned 'pending' or 'processing' orders for a customer and 
      * collapses them into a single Master Order (the most recent one).
      */
-
-
 
     getOrders: (customer_number = null) => {
         return new Promise((resolve, reject) => {
@@ -3133,7 +2952,6 @@ ta.template_id,
         });
     }),
 
-
     appendOrderNote: (id, note) => new Promise((resolve, reject) => {
         db.run(`UPDATE orders SET order_notes = COALESCE(order_notes, '') || ? WHERE id = ?`, ["\n" + note, id], function(err) {
             if (err) reject(err); else resolve({ success: true, changes: this.changes });
@@ -3158,59 +2976,10 @@ ta.template_id,
         });
     }),
 
-    /**
-     * ITEM HARVESTER: Fetches all pending/processing orders for item consolidation.
-     * Unlike the financial engine, this ignores the is_debt_transferred flag.
-     */
-    getMergeableCandidates: (customerNumber, currentOrderId = 9999999) => new Promise((resolve, reject) => {
-        const query = `
-            SELECT * FROM orders 
-            WHERE customer_number = ? 
-            AND id < ? 
-            AND status IN ('pending', 'processing')
-            ORDER BY created_at ASC
-        `;
-        db.all(query, [customerNumber, currentOrderId], (err, rows) => {
-            if (err) reject(err); else resolve(rows || []);
-        });
-    }),
-
-    getTotalSettledByOrder: (masterOrderId) => new Promise((resolve, reject) => {
-        const query = `
-            SELECT SUM(amount) as total 
-            FROM order_payments 
-            WHERE notes LIKE ?
-        `;
-        db.get(query, [`%Settled via Order #${masterOrderId}%`], (err, row) => {
-            if (err) reject(err); else resolve(row?.total || 0);
-        });
-    }),
-
-    getOrdersByNoteContent: (content) => new Promise((resolve, reject) => {
-        const query = `SELECT * FROM orders WHERE order_notes LIKE ?`;
-        db.all(query, [`%${content}%`], (err, rows) => {
-            if (err) reject(err); else resolve(rows);
-        });
-    }),
-
-    addOrderLog: (orderId, action, fromStatus, toStatus, note) => new Promise((resolve, reject) => {
-        const query = `INSERT INTO order_logs (order_id, action, from_status, to_status, note) VALUES (?, ?, ?, ?, ?)`;
-        db.run(query, [orderId, action, fromStatus, toStatus, note], (err) => {
-            if (err) reject(err); else resolve();
-        });
-    }),
-
     getOrderLogs: (orderId) => new Promise((resolve, reject) => {
         const query = `SELECT * FROM order_logs WHERE order_id = ? ORDER BY timestamp DESC`;
         db.all(query, [orderId], (err, rows) => {
             if (err) reject(err); else resolve(rows);
-        });
-    }),
-
-    markDebtAsTransferred: (orderId, successorId) => new Promise((resolve, reject) => {
-        const query = `UPDATE orders SET is_debt_transferred = 1, debt_source_order_id = ? WHERE id = ?`;
-        db.run(query, [successorId, orderId], (err) => {
-            if (err) reject(err); else resolve();
         });
     }),
 
@@ -3320,14 +3089,6 @@ ta.template_id,
         });
     }),
 
-
-    appendCustomerNote: (number, note) => new Promise((resolve, reject) => {
-        db.run(`UPDATE customers SET funnel_notes = COALESCE(funnel_notes, '') || ? WHERE number = ?`, ["\n" + note, number], (err) => {
-            if (err) reject(err); else resolve();
-        });
-    }),
-
-
     /**
      * SMART PAYMENT ENGINE (Atomic & Linked)
      * Handles payment on an order, propagates it to the Successive Master if needed,
@@ -3345,7 +3106,6 @@ ta.template_id,
             );
         });
     },
-
 
     getIntelligenceStats: () => {
         return new Promise((resolve, reject) => {
@@ -3503,16 +3263,6 @@ ta.template_id,
             // Automatically re-enable 'error' or 'limit_exceeded' configs to try again
             // We only do this for statuses that might be temporary
             db.run(`UPDATE ai_api_configs SET status = 'active' WHERE status IN ('limit_exceeded', 'error')`, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
-
-    cleanupOutbox: (days = 3) => {
-        return new Promise((resolve, reject) => {
-            // Delete sent messages older than X days
-            db.run(`DELETE FROM outgoing_queue WHERE status = 'sent' AND created_at < date('now', '-${days} days')`, function (err) {
                 if (err) reject(err);
                 else resolve({ changes: this.changes });
             });
@@ -3954,8 +3704,6 @@ ta.template_id,
         });
     },
 
-
-
     getFinanceOverview: (startDate = null, endDate = null) => {
         return new Promise((resolve, reject) => {
             const dateFilter = startDate && endDate ? `AND created_at BETWEEN '${startDate} 00:00:00' AND '${endDate} 23:59:59'` : '';
@@ -4192,14 +3940,6 @@ ta.template_id,
         });
     },
 
-    getUniqueCustomerNumbersFromOrders: () => {
-        return new Promise((resolve, reject) => {
-            db.all('SELECT DISTINCT customer_number FROM orders', [], (err, rows) => {
-                if (err) reject(err); else resolve(rows || []);
-            });
-        });
-    },
-
     // ── Semantic Caching ──────────────────────────────────────────────────────────
     getCatalogVersionHash: () => {
         return new Promise((resolve) => {
@@ -4218,16 +3958,6 @@ ta.template_id,
             const now = new Date().toISOString();
             db.get('SELECT * FROM ai_response_cache WHERE query_hash = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1', [queryHash, now], (err, row) => {
                 if (err) reject(err); else resolve(row);
-            });
-        });
-    },
-
-    getCachedAIResponseByIntent: (intentKey, tenantId = 'default') => {
-        return new Promise((resolve) => {
-            const now = new Date().toISOString();
-            db.get('SELECT * FROM ai_response_cache WHERE intent_key = ? AND (tenant_id = ? OR tenant_id IS NULL) AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1', [intentKey, tenantId, now], (err, row) => {
-                if (err) return resolve(null);
-                resolve(row);
             });
         });
     },
@@ -4428,6 +4158,5 @@ ta.template_id,
 
     db: db
 };
-
 
 module.exports = dbUtils;

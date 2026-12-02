@@ -47,19 +47,6 @@ describe('WhatsApp Real-Time ACK & History Loading Pipeline', () => {
         expect(history.find(m => m.whatsappId === tempWaId)).toBeUndefined();
     });
 
-    test('4. db.updateMessageStatus matches the exact id only and never moves status backwards', async () => {
-        const shortStanza = realWaId.split('_').pop();
-        expect((await db.updateMessageStatus(shortStanza, 'delivered')).changes).toBe(0); // no LIKE matching
-
-        expect((await db.updateMessageStatus(realWaId, 'read')).changes).toBe(1);
-        expect((await db.updateMessageStatus(realWaId, 'delivered')).changes).toBe(0); // late, out-of-order ACK
-
-        const history = await db.getChatHistory(canonicalNumber, null, 10);
-        const msg = history.find(m => m.whatsappId === realWaId);
-        expect(msg.status).toBe('read');
-        expect(msg.ack).toBe(3);
-    });
-
     test('5. db.addMessage advances existing status from sent to read when history sync arrives', async () => {
         const syncWaId = `true_${canonicalNumber}@c.us_3EB0SYNC_${Date.now()}`;
 
