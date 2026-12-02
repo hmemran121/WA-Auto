@@ -1,7 +1,7 @@
 # NOW (read this first; ≤ 15 lines)
 
-- **Active step:** B-5 ✅; B-4.1–4.2 ✅ — **B-4.3** in progress: settings, media assets, WA account, templates ✅; next domain **groups** → read `docs/plan/B4.md` (only that file).
-- **Last code commit:** `2c14645` (B-4.3 templates; 541 tests + coverage green, live read OK).
+- **Active step:** B-5 ✅; B-4.1–4.2 ✅ — **B-4.3** in progress: settings, media assets, WA account, templates, groups ✅; next domain **customers** → read `docs/plan/B4.md` (only that file).
+- **Last code commit:** `58dd379` (B-4.3 groups; 548 tests + coverage green, live read OK).
 - **Waiting on the user:** nothing for B-4; live test of an AI auto-reply on a real chat (B-5 smoke).
 - **Blockers:** none. Phase C paused until the VPS exists.
 - **Rules / status / decisions:** `docs/REMEDIATION_HANDOFF.md` — read only when unsure of a rule.
