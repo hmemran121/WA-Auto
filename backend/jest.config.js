@@ -56,6 +56,8 @@ module.exports = {
         '!**/tests/**',
         '!**/jest.config.js',
         '!**/server.js',
+        // server.js's listen/startup block, moved out in B-5.4: binds the real port, never runs in tests
+        '!core/process/start-server.js',
     ],
     testTimeout: 30000,
     verbose: true,

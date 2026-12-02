@@ -57,7 +57,12 @@ describe('policy coverage (static)', () => {
     const known = new Set([...Object.keys(BROWSER_EVENTS), ...SERVICE_EVENTS, 'disconnect']);
 
     test('every event the hub listens for has a policy entry (otherwise it would be silently dropped)', () => {
-        const src = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+        // The hub handlers live in socket/ since B-5.4 (server.js is scanned too, for anything left there)
+        const root = path.join(__dirname, '../..');
+        const walk = (d) => fs.readdirSync(d, { withFileTypes: true })
+            .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
+        const src = [path.join(root, 'server.js'), ...walk(path.join(root, 'socket'))]
+            .map((f) => fs.readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '')).join('\n');
         const events = [...src.matchAll(/socket\.on\('([^']+)'/g)].map((m) => m[1]);
         expect(events.length).toBeGreaterThan(20);
         expect(events.filter((e) => !known.has(e))).toEqual([]);
