@@ -1378,6 +1378,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             onAssign={(userId) => workspace.assign(selectedKey || selectedChat, userId)}
                             onSnooze={(until, note) => workspace.snooze(selectedKey || selectedChat, until, note)}
                             notify={notify}
+                            summaryStamp={workspace.summaryStamps[selectedKey || selectedChat]}
                         />
 
                         {/* Messages Area */}

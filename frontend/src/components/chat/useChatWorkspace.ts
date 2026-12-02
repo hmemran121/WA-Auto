@@ -24,6 +24,7 @@ export const useChatWorkspace = ({ socket, selectedKey, patchConversation }: Opt
     const [reminders, setReminders] = useState<ChatReminder[]>([]);
     const [snoozedKeys, setSnoozedKeys] = useState<Set<string>>(new Set());
     const [transcripts, setTranscripts] = useState<Record<string, string>>({});
+    const [summaryStamps, setSummaryStamps] = useState<Record<string, number>>({});
     const selectedRef = useRef<string | null>(selectedKey);
     selectedRef.current = selectedKey;
     const patchRef = useRef(patchConversation);
@@ -82,6 +83,8 @@ export const useChatWorkspace = ({ socket, selectedKey, patchConversation }: Opt
         socket.on('agent_typing', onTyping);
         socket.on('chat_reminder_due', onReminder);
         socket.on('message_transcribed', onTranscribed);
+        const onSummary = (d: { chat_key: string }) => { if (d && d.chat_key) setSummaryStamps(prev => ({ ...prev, [d.chat_key]: Date.now() })); };
+        socket.on('conversation_summary_updated', onSummary);
         return () => {
             socket.off('conversation_updated', onUpdated);
             socket.off('chat_note_added', onNote);
@@ -89,6 +92,7 @@ export const useChatWorkspace = ({ socket, selectedKey, patchConversation }: Opt
             socket.off('agent_typing', onTyping);
             socket.off('chat_reminder_due', onReminder);
             socket.off('message_transcribed', onTranscribed);
+            socket.off('conversation_summary_updated', onSummary);
         };
     }, [socket]);
 
@@ -155,7 +159,7 @@ export const useChatWorkspace = ({ socket, selectedKey, patchConversation }: Opt
     const dismissReminder = useCallback((chatKey: string) => setReminders(prev => prev.filter(r => r.chat_key !== chatKey)), []);
 
     return {
-        agents, notes, typing, reminders, snoozedKeys, transcripts, setTranscripts,
+        agents, notes, typing, reminders, snoozedKeys, transcripts, setTranscripts, summaryStamps,
         notifyTyping, assign, snooze, addNote, deleteNote, dismissReminder,
     };
 };

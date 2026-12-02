@@ -88,6 +88,8 @@ beforeAll(async () => {
     managerSocket = await open({ token: await tokenFor('manager') });
     accountantSocket = await open({ token: await tokenFor('accountant') });
 
+    // business context comes from the vector index (embeddings over the network): not in tests
+    jest.spyOn(require('../../vector-service'), 'getUnifiedContext').mockResolvedValue('[CATALOG] ইলিশ মাছ ১২০০ টাকা/কেজি');
     jest.spyOn(aiService, 'executeAITask').mockImplementation(async (task, fn) => {
         const model = {
             generateContent: async (input) => ({ response: { text: () => fakeAnswer(task, input), usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } } }),
@@ -226,12 +228,61 @@ describe('chat AI (fake model)', () => {
         await accountant.post(`/api/conversations/${A}/ai/suggest`).send({}).expect(403);
     });
 
-    test('summary is stored on the conversation', async () => {
-        fakeAnswer = () => '• কাস্টমার ইলিশের দাম জানতে চেয়েছেন';
-        const res = await operator.post(`/api/conversations/${A}/ai/summary`).send({}).expect(200);
-        expect(res.body.summary).toBe('• কাস্টমার ইলিশের দাম জানতে চেয়েছেন');
-        const stored = (await operator.get(`/api/conversations/${A}/ai/summary`).expect(200)).body;
-        expect(stored.summary).toBe(res.body.summary);
+    test('summary: saved once, reused while nothing is new, updated with only the new messages', async () => {
+        await testQuery("INSERT INTO customers (name, number) VALUES ('Summary Test', $1) ON CONFLICT (number) DO NOTHING", [A]);
+        let prompts = [];
+        fakeAnswer = (task, input) => { prompts.push(String(input)); return '• কাস্টমার ইলিশের দাম জানতে চেয়েছেন'; };
+
+        let info = (await operator.get(`/api/conversations/${A}/ai/summary`).expect(200)).body;
+        expect(info.summary).toBeNull();
+        expect(info.newMessages).toBeGreaterThan(0);
+
+        const first = (await operator.post(`/api/conversations/${A}/ai/summary`).send({}).expect(200)).body;
+        expect(first).toMatchObject({ summary: '• কাস্টমার ইলিশের দাম জানতে চেয়েছেন', cached: false });
+        expect(prompts).toHaveLength(1);
+        // the auto-reply's long memory is the same summary
+        const mem = (await testQuery('SELECT ai_memory_summary FROM customers WHERE number = $1', [A])).rows[0];
+        expect(mem.ai_memory_summary).toBe(first.summary);
+
+        // nothing new -> no AI call
+        const again = (await operator.post(`/api/conversations/${A}/ai/summary`).send({}).expect(200)).body;
+        expect(again.cached).toBe(true);
+        expect(prompts).toHaveLength(1);
+        info = (await operator.get(`/api/conversations/${A}/ai/summary`).expect(200)).body;
+        expect(info).toMatchObject({ summary: first.summary, newMessages: 0 });
+
+        // one new message -> the update reads only that message plus the previous summary
+        await testQuery("INSERT INTO messages (number, text, type, status, timestamp) VALUES ($1, 'দুই কেজি দিন', 'received', 'received', NOW() + interval '1 second')", [A]);
+        expect((await operator.get(`/api/conversations/${A}/ai/summary`).expect(200)).body.newMessages).toBe(1);
+        fakeAnswer = (task, input) => { prompts.push(String(input)); return '• দুই কেজি ইলিশ চান'; };
+        const upd = (await operator.post(`/api/conversations/${A}/ai/summary`).send({}).expect(200)).body;
+        expect(upd).toMatchObject({ summary: '• দুই কেজি ইলিশ চান', cached: false });
+        expect(prompts[1]).toContain('PREVIOUS SUMMARY');
+        expect(prompts[1]).toContain('Customer: দুই কেজি দিন');
+        expect(prompts[1]).not.toContain('ইলিশের দাম কত?');
+
+        // force = rewrite from the chat
+        const forced = (await operator.post(`/api/conversations/${A}/ai/summary`).send({ force: true }).expect(200)).body;
+        expect(forced.cached).toBe(false);
+        expect(prompts[2]).not.toContain('PREVIOUS SUMMARY');
+    });
+
+    test('automation refreshes the summary every 10 new messages, not on every message', async () => {
+        const chatAi = require('../../core/messaging/chat-ai');
+        let calls = 0;
+        fakeAnswer = () => { calls += 1; return '• auto'; };
+        await testQuery("UPDATE conversations SET ai_summary = 'old', ai_summary_at = NOW() + interval '5 seconds' WHERE chat_key = $1", [A]);
+        for (let i = 0; i < 9; i += 1) {
+            await testQuery("INSERT INTO messages (number, text, type, status, timestamp) VALUES ($1, $2, 'received', 'received', NOW() + interval '10 seconds')", [A, `m${i}`]);
+        }
+        expect(await chatAi.autoSummarizeIfDue(A)).toBeNull();
+        expect(calls).toBe(0);
+        await testQuery("INSERT INTO messages (number, text, type, status, timestamp) VALUES ($1, 'm9', 'received', 'received', NOW() + interval '10 seconds')", [A]);
+        let notified = null;
+        const out = await chatAi.autoSummarizeIfDue(A, (o) => { notified = o; });
+        expect(out).toMatchObject({ summary: '• auto', cached: false });
+        expect(notified).toBeTruthy();
+        expect(calls).toBe(1);
     });
 
     test('voice note -> text is stored once and pushed to the chat', async () => {

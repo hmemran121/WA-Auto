@@ -1210,15 +1210,14 @@ io.on('connection', async (socket) => {
                             }
                         }
 
-                        // 📦 Infinite Memory: Check if summarization is needed (threshold: 15 messages)
-                        if (enhancedContext.rawCount >= 15) {
-                            setImmediate(async () => {
-                                try {
-                                    const newSummary = await aiService.summarizeHistory(enhancedContext.fullContext, enhancedContext.currentSummary);
-                                    await db.updateCustomerSummary(cleanFrom, newSummary);
-                                } catch(e) {
-                                    console.error('[BG-Summarize]', e);
-                                }
+                        // 📦 Long memory: the chat summary is refreshed in the background every
+                        // chatAi.AUTO_SUMMARY_EVERY new messages (the old check compared a 10-message
+                        // window with 15, so it never ran). The same summary is the staff "সারাংশ".
+                        {
+                            setImmediate(() => {
+                                chatAi.autoSummarizeIfDue(cleanFrom, (out) => {
+                                    emitToChat(io, 'conversation_summary_updated', { chat_key: cleanFrom, at: out.at, source: 'auto' });
+                                });
                             });
                         }
 
@@ -2112,15 +2111,23 @@ app.post('/api/conversations/:key/ai/suggest', async (req, res) => {
     } catch (e) { chatAiFail(res, e); }
 });
 
+// Saved summary + how many messages came after it (the button offers "view" or "regenerate")
 app.get('/api/conversations/:key/ai/summary', async (req, res) => {
     try {
-        const { rows } = await require('./core/database/db-pg').query('SELECT ai_summary, ai_summary_at FROM conversations WHERE chat_key = $1', [String(req.params.key)]);
-        res.json({ success: true, summary: rows[0] ? rows[0].ai_summary : null, at: rows[0] ? rows[0].ai_summary_at : null });
+        const st = await chatAi.summaryState(String(req.params.key));
+        res.json({ success: true, summary: st.summary, at: st.at, newMessages: st.newMessages });
     } catch (e) { workspaceFail(res, e); }
 });
 
+// { force: true } = rewrite from the whole recent chat; otherwise update the saved summary with the
+// new messages only (no AI call when nothing is new)
 app.post('/api/conversations/:key/ai/summary', async (req, res) => {
-    try { res.json({ success: true, ...(await chatAi.summarize({ chatKey: String(req.params.key) })) }); } catch (e) { chatAiFail(res, e); }
+    try {
+        const key = String(req.params.key);
+        const out = await chatAi.summarize({ chatKey: key, force: !!(req.body && req.body.force) });
+        if (!out.cached) emitToChat(io, 'conversation_summary_updated', { chat_key: key, at: out.at, source: 'manual' });
+        res.json({ success: true, ...out });
+    } catch (e) { chatAiFail(res, e); }
 });
 
 app.post('/api/messages/:id/transcribe', async (req, res) => {

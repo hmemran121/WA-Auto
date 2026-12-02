@@ -27,12 +27,13 @@ class ChatAiError extends Error {
     constructor(message, status = 400) { super(message); this.status = status; }
 }
 
-/** Last N messages of a chat, oldest first, as "Customer: …" / "Staff: …" lines. */
-const chatTranscript = async (chatKey, limit) => {
+/** Last N messages of a chat (optionally only those after `since`), oldest first, as "Customer: …" / "Staff: …" lines. */
+const chatTranscript = async (chatKey, limit, since = null) => {
     const { rows } = await query(
         `SELECT type, text, media_type, metadata, timestamp FROM messages
-          WHERE number = $1 ORDER BY timestamp DESC NULLS LAST, id DESC LIMIT $2`,
-        [String(chatKey), limit]
+          WHERE number = $1 AND ($3::timestamptz IS NULL OR timestamp > $3::timestamptz)
+          ORDER BY timestamp DESC NULLS LAST, id DESC LIMIT $2`,
+        [String(chatKey), limit, since]
     );
     return rows.reverse().map((m) => {
         const who = m.type === 'received' ? 'Customer' : 'Staff';
@@ -91,25 +92,83 @@ ${transcript}`;
 };
 
 // ── Summary ────────────────────────────────────────────────────────────────────────────────
-const summarize = async ({ chatKey }) => {
-    const transcript = await chatTranscript(chatKey, HISTORY_FOR_SUMMARY);
-    if (!transcript) throw new ChatAiError('This chat has no messages yet');
-    const summary = await aiService.executeAITask('chat_summary', async (model) => {
-        const prompt = `Summarise this WhatsApp sales chat for a staff member who is taking it over.
+/**
+ * The saved summary of a chat and how many messages arrived after it.
+ * @returns {Promise<{ summary: string|null, at: string|null, newMessages: number }>}
+ */
+const summaryState = async (chatKey) => {
+    const key = String(chatKey);
+    const { rows } = await query('SELECT ai_summary, ai_summary_at FROM conversations WHERE chat_key = $1', [key]);
+    const summary = rows[0] ? rows[0].ai_summary : null;
+    const at = rows[0] ? rows[0].ai_summary_at : null;
+    const cnt = await query(
+        'SELECT count(*)::int AS n FROM messages WHERE number = $1 AND ($2::timestamptz IS NULL OR timestamp > $2::timestamptz)',
+        [key, summary ? at : null]
+    );
+    return { summary: summary || null, at: summary ? at : null, newMessages: cnt.rows[0].n };
+};
+
+/**
+ * One cumulative summary per chat, used by staff AND as the auto-reply's long memory.
+ * With a saved summary only the messages after it are read, and the AI updates the old summary
+ * (older facts are kept without re-reading the whole chat). Nothing new since the last summary and
+ * no `force` -> the saved one is returned without an AI call.
+ */
+const summarize = async ({ chatKey, force = false, source = 'manual' }) => {
+    const key = String(chatKey);
+    const state = await summaryState(key);
+    if (state.summary && state.newMessages === 0 && !force) {
+        return { summary: state.summary, at: state.at, cached: true, newMessages: 0 };
+    }
+    const incremental = !!state.summary && !force;
+    const transcript = await chatTranscript(key, HISTORY_FOR_SUMMARY, incremental ? state.at : null);
+    if (!transcript) {
+        if (state.summary) return { summary: state.summary, at: state.at, cached: true, newMessages: 0 };
+        throw new ChatAiError('This chat has no messages yet');
+    }
+    const summary = await aiService.executeAITask(source === 'auto' ? 'chat_summary_auto' : 'chat_summary', async (model) => {
+        const prompt = `${incremental ? 'Update the PREVIOUS SUMMARY of' : 'Summarise'} this WhatsApp sales chat for a staff member who is taking it over.
 Write in Bangla. 3 to 6 short bullet points ("• "), most important first:
 who the customer is, what they want, products/quantities and prices already quoted, order/payment/delivery status,
 and what is still open (what the staff member should do next). No greetings, no filler.
-
-CHAT (oldest first):
+${incremental ? 'Keep facts from the previous summary that are still true; replace what the new messages changed.\n\nPREVIOUS SUMMARY:\n' + state.summary + '\n\nNEW MESSAGES SINCE THEN (oldest first):' : 'CHAT (oldest first):'}
 ${transcript}`;
         const result = await model.generateContent(prompt);
-        return { finalOutput: result.response.text().trim(), ...usage(result), metadata: { customer_number: chatKey, query: 'chat_summary' } };
+        return { finalOutput: result.response.text().trim(), ...usage(result), metadata: { customer_number: key, query: source === 'auto' ? 'chat_summary_auto' : 'chat_summary' } };
     });
     const { rows } = await query(
-        `UPDATE conversations SET ai_summary = $2, ai_summary_at = NOW() WHERE chat_key = $1 RETURNING ai_summary_at`,
-        [String(chatKey), summary]
+        `INSERT INTO conversations (chat_key, kind, ai_summary, ai_summary_at) VALUES ($1, 'direct', $2, NOW())
+         ON CONFLICT (chat_key) DO UPDATE SET ai_summary = EXCLUDED.ai_summary, ai_summary_at = EXCLUDED.ai_summary_at
+         RETURNING ai_summary_at`,
+        [key, summary]
     );
-    return { summary, at: rows[0] ? rows[0].ai_summary_at : new Date().toISOString() };
+    // the auto-reply reads customers.ai_memory_summary as its long memory: keep them the same
+    if (/^\d{6,}$/.test(key)) {
+        await query('UPDATE customers SET ai_memory_summary = $2, last_summary_at = NOW() WHERE number = $1', [key, summary]);
+    }
+    return { summary, at: rows[0].ai_summary_at, cached: false, newMessages: 0 };
+};
+
+// While the auto-reply handles a chat, its summary is refreshed in the background every
+// AUTO_SUMMARY_EVERY new messages (one AI call per batch, never per message).
+const AUTO_SUMMARY_EVERY = 10;
+const autoInFlight = new Set();
+const autoSummarizeIfDue = async (chatKey, onDone = null) => {
+    const key = String(chatKey);
+    if (autoInFlight.has(key)) return null;
+    autoInFlight.add(key);
+    try {
+        const state = await summaryState(key);
+        if (state.newMessages < AUTO_SUMMARY_EVERY) return null;
+        const out = await summarize({ chatKey: key, source: 'auto' });
+        if (onDone && !out.cached) onDone(out);
+        return out;
+    } catch (e) {
+        console.error('[ChatAI] auto summary failed:', e.message);
+        return null;
+    } finally {
+        autoInFlight.delete(key);
+    }
 };
 
 // ── Voice note -> text ─────────────────────────────────────────────────────────────────────
@@ -163,4 +222,4 @@ ${transcript}`;
     });
 };
 
-module.exports = { ChatAiError, chatTranscript, parseJson, suggestReplies, summarize, transcribe, extractOrder };
+module.exports = { ChatAiError, chatTranscript, parseJson, suggestReplies, summaryState, summarize, autoSummarizeIfDue, AUTO_SUMMARY_EVERY, transcribe, extractOrder };

@@ -210,24 +210,40 @@ interface BarProps {
     onAssign: (userId: string | null) => Promise<any>;
     onSnooze: (until: string | null, note?: string) => Promise<any>;
     notify: (type: 'success' | 'error', message: string) => void;
+    /** changes when the summary of this chat was regenerated elsewhere (automation / another staff) */
+    summaryStamp?: string | number;
 }
 
+interface SummaryInfo { summary: string | null; at: string | null; newMessages: number }
+const fmtWhen = (at: string | null) => at ? new Date(at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+
 export const ChatWorkspaceBar: React.FC<BarProps> = ({
-    chatKey, isCustomerChat, assignedTo, assigneeName, snoozedUntil, agents, me, canAssignOthers, canCreateOrders, onAssign, onSnooze, notify,
+    chatKey, isCustomerChat, assignedTo, assigneeName, snoozedUntil, agents, me, canAssignOthers, canCreateOrders, onAssign, onSnooze, notify, summaryStamp,
 }) => {
-    const [menu, setMenu] = useState<'assign' | 'snooze' | null>(null);
-    const [summary, setSummary] = useState<{ text: string; at: string | null } | null>(null);
+    const [menu, setMenu] = useState<'assign' | 'snooze' | 'summary' | null>(null);
+    const [info, setInfo] = useState<SummaryInfo | null>(null);
+    const [showSummary, setShowSummary] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
     const [custom, setCustom] = useState('');
     const [snoozeNote, setSnoozeNote] = useState('');
     const ref = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        setSummary(null); setMenu(null);
-        apiFetch(`/api/conversations/${encodeURIComponent(chatKey)}/ai/summary`).then(r => r.json()).then(d => {
-            if (d.success && d.summary) setSummary({ text: d.summary, at: d.at });
-        }).catch(() => {});
-    }, [chatKey]);
+    const loadInfo = () => apiFetch(`/api/conversations/${encodeURIComponent(chatKey)}/ai/summary`)
+        .then(r => r.json())
+        .then(d => { if (d.success) setInfo({ summary: d.summary, at: d.at, newMessages: d.newMessages || 0 }); })
+        .catch(() => {});
+
+    // the saved summary is only fetched here, never shown or regenerated on its own
+    useEffect(() => { setInfo(null); setShowSummary(false); setMenu(null); loadInfo(); }, [chatKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (summaryStamp) loadInfo(); }, [summaryStamp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const generate = (force: boolean) => run('summary', async () => {
+        const d = await chatAiCall(`/api/conversations/${encodeURIComponent(chatKey)}/ai/summary`, { force });
+        setInfo({ summary: d.summary, at: d.at, newMessages: 0 });
+        setShowSummary(true);
+        setMenu(null);
+        if (d.cached) notify('success', 'নতুন কোনো মেসেজ নেই — আগের সারাংশই দেখানো হলো');
+    });
 
     useEffect(() => {
         if (!menu) return;
@@ -326,18 +342,52 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
 
             <div className="flex-1" />
 
-            {/* AI: summary + order draft (on demand) */}
-            <button
-                onClick={() => run('summary', async () => {
-                    const d = await chatAiCall(`/api/conversations/${encodeURIComponent(chatKey)}/ai/summary`);
-                    setSummary({ text: d.summary, at: d.at });
-                })}
-                disabled={busy === 'summary'}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 disabled:opacity-60"
-                title="AI দিয়ে চ্যাটের সারাংশ"
-            >
-                {busy === 'summary' ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />} সারাংশ
-            </button>
+            {/* AI: summary (view saved / update / regenerate) + order draft (on demand) */}
+            <div className="relative">
+                <button
+                    onClick={() => { if (menu !== 'summary') loadInfo(); setMenu(menu === 'summary' ? null : 'summary'); }}
+                    disabled={busy === 'summary'}
+                    className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 disabled:opacity-60"
+                    title={info?.summary ? `সংরক্ষিত সারাংশ আছে (${fmtWhen(info.at)})` : 'AI দিয়ে চ্যাটের সারাংশ'}
+                >
+                    {busy === 'summary' ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />} সারাংশ
+                    {info?.summary && (
+                        <span className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-white ${info.newMessages > 0 ? 'bg-amber-400' : 'bg-violet-500'}`}></span>
+                    )}
+                </button>
+                {menu === 'summary' && (
+                    <div className="absolute top-full right-0 mt-1 w-72 bg-white rounded-xl shadow-xl border border-gray-100 p-1.5 z-50">
+                        {info?.summary ? (
+                            <>
+                                <button
+                                    onClick={() => { setShowSummary(true); setMenu(null); }}
+                                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50"
+                                >
+                                    <div className="text-xs font-bold text-gray-800">📄 আগের সারাংশ দেখুন</div>
+                                    <div className="text-[10px] text-gray-500 mt-0.5">
+                                        {fmtWhen(info.at)} · {info.newMessages > 0 ? `এরপর ${info.newMessages}টা নতুন মেসেজ এসেছে` : 'এরপর নতুন কোনো মেসেজ নেই'}
+                                    </div>
+                                </button>
+                                {info.newMessages > 0 && (
+                                    <button onClick={() => generate(false)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50">
+                                        <div className="text-xs font-bold text-violet-700">✨ নতুন মেসেজ যোগ করে আপডেট করুন</div>
+                                        <div className="text-[10px] text-gray-500 mt-0.5">শুধু নতুন {info.newMessages}টা মেসেজ পড়ে আগের সারাংশ হালনাগাদ হবে</div>
+                                    </button>
+                                )}
+                                <button onClick={() => generate(true)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-50">
+                                    <div className="text-xs font-bold text-gray-700">🔄 পুরো চ্যাট থেকে নতুন করে তৈরি</div>
+                                    <div className="text-[10px] text-gray-500 mt-0.5">আগের সারাংশ বাদ দিয়ে শেষ মেসেজগুলো থেকে আবার লিখবে</div>
+                                </button>
+                            </>
+                        ) : (
+                            <button onClick={() => generate(false)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50">
+                                <div className="text-xs font-bold text-violet-700">✨ সারাংশ তৈরি করুন</div>
+                                <div className="text-[10px] text-gray-500 mt-0.5">এই চ্যাটের এখনো কোনো সারাংশ নেই। AI অটো-রিপ্লাই চালু থাকলে প্রতি ১০টা মেসেজ পরপর নিজেই তৈরি হয়।</div>
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
             {isCustomerChat && canCreateOrders && (
                 <button
                     onClick={() => run('order', async () => {
@@ -352,13 +402,18 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
                 </button>
             )}
 
-            {summary && (
+            {showSummary && info?.summary && (
                 <div className="w-full mt-1 p-3 rounded-xl bg-violet-50/70 border border-violet-100 text-xs text-gray-700 whitespace-pre-line relative">
-                    <button onClick={() => setSummary(null)} className="absolute top-2 right-2 text-gray-400 hover:text-gray-600"><X size={13} /></button>
+                    <button onClick={() => setShowSummary(false)} className="absolute top-2 right-2 text-gray-400 hover:text-gray-600"><X size={13} /></button>
                     <div className="text-[10px] font-black uppercase tracking-widest text-violet-500 mb-1">
-                        AI সারাংশ{summary.at ? ` · ${new Date(summary.at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
+                        AI সারাংশ · {fmtWhen(info.at)}
                     </div>
-                    {summary.text}
+                    {info.summary}
+                    {info.newMessages > 0 && (
+                        <button onClick={() => generate(false)} disabled={busy === 'summary'} className="mt-2 block text-[11px] font-bold text-violet-700 hover:underline disabled:opacity-60">
+                            এরপর {info.newMessages}টা নতুন মেসেজ — আপডেট করুন
+                        </button>
+                    )}
                 </div>
             )}
         </div>
