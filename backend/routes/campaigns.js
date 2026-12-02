@@ -1,0 +1,230 @@
+/**
+ * Scheduled campaigns.
+ * Moved out of server.js unchanged (Phase B-5: route modules). Everything it needs comes in `ctx`.
+ */
+'use strict';
+
+module.exports = function register(app, ctx) {
+    const { CampaignService, db, getActiveExecutionState, io, pausedProcesses,
+        setCampaignPaused, } = ctx;
+
+    // ─── Scheduled Campaigns APIs ───────────────────────────────────────────────────────────────
+
+    /**
+     * POST /api/campaigns/schedule
+     * Create a new scheduled campaign.
+     * Body: { name, message, target_type, target_id, target_name, scheduled_at, total_recipients }
+     */
+    app.post('/api/campaigns/schedule', async (req, res) => {
+        const { name, message, target_type, target_id, target_name, scheduled_at, total_recipients, template_id } = req.body;
+
+        if (!name || !message || !target_type || !target_id || !scheduled_at) {
+            return res.status(400).json({
+                error: 'name, message, target_type, target_id, and scheduled_at are required'
+            });
+        }
+        if (!['contact', 'group'].includes(target_type)) {
+            return res.status(400).json({ error: 'target_type must be "contact" or "group"' });
+        }
+
+        // Ensure scheduled_at is in the future
+        const scheduledDate = new Date(scheduled_at);
+        if (isNaN(scheduledDate.getTime()) || scheduledDate <= new Date()) {
+            return res.status(400).json({ error: 'scheduled_at must be a valid future datetime' });
+        }
+
+        try {
+            const result = await db.createScheduledCampaign({
+                name,
+                message,
+                target_type,
+                target_id,
+                target_name: target_name || null,
+                scheduled_at: scheduledDate.toISOString(),
+                total_recipients: total_recipients || 0,
+                template_id: template_id || null,
+                delayMin: req.body.delayMin,
+                delayMax: req.body.delayMax,
+                execution_windows: req.body.executionWindows,
+                respect_execution_windows: req.body.respectExecutionWindows !== undefined ? (req.body.respectExecutionWindows ? 1 : 0) : 1
+            });
+            io.emit('scheduled_campaigns_changed');
+            res.json({ success: true, id: result.id });
+        } catch (err) {
+            console.error('[Hub] Schedule campaign error:', err.message);
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * GET /api/campaigns/scheduled
+     * Returns all pending/running scheduled campaigns.
+     */
+    app.get('/api/campaigns/scheduled', async (req, res) => {
+        try {
+            const showAll = req.query.all === 'true';
+            const campaigns = await db.getScheduledCampaigns(showAll);
+            res.json({ success: true, campaigns });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * GET /api/campaigns/scheduled/:id/details
+     * Returns individual message logs for a specific campaign.
+     */
+    app.get('/api/campaigns/scheduled/:id/details', async (req, res) => {
+        try {
+            const messages = await db.getCampaignMessages(req.params.id);
+            res.json({ success: true, messages });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    app.get('/api/campaigns/active-execution', (req, res) => {
+        const state = getActiveExecutionState();
+        res.json({ success: true, execution: state });
+    });
+
+    /**
+     * PATCH /api/campaigns/scheduled/:id/cancel
+     * Cancel a pending scheduled campaign.
+     */
+    app.patch('/api/campaigns/scheduled/:id/cancel', async (req, res) => {
+        try {
+            const result = await db.cancelScheduledCampaign(req.params.id);
+            if (result.success) {
+                io.emit('scheduled_campaigns_changed');
+                res.json({ success: true });
+            } else {
+                res.status(409).json({ error: 'Campaign cannot be cancelled (not in pending state)' });
+            }
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * PATCH /api/campaigns/scheduled/:id/pause
+     */
+    app.patch('/api/campaigns/scheduled/:id/pause', async (req, res) => {
+        try {
+            const id = String(req.params.id);
+            const result = await db.toggleScheduledCampaignPause(id, true);
+            if (result.success) {
+                pausedProcesses.set(id, true); // Notify CampaignService engine
+                setCampaignPaused(id, true);  // Notify Scheduler engine
+                io.emit('scheduled_campaigns_changed');
+                io.emit('execution_state_changed', { campaignId: id, state: 'paused' });
+                res.json({ success: true });
+            } else {
+                res.status(409).json({ error: 'Campaign cannot be paused' });
+            }
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * PATCH /api/campaigns/scheduled/:id
+     * Update a pending scheduled campaign (e.g. message or next scheduled time).
+     */
+    app.patch('/api/campaigns/scheduled/:id', async (req, res) => {
+        try {
+            const { message, scheduled_at } = req.body;
+            const result = await db.updateScheduledCampaign(req.params.id, { message, scheduled_at });
+
+            if (result.success) {
+                io.emit('scheduled_campaigns_changed');
+                res.json({ success: true });
+            } else {
+                res.status(409).json({ error: result.error || 'Update failed' });
+            }
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    app.patch('/api/campaigns/scheduled/:id/resume', async (req, res) => {
+        try {
+            const id = String(req.params.id);
+            const additionalMinutes = parseInt(req.body.additional_minutes) || 0;
+
+            // Prevents redundant resumes if already in the middle of a resume/running
+            const currentCampaign = await db.getScheduledCampaignById(id);
+            if (currentCampaign && currentCampaign.status !== 'paused') {
+                return res.json({ success: true, message: 'Campaign is not paused' });
+            }
+
+            const result = await db.resumeScheduledCampaign(id, additionalMinutes);
+            if (result.success) {
+                pausedProcesses.delete(id); // Notify CampaignService engine
+                setCampaignPaused(id, false); // Notify Scheduler engine
+                io.emit('scheduled_campaigns_changed');
+                io.emit('execution_state_changed', { campaignId: id, state: 'running' });
+                res.json({ success: true, newScheduledAt: result.newScheduledAt });
+            } else {
+                res.status(409).json({ error: result.error || 'Campaign cannot be resumed' });
+            }
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * DELETE /api/campaigns/scheduled/:id
+     * Hard delete a cancelled/completed/failed campaign from the queue.
+     */
+    app.delete('/api/campaigns/scheduled/:id', async (req, res) => {
+        try {
+            const result = await db.deleteScheduledCampaign(req.params.id);
+            if (result.success) {
+                io.emit('scheduled_campaigns_changed');
+                res.json({ success: true });
+            } else {
+                res.status(409).json({ error: 'Campaign cannot be deleted (must be cancelled/completed/failed first)' });
+            }
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * GET /api/settings/scheduler
+     * Returns current scheduler delay settings.
+     */
+    app.get('/api/settings/scheduler', async (req, res) => {
+        try {
+            const settings = await db.getAllSettings();
+            res.json({
+                success: true,
+                delayMinMs: parseInt(settings.scheduler_delay_min_ms || '8000', 10),
+                delayMaxMs: parseInt(settings.scheduler_delay_max_ms || '15000', 10),
+            });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * PATCH /api/settings/scheduler
+     * Updates scheduler delay settings.
+     */
+    app.patch('/api/settings/scheduler', async (req, res) => {
+        try {
+            const { delayMinMs, delayMaxMs } = req.body;
+            await db.setSetting('scheduler_delay_min_ms', delayMinMs);
+            await db.setSetting('scheduler_delay_max_ms', delayMaxMs);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * GET /api/settings
+     * Fetch all application settings
+     */
+};
