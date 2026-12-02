@@ -47,6 +47,8 @@ module.exports = {
         './core/payments/': { lines: 92, functions: 95, branches: 80 },
         './core/messaging/': { lines: 92, functions: 92, branches: 70 },
         './core/auth/': { lines: 86, functions: 95, branches: 67 },
+        // B-4 repositories replace db.js: every port arrives with its tests (100% at 4.2)
+        './core/repositories/': { lines: 95, functions: 95, branches: 85 },
     },
     collectCoverageFrom: [
         'core/**/*.js',
