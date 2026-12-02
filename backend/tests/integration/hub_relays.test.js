@@ -224,6 +224,35 @@ describe('browser commands relayed to the worker', () => {
     });
 });
 
+describe('service_new_message -> AI auto-reply (B-5.5 wiring, fake model)', () => {
+    test('with AI on, an incoming direct message is answered through the outbox', async () => {
+        const db = require('../../db');
+        const aiService = require('../../ai-service');
+        const vectorService = require('../../vector-service');
+        const spies = [
+            jest.spyOn(db, 'getBusinessProfile').mockResolvedValue({ ai_auto_reply_enabled: 'true', company_name: 'Test Shop' }),
+            jest.spyOn(db, 'getCustomerAIStatus').mockResolvedValue({ ai_paused: 0 }),
+            jest.spyOn(db, 'getCachedAIResponse').mockResolvedValue(null),
+            jest.spyOn(vectorService, 'generateEmbedding').mockResolvedValue(null),
+            jest.spyOn(vectorService, 'getSemanticCachedResponse').mockResolvedValue(null),
+            jest.spyOn(vectorService, 'getUnifiedContextWithEmb').mockResolvedValue('ctx'),
+            jest.spyOn(vectorService, 'setSemanticCachedResponse').mockResolvedValue(),
+            jest.spyOn(aiService, 'generateAutoReply').mockResolvedValue({ reply: 'fake model reply', handover: false, action: null }),
+        ];
+        const queued = new Promise((resolve) => {
+            spies.push(jest.spyOn(db, 'addOutgoingQueue').mockImplementation(async (chatId, text) => { resolve({ chatId, text }); }));
+        });
+        try {
+            worker.emit('service_new_message', { from: `${SENT_TO}@c.us`, text: 'hello shop', whatsappId: 'false_hub_ai_in_1', notifyName: 'AI Test' });
+            const out = await Promise.race([queued, sleep(6000).then(() => null)]);
+            expect(out).toEqual({ chatId: `${SENT_TO}@c.us`, text: 'fake model reply' });
+            expect(aiService.generateAutoReply).toHaveBeenCalledWith(expect.objectContaining({ userMessage: 'hello shop', businessName: 'Test Shop' }));
+        } finally {
+            spies.forEach((s) => s.mockRestore());
+        }
+    });
+});
+
 describe('process relays from the worker', () => {
     test('process_start / process_update / process_end / scheduled_campaign_update reach browsers', async () => {
         const got = Promise.all([

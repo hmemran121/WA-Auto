@@ -1,0 +1,288 @@
+'use strict';
+/**
+ * AI auto-reply for an incoming direct WhatsApp message (Phase B-5.5). Moved out of the
+ * service_new_message handler unchanged; the handler calls runAutoReply() once per stored message.
+ *
+ * Order: guards (AI on, customer not paused, text, never groups) -> handover request -> system task ->
+ * cache layers (exact hash, semantic vector) -> context + model reply -> handover / intel / auto summary
+ * -> PLACE_ORDER becomes an order DRAFT (B-3) -> intent media -> reply queued in the outbox after a
+ * human-like delay. Any error queues the message for the AI retry worker.
+ *
+ * deps: { db, aiService, vectorService, chatAi, webPush, emitToChat, io, createAiDraft, draftReplyText,
+ *         phoneFormatter, debugLog, setTimeout?, setImmediate? } (timers are injectable for tests)
+ */
+const crypto = require('crypto'); // node:crypto: the global `crypto` is WebCrypto, which has no createHash
+const languageNeutralParser = require('../../utils/languageNeutralParser');
+
+// 🔒 GUARD 2: Specific keyword check for MANUAL handover request
+const HANDOVER_PATTERN = /(talk to human|agent|মানুষ|অধিকার|মালিক|human|customer care)/i;
+const HANDOVER_TITLE = '🙋 কাস্টমার মানুষের সাথে কথা বলতে চান';
+const ORDER_NOT_UNDERSTOOD = 'আপনার অর্ডারের পণ্যগুলো ঠিক বুঝতে পারিনি। অনুগ্রহ করে পণ্যের নাম ও পরিমাণ আরেকবার লিখবেন? আমাদের টিমও আপনার সাথে যোগাযোগ করবে।';
+const ORDER_RECEIVED = 'ধন্যবাদ! আপনার অর্ডারের অনুরোধ পেয়েছি। আমাদের টিম যাচাই করে শীঘ্রই মোট বিলসহ মেমো পাঠাবে।';
+
+const isHandoverRequest = (text) => HANDOVER_PATTERN.test(text);
+
+const normalizeQuery = (text) => text.trim().toLowerCase()
+    .replace(/[?।!]/g, '')
+    .replace(/\s+/g, ' ');
+
+/** Marks the chat for a human and alerts staff (socket + push). */
+const raiseHandover = async (deps, number, name) => {
+    const { db, emitToChat, io, webPush } = deps;
+    await db.updateCustomerAIStatusByNumber(number, { handover_requested: 1 });
+    emitToChat(io, 'handover_alert', { number, name });
+    webPush.notify(null, { type: 'handover', chatKey: number, tag: `handover-${number}`, title: HANDOVER_TITLE, body: name || number }).catch(() => {});
+};
+
+/** Layer 1: exact cache by the hash of the normalized question. */
+const exactCache = async (deps, normalizedQuery) => {
+    const { db } = deps;
+    const queryHash = crypto.createHash('sha256').update(normalizedQuery).digest('hex');
+    let cachedResponse = null;
+    try {
+        cachedResponse = await db.getCachedAIResponse(queryHash);
+    } catch (e) {}
+    // The similarity threshold setting is read here as before (the semantic lookup uses its own default)
+    try {
+        await db.getSetting('cache_similarity_threshold');
+    } catch (e) {}
+    return cachedResponse;
+};
+
+/**
+ * Layer 2: universal vector semantic cache (active for all messages except dynamic maths and personal
+ * context). Returns { cachedResponse, queryEmbedding }; the embedding is reused for the model context.
+ */
+const semanticCache = async (deps, text, normalizedQuery, queryAnalysis) => {
+    const { vectorService } = deps;
+    let queryEmbedding = null;
+    if (queryAnalysis.isDynamicMath || queryAnalysis.isContextDependent) return { cachedResponse: null, queryEmbedding };
+    try {
+        queryEmbedding = await vectorService.generateEmbedding(normalizedQuery);
+        const semanticHit = await vectorService.getSemanticCachedResponse(text, null, 'default', queryEmbedding);
+        if (semanticHit) {
+            return { cachedResponse: { response_text: typeof semanticHit === 'string' ? semanticHit : JSON.stringify(semanticHit) }, queryEmbedding };
+        }
+    } catch (e) { console.error('[Cache] Semantic Error:', e.message); }
+    return { cachedResponse: null, queryEmbedding };
+};
+
+/** A cache row becomes the same shape as a model result. */
+const fromCache = (cachedResponse) => {
+    try {
+        const parsedHit = JSON.parse(cachedResponse.response_text);
+        return { reply: parsedHit.reply || cachedResponse.response_text, handover: false, action: null, intel: parsedHit.intel || null, cached: true };
+    } catch (e) {
+        return { reply: cachedResponse.response_text, handover: false, action: null, cached: true };
+    }
+};
+
+/** Layer 3: full model reply; static FAQ answers are written to the semantic cache. */
+const generateReply = async (deps, { text, from, profile, enhancedContext, queryEmbedding, queryAnalysis }) => {
+    const { aiService, vectorService } = deps;
+    const contextStr = await vectorService.getUnifiedContextWithEmb(text, from, queryEmbedding);
+    const aiResult = await aiService.generateAutoReply({
+        context: contextStr,
+        history: enhancedContext.fullContext,
+        userMessage: text,
+        businessName: profile.company_name,
+        customerNumber: from,
+    });
+
+    // Save to Cache if it's a static FAQ browsing query
+    if (aiResult && aiResult.reply && !aiResult.action && queryAnalysis.isStaticFAQ) {
+        try {
+            const detectedIntent = aiResult.detected_intent || (aiResult.intel ? aiResult.intel.detected_intent : 'GENERAL');
+            await vectorService.setSemanticCachedResponse(text, detectedIntent, aiResult, 'default');
+        } catch (e) { console.error('[Cache] Save Error:', e.message); }
+    }
+    return aiResult;
+};
+
+/** 🧠 CRM intel + behavioural scores (bargaining raises price sensitivity, engagement raises interest). */
+const syncIntel = async (deps, cleanFrom, text, intel) => {
+    const { db, io } = deps;
+    try {
+        await db.updateCustomerIntel(cleanFrom, intel);
+        const customer = await db.getCustomerByNumber(cleanFrom);
+        let interestScore = customer ? (customer.interest_score || 0) : 0;
+        let sensitivityScore = customer ? (customer.price_sensitivity_score || 0) : 0;
+
+        if (intel.tags?.some((t) => /bargain|discount|cheap|price/i.test(t))) {
+            sensitivityScore = Math.min(100, sensitivityScore + 15);
+        }
+        if (text.length > 20) interestScore = Math.min(100, interestScore + 5);
+        if (intel.lifecycle_stage === 'opportunity') interestScore = Math.min(100, interestScore + 10);
+
+        await db.updateCustomerMetrics(cleanFrom, { interest_score: interestScore, price_sensitivity_score: sensitivityScore });
+        io.emit('contact_updated', {
+            number: cleanFrom,
+            intel,
+            metrics: { interest_score: interestScore, price_sensitivity_score: sensitivityScore },
+        });
+    } catch (intelErr) {
+        console.error('[AI] Failed to sync intelligence:', intelErr);
+    }
+};
+
+/**
+ * Phase B-3: AI orders are DRAFTS. Only items / quantities / address are taken from the AI; prices come
+ * from the catalog, nothing is charged or taken from stock until staff confirm, and the reply never
+ * states a total. One draft per message. Returns the reply text to send.
+ */
+const applyOrderDraft = async (deps, { aiResult, cleanNumber, notifyName, whatsappId, savedMsgId }) => {
+    const { createAiDraft, draftReplyText, io, debugLog } = deps;
+    try {
+        const extract = aiResult.intel.extract;
+        const draft = await createAiDraft({
+            customerNumber: cleanNumber,
+            customerName: extract.name || notifyName,
+            address: aiResult.intel.address || extract.address || null,
+            extract,
+            sourceMessageId: whatsappId || `msg:${savedMsgId}`,
+        });
+        if (!draft) return ORDER_NOT_UNDERSTOOD;
+        if (!draft.replayed) io.emit('order_created', draft.order);
+        debugLog(`[OMS] 📝 AI draft #${draft.order.id} for ${cleanNumber}${draft.unmatched.length ? ` (needs review: ${draft.unmatched.join(', ')})` : ''}`);
+        return draftReplyText(draft.order);
+    } catch (orderErr) {
+        console.error('[OMS] Error creating AI draft:', orderErr);
+        return ORDER_RECEIVED;
+    }
+};
+
+/** Media attached to a non-order intent (e.g. a price list image) goes to the outbox first. */
+const queueIntentMedia = async (deps, { action, chatId, cleanNumber, notifyName }) => {
+    const { db, debugLog } = deps;
+    const intentMedia = await db.getIntents().then((list) => list.find((i) => i.intent_tag === action));
+    if (!intentMedia) return;
+    try {
+        await db.addOutgoingQueue(chatId, null, { url: intentMedia.media_url, type: intentMedia.media_type }, {}, {
+            customer_number: cleanNumber, contactName: notifyName, isMedia: true,
+        });
+    } catch (qErr) {
+        console.error('[AI Hook] Failed to queue media intent:', qErr.message);
+    }
+    debugLog(`[AI Hook] 📦 Automated Media Queued for intent: ${action}`);
+};
+
+/** PRODUCTION-GRADE RECOVERY: the message goes to the AI retry queue (workers/ai-retry.js). */
+const queueRetry = async (deps, { from, text, notifyName, timestamp }) => {
+    const { db, vectorService } = deps;
+    try {
+        const contextStr = await vectorService.getUnifiedContext(text, from);
+        const enhancedContext = await db.getEnhancedConversationContext(from, 10);
+        const profile = await db.getBusinessProfile();
+        await db.addAIRetryTask(from, text, {
+            context: contextStr,
+            history: enhancedContext.fullContext,
+            userMessage: text,
+            businessName: profile.company_name,
+            customerNumber: from,
+            notifyName,
+            receivedAt: timestamp, // The anchor for the Hybrid Filter
+        });
+        console.log(`[AI Hook] 📦 Generation Task saved to Retry Queue for ${from}`);
+        return true;
+    } catch (queueErr) {
+        console.error('[AI Hook] CRITICAL: Failed to save retry task:', queueErr.message);
+        return false;
+    }
+};
+
+/**
+ * msg: { from (raw sender id), cleanFrom (formatted number), text, notifyName, whatsappId, savedMsgId, timestamp }
+ * Resolves with what happened: { status: 'off' | 'handover' | 'system-task' | 'no-reply' | 'queued' | 'retry', aiResult? }
+ */
+const runAutoReply = async (deps, msg) => {
+    const { db, chatAi, emitToChat, io, phoneFormatter, debugLog } = deps;
+    const later = deps.setTimeout || setTimeout;
+    const soon = deps.setImmediate || setImmediate;
+    const { from, cleanFrom, text, notifyName, whatsappId, savedMsgId, timestamp } = msg;
+
+    try {
+        const profile = await db.getBusinessProfile();
+        const aiStatus = await db.getCustomerAIStatus(cleanFrom);
+
+        // 🔒 GUARD 1: Global and Customer-specific AI status checks; the AI never answers groups
+        const isAIEnabled = profile.ai_auto_reply_enabled === 'true';
+        const isCustomerPaused = aiStatus.ai_paused === 1;
+        if (!(isAIEnabled && !isCustomerPaused && text && !from.includes('@g.us'))) return { status: 'off' };
+
+        if (isHandoverRequest(text)) {
+            await raiseHandover(deps, from, notifyName);
+            return { status: 'handover' };
+        }
+
+        const queryAnalysis = languageNeutralParser.analyzeQueryIntent(text);
+        // 🛡️ GUARD 2.5: Silently ignore internal system tasks (e.g. 'Task: auto_reply')
+        if (queryAnalysis.isSystemTask) {
+            console.log(`[Hub] 🛑 Internal system task string ignored: "${text.substring(0, 30)}"`);
+            return { status: 'system-task' };
+        }
+
+        const normalizedQuery = normalizeQuery(text);
+        let cachedResponse = await exactCache(deps, normalizedQuery);
+        // Step 1: Fetch Enhanced Context (Summary + Last 10 Raw Messages)
+        const enhancedContext = await db.getEnhancedConversationContext(from, 10);
+        let queryEmbedding = null;
+        if (!cachedResponse) ({ cachedResponse, queryEmbedding } = await semanticCache(deps, text, normalizedQuery, queryAnalysis));
+
+        let aiResult;
+        if (cachedResponse) {
+            console.log(`[Cache Hit] 🎯 Fast AI Cache Response served for: "${text.substring(0, 30)}..."`);
+            aiResult = fromCache(cachedResponse);
+        } else {
+            aiResult = await generateReply(deps, { text, from, profile, enhancedContext, queryEmbedding, queryAnalysis });
+        }
+
+        if (!aiResult.reply) return { status: 'no-reply', aiResult };
+
+        const cleanNumber = phoneFormatter.formatNumber(from);
+        const chatId = `${cleanNumber}@c.us`;
+
+        // 🕒 Adaptive Human-Mimic Delay: Bot Protection (Unified Delay)
+        const wordCount = aiResult.reply.split(/\s+/).length;
+        const thinkingDelay = Math.min(3000, 800 + (wordCount * 80));
+        console.log(`[AI] Calculated mimic delay: ${thinkingDelay}ms for "${cleanNumber}"`);
+
+        if (aiResult.handover) await raiseHandover(deps, cleanFrom, notifyName);
+        if (aiResult.intel) await syncIntel(deps, cleanFrom, text, aiResult.intel);
+
+        // 📦 Long memory: the chat summary is refreshed in the background every chatAi.AUTO_SUMMARY_EVERY
+        // new messages. The same summary is the staff "সারাংশ".
+        soon(() => {
+            chatAi.autoSummarizeIfDue(cleanFrom, (out) => {
+                emitToChat(io, 'conversation_summary_updated', { chat_key: cleanFrom, at: out.at, source: 'auto' });
+            });
+        });
+
+        // Step 4: [INTENT AUTOMATION / ORDER MANAGEMENT]
+        if (aiResult.action === 'PLACE_ORDER' && aiResult.intel?.extract) {
+            aiResult.reply = await applyOrderDraft(deps, { aiResult, cleanNumber, notifyName, whatsappId, savedMsgId });
+        }
+        if (aiResult.action && aiResult.action !== 'PLACE_ORDER') {
+            await queueIntentMedia(deps, { action: aiResult.action, chatId, cleanNumber, notifyName });
+        }
+
+        // PRODUCTION-GRADE: Queue response in Outbox for guaranteed delivery
+        later(async () => {
+            try {
+                await db.addOutgoingQueue(chatId, aiResult.reply, null, {}, { customer_number: cleanNumber, contactName: notifyName });
+                debugLog(`[AI Hook] 📦 Message queued for ${cleanNumber}`);
+            } catch (qErr) {
+                console.error('[AI Hook] Failed to queue message:', qErr.message);
+            }
+        }, thinkingDelay);
+
+        debugLog(`[AI Hook] Smart-Reply for ${cleanNumber}. Handover: ${aiResult.handover}`);
+        return { status: 'queued', aiResult, delayMs: thinkingDelay };
+    } catch (err) {
+        console.error('[AI Hook] Error during auto-reply generation. Queuing for retry:', err.message);
+        await queueRetry(deps, { from, text, notifyName, timestamp });
+        debugLog(`[AI Hook] ❌ Error: ${err.message}`);
+        return { status: 'retry', error: err.message };
+    }
+};
+
+module.exports = { runAutoReply, isHandoverRequest, normalizeQuery, HANDOVER_PATTERN };
