@@ -47,6 +47,11 @@ import { useModal } from '../services/useModal';
 import { apiFetch } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useChatWorkspace, InboxFilter } from './chat/useChatWorkspace';
+import { useChatViews, ChatView } from './chat/useChatViews';
+import { FilterBuilder } from './chat/FilterBuilder';
+import { CustomerCard } from './chat/CustomerCard';
+import { SlaReport } from './chat/SlaReport';
+import { usePushNotifications } from './chat/usePushNotifications';
 import { InboxFilterChips, MessageSearchResults, ChatWorkspaceBar, AiSuggestions, NoteBubble, VoiceTranscript } from './chat/WorkspaceParts';
 
 
@@ -235,6 +240,30 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     });
     useEffect(() => { try { localStorage.setItem('wa_inbox_filter', inboxFilter); } catch { /* private mode */ } }, [inboxFilter]);
     const [noteMode, setNoteMode] = useState(false);
+    // Saved inbox filters (personal + team)
+    const chatViews = useChatViews(socket);
+    const [builder, setBuilder] = useState<{ open: boolean; view: ChatView | null }>({ open: false, view: null });
+    const [slaOpen, setSlaOpen] = useState(false);
+    const push = usePushNotifications();
+    useEffect(() => {
+        // a selected saved filter that was deleted (here or by a manager) falls back to "all"
+        if (inboxFilter.startsWith('view:') && chatViews.available && chatViews.views.length >= 0) {
+            const id = Number(inboxFilter.slice(5));
+            const t = setTimeout(() => { if (!chatViews.views.some(v => v.id === id)) setInboxFilter('all'); }, 800);
+            return () => clearTimeout(t);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chatViews.views, chatViews.available]);
+    const openBuilder = (view: ChatView | null) => {
+        setBuilder({ open: true, view });
+        if (availableTags.length === 0) {
+            apiFetch('/api/settings').then(r => r.json()).then(d => {
+                const rules = d && d.success && d.settings ? String(d.settings.ai_tagging_rules || '') : '';
+                const found = Array.from(new Set(rules.match(/#(\w+)/g) || [])).map((t: any) => String(t).replace('#', ''));
+                if (found.length) setAvailableTags(found);
+            }).catch(() => {});
+        }
+    };
     const workspace = useChatWorkspace({
         socket,
         selectedKey: selectedChat ? (normalizePhone(selectedChat) || selectedChat) : null,
@@ -287,7 +316,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             const params = new URLSearchParams({ limit: '50' });
             if (!reset && convCursor) params.set('cursor', convCursor);
             if (search.trim()) params.set('search', search.trim());
-            if (inboxFilter !== 'all') params.set('filter', inboxFilter);
+            if (inboxFilter.startsWith('view:')) params.set('view', inboxFilter.slice(5));
+            else if (inboxFilter !== 'all') params.set('filter', inboxFilter);
             const res = await apiFetch(`/api/conversations?${params.toString()}`);
             const data = await res.json();
             if (reqId !== convRequestRef.current || !data.success) return; // a newer request won
@@ -1094,16 +1124,37 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     return (
         <div className="w-full h-[calc(100vh-140px)] flex bg-white rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative">
             {/* Chat List Sidebar */}
-            <div className={`w-full md:w-1/3 md:min-w-[320px] md:max-w-[400px] flex flex-col border-r border-gray-100 ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
+            <div className={`w-full md:w-1/3 md:min-w-[280px] lg:min-w-[320px] md:max-w-[400px] shrink-0 flex flex-col border-r border-gray-100 ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
                 <div className="p-5 md:p-6 bg-wa-sidebar text-white">
                     <div className="flex justify-between items-center mb-4">
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-xl md:text-2xl font-black">Messages</h2>
+                        <div className="flex items-center gap-2 min-w-0">
+                            <h2 className="text-lg xl:text-2xl font-black truncate">Messages</h2>
                             <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-wa-card text-emerald-400 border border-emerald-500/20">
                                 {activeChatList.length}
                             </span>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 shrink-0 [&>button]:p-1.5 xl:[&>button]:p-2">
+                            {push.state !== 'unsupported' && (
+                                <button
+                                    onClick={() => (push.state === 'on' ? push.disable() : push.enable())}
+                                    disabled={push.state === 'busy' || push.state === 'denied'}
+                                    title={push.state === 'on' ? 'এই ডিভাইসে নোটিফিকেশন চালু (বন্ধ করতে ক্লিক)'
+                                        : push.state === 'denied' ? 'ব্রাউজারে নোটিফিকেশন ব্লক করা আছে — সাইট সেটিংস থেকে চালু করুন'
+                                        : 'নতুন মেসেজ, রিমাইন্ডার ও হ্যান্ডওভারের নোটিফিকেশন চালু করুন'}
+                                    className={`p-2 rounded-xl transition-all disabled:opacity-40 ${push.state === 'on' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white'}`}
+                                >
+                                    {push.state === 'on' ? <BellRing size={17} /> : <Bell size={17} />}
+                                </button>
+                            )}
+                            {can('chat.assign') && (
+                                <button
+                                    onClick={() => setSlaOpen(true)}
+                                    title="উত্তরের গতি (SLA) রিপোর্ট"
+                                    className="p-2 rounded-xl bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white transition-all"
+                                >
+                                    <BarChart3 size={17} />
+                                </button>
+                            )}
                             <button
                                 onClick={handleSyncInbox}
                                 disabled={isSyncingInbox || !isConnected}
@@ -1140,7 +1191,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                         </button>
                     </div>
 
-                    {sidebarTab === 'chats' && <InboxFilterChips value={inboxFilter} onChange={setInboxFilter} />}
+                    {sidebarTab === 'chats' && (
+                        <InboxFilterChips
+                            value={inboxFilter}
+                            onChange={setInboxFilter}
+                            views={chatViews.views}
+                            hiddenBuiltins={chatViews.hiddenBuiltins}
+                            onAdd={chatViews.available ? () => openBuilder(null) : undefined}
+                            onEdit={(v) => openBuilder(v)}
+                        />
+                    )}
 
                     {/* Search Input */}
                     <div className="relative">
@@ -1280,7 +1340,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             </div>
 
             {/* Main Chat Area */}
-            <div className={`flex-1 flex flex-col bg-wa-bg ${!selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-2/3`}>
+            <div className={`flex-1 min-w-0 flex flex-col bg-wa-bg ${!selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-2/3`}>
                 {!selectedChat ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-6 p-10 text-center">
                         <div className="w-32 h-32 bg-white rounded-[2rem] shadow-xl flex items-center justify-center text-wa-teal mb-4">
@@ -1294,8 +1354,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 ) : (
                     <>
                         {/* Header */}
-                        <div className="px-6 py-4 bg-white/80 backdrop-blur-md text-gray-800 flex justify-between items-center shadow-sm border-b border-gray-100 z-10">
-                            <div className="flex items-center gap-4 cursor-pointer" onClick={() => setShowContactInfo(!showContactInfo)}>
+                        <div className="px-3 md:px-6 py-3 md:py-4 bg-white/80 backdrop-blur-md text-gray-800 flex justify-between items-center gap-2 shadow-sm border-b border-gray-100 z-10">
+                            <div className="flex items-center gap-3 md:gap-4 cursor-pointer min-w-0 flex-1" onClick={() => setShowContactInfo(!showContactInfo)}>
                                 <button
                                     onClick={(e) => {
                                         e.stopPropagation();
@@ -1309,7 +1369,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     <User size={20} />
                                 </div>
                                 <div>
-                                    <h3 className="font-bold text-lg leading-tight text-gray-900">{activeChat?.name}</h3>
+                                    <h3 className="font-bold text-base md:text-lg leading-tight text-gray-900 truncate">{activeChat?.name}</h3>
                                     <div className="flex items-center gap-1.5 opacity-80">
                                         <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-400'}`}></span>
                                         <span className="text-xs font-medium text-gray-500">
@@ -1349,13 +1409,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     </div>
                                 </div>
 
-                                <button className="p-2.5 hover:bg-wa-light rounded-full transition-all duration-200 text-wa-teal">
+                                <button className="hidden xl:inline-flex p-2.5 hover:bg-wa-light rounded-full transition-all duration-200 text-wa-teal">
                                     <Video size={20} />
                                 </button>
-                                <button className="p-2.5 hover:bg-wa-light rounded-full transition-all duration-200 text-wa-teal">
+                                <button className="hidden xl:inline-flex p-2.5 hover:bg-wa-light rounded-full transition-all duration-200 text-wa-teal">
                                     <Phone size={20} />
                                 </button>
-                                <div className="h-6 w-[1px] bg-gray-200 mx-1"></div>
+                                <div className="hidden xl:block h-6 w-[1px] bg-gray-200 mx-1"></div>
                                 <button
                                     onClick={() => setShowContactInfo(!showContactInfo)}
                                     className={`p-2.5 rounded-full transition-all duration-200 ${showContactInfo ? 'bg-wa-teal text-white shadow-md' : 'hover:bg-wa-light text-gray-500'}`}
@@ -1385,7 +1445,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                         <div
                             ref={scrollRef}
                             onScroll={handleScroll}
-                            className="flex-1 overflow-y-auto overflow-x-hidden pl-6 pr-10 py-6 space-y-4 custom-scrollbar"
+                            className="flex-1 overflow-y-auto overflow-x-hidden px-3 md:pl-6 md:pr-10 py-4 md:py-6 space-y-4 custom-scrollbar"
                         >
                             <div className="flex flex-col items-center justify-center mb-8 gap-3 min-h-[60px]">
                                 {loadingHistory ? (
@@ -1765,9 +1825,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     </button>
                                 </motion.div>
                             )}
-                            <div className="flex items-center gap-4">
-                                <div className="flex gap-2 relative">
-                                    <Smile size={24} className="text-gray-500 cursor-pointer hover:text-wa-teal transition-colors" />
+                            <div className="flex items-center gap-2 md:gap-4">
+                                <div className="flex gap-2 relative shrink-0">
+                                    <Smile size={24} className="hidden sm:block text-gray-500 cursor-pointer hover:text-wa-teal transition-colors" />
                                     <Paperclip
                                         size={24}
                                         className={`text-gray-500 cursor-pointer hover:text-wa-teal transition-colors ${isUploading ? 'animate-pulse text-wa-teal' : ''}`}
@@ -1779,7 +1839,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         onClick={() => { setShowTemplates(!showTemplates); setShowVariables(false); }}
                                     />
                                     <div
-                                        className={`cursor-pointer hover:text-blue-500 transition-colors flex items-center justify-center w-6 h-6 font-mono font-black text-lg ${showVariables ? 'text-blue-500' : 'text-gray-500'}`}
+                                        className={`cursor-pointer hover:text-blue-500 transition-colors hidden sm:flex items-center justify-center w-6 h-6 font-mono font-black text-lg ${showVariables ? 'text-blue-500' : 'text-gray-500'}`}
                                         onClick={() => { setShowVariables(!showVariables); setShowTemplates(false); }}
                                         title="Insert Variable"
                                     >
@@ -1951,7 +2011,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         />
                                     </div>
                                 ) : (
-                                    <div className="flex-1">
+                                    <div className="flex-1 min-w-0">
                                         <input
                                             id="chat-message-input"
                                             type="text"
@@ -2075,7 +2135,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             onClick={() => setShowContactInfo(false)}
-                            className="absolute inset-0 bg-black/5 backdrop-blur-sm z-20 transition-all"
+                            className="absolute inset-0 bg-black/5 backdrop-blur-sm z-[60] transition-all"
                         />
 
                         {/* Floating Panel */}
@@ -2084,7 +2144,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             animate={{ x: 0, opacity: 1 }}
                             exit={{ x: '100%', opacity: 0 }}
                             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                            className="absolute top-4 right-4 bottom-4 w-[350px] bg-white/90 backdrop-blur-md rounded-[2rem] shadow-2xl border border-white/50 z-30 flex flex-col overflow-hidden"
+                            className="absolute top-4 right-4 bottom-4 w-[350px] max-w-[calc(100%-2rem)] bg-white/90 backdrop-blur-md rounded-[2rem] shadow-2xl border border-white/50 z-[70] flex flex-col overflow-hidden"
                         >
                             <div className="p-8 h-full overflow-y-auto custom-scrollbar relative">
                                 <button
@@ -2174,6 +2234,18 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     </div>
                                                 </div>
                                             </div>
+
+                                            {/* Business: due, orders, quick actions (Phase 4) */}
+                                            <CustomerCard
+                                                contact={profileData.contact}
+                                                orders={profileData.orders || []}
+                                                onWriteReminder={(text) => {
+                                                    setNoteMode(false);
+                                                    setMessageText(text);
+                                                    setShowContactInfo(false);
+                                                    setTimeout(() => document.getElementById('chat-message-input')?.focus(), 50);
+                                                }}
+                                            />
 
                                             {/* Revenue / LTV */}
                                             <div className="bg-gradient-to-br from-gray-900 to-slate-800 p-5 rounded-2xl shadow-xl border border-slate-700">
@@ -2430,6 +2502,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                     </div>
                 )}
             </AnimatePresence>
+            <SlaReport open={slaOpen} onClose={() => setSlaOpen(false)} />
+            <FilterBuilder
+                open={builder.open}
+                view={builder.view}
+                agents={workspace.agents}
+                tags={availableTags}
+                canShare={can('chat.assign')}
+                hiddenBuiltins={chatViews.hiddenBuiltins}
+                onClose={() => setBuilder({ open: false, view: null })}
+                onSave={async (v) => { const saved = await chatViews.save(v); setInboxFilter(`view:${saved.id}`); notify('success', `ফিল্টার "${saved.name}" সেভ হয়েছে`); }}
+                onDelete={async (id) => { await chatViews.remove(id); if (inboxFilter === `view:${id}`) setInboxFilter('all'); }}
+                onHiddenChange={(hidden) => { chatViews.setHidden(hidden); if (hidden.includes(inboxFilter)) setInboxFilter('all'); }}
+                preview={chatViews.preview}
+            />
             {workspace.reminders.length > 0 && (
                 <div className="absolute top-4 right-4 z-[60] space-y-2 w-72">
                     {workspace.reminders.map(r => (

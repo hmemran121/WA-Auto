@@ -103,7 +103,16 @@ const AuthenticatedApp: React.FC = () => {
       setActiveTab(AppTab.PLUGINS);
     }
   }, [activeTab, isPluginActive]);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  // Phones: the navigation is a drawer over the page (closed by default) instead of a column
+  const mobileQuery = '(max-width: 767px)';
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(mobileQuery).matches);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => !(typeof window !== 'undefined' && window.matchMedia(mobileQuery).matches));
+  useEffect(() => {
+    const mq = window.matchMedia(mobileQuery);
+    const onChange = () => { setIsMobile(mq.matches); setIsSidebarOpen(!mq.matches); };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const [backOrderCount, setBackOrderCount] = useState(0);
   const [preSelectedProcurement, setPreSelectedProcurement] = useState<any>(null);
 
@@ -287,6 +296,31 @@ const AuthenticatedApp: React.FC = () => {
   };
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
+  // on a phone, picking a page closes the drawer
+  useEffect(() => { if (isMobile) setIsSidebarOpen(false); }, [activeTab, isMobile]);
+
+  // Push notification click (service worker message) or a ?chat=<number> link opens that chat
+  useEffect(() => {
+    const openChat = (key?: string | null) => {
+      if (!key) return;
+      setActiveTab(AppTab.MESSAGES);
+      setSelectedChat(String(key));
+    };
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('chat')) {
+        openChat(params.get('chat'));
+        params.delete('chat');
+        const rest = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+      }
+    } catch { /* ignore malformed URLs */ }
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (e: MessageEvent) => { if (e.data && e.data.type === 'open-chat') openChat(e.data.chatKey); };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSendMessage = (phone: string, text: string, mediaUrl?: string, mediaType?: string, quotedMessageId?: string, quotedText?: string, attachments?: any[], templateId?: string | number, retryOfId?: string) => {
     if (socket) {
@@ -485,16 +519,21 @@ const AuthenticatedApp: React.FC = () => {
   return (
     <ModalProvider>
       <div className="flex h-screen bg-wa-light overflow-hidden">
-        {/* Sidebar */}
+        {/* Sidebar (phones: a drawer over the page) */}
+        {isMobile && isSidebarOpen && (
+          <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]" onClick={() => setIsSidebarOpen(false)} aria-hidden="true" />
+        )}
         <aside
-          className={`${isSidebarOpen ? 'w-64' : 'w-20'
-            } bg-wa-sidebar text-white transition-all duration-300 flex flex-col z-20`}
+          className={`${isMobile
+            ? `fixed inset-y-0 left-0 w-64 z-50 shadow-2xl transform ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`
+            : `${isSidebarOpen ? 'w-64' : 'w-20'} z-20`
+            } bg-wa-sidebar text-white transition-all duration-300 flex flex-col`}
         >
           <div className="p-6 flex items-center gap-3">
             <div className="bg-wa-teal p-2 rounded-lg">
               <MessageSquare size={24} className="text-white" />
             </div>
-            {isSidebarOpen && <span className="font-bold text-xl tracking-tight">WA-Auto</span>}
+            {(isSidebarOpen || isMobile) && <span className="font-bold text-xl tracking-tight">WA-Auto</span>}
           </div>
 
           <nav className="flex-1 mt-4 overflow-y-auto custom-scrollbar">

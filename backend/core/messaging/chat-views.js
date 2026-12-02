@@ -75,7 +75,11 @@ const rulesToSql = (rules, params, userId) => {
     else if (r.assignee === 'any') where.push('cv.assigned_to IS NOT NULL');
     else if (r.assignee) where.push(`cv.assigned_to = ${p(r.assignee)}::uuid`);
     if (r.kinds) where.push(`cv.kind = ANY(${p(r.kinds)}::text[])`);
-    if (r.tagsAny) where.push(`coalesce(cu.tags, '[]'::jsonb) ?| ${p(r.tagsAny)}::text[]`);
+    if (r.tagsAny) {
+        // tags are stored both as "HighValue" (staff) and "#HighValue" (AI tagging rules): match either
+        const forms = [...new Set(r.tagsAny.flatMap((t) => [t, t.replace(/^#/, ''), `#${t.replace(/^#/, '')}`]))];
+        where.push(`coalesce(cu.tags, '[]'::jsonb) ?| ${p(forms)}::text[]`);
+    }
     if (r.activeWithinDays) where.push(`cv.last_message_at >= NOW() - (${p(r.activeWithinDays)}::int * interval '1 day')`);
     if (r.silentForDays) where.push(`(cv.last_message_at IS NULL OR cv.last_message_at < NOW() - (${p(r.silentForDays)}::int * interval '1 day'))`);
     if (r.handover) where.push('coalesce(cu.handover_requested, 0) = 1');

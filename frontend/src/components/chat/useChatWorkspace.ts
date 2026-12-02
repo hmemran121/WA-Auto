@@ -6,7 +6,7 @@ import { apiFetch } from '../../services/apiClient';
 export interface ChatAgent { id: string; name: string; role: string }
 export interface ChatNote { id: number; chat_key: string; user_id: string | null; user_name: string | null; body: string; created_at: string }
 export interface ChatReminder { chat_key: string; name: string; note: string | null; user_id: string | null }
-export type InboxFilter = 'all' | 'unread' | 'mine' | 'unassigned' | 'waiting' | 'groups' | 'snoozed';
+export type InboxFilter = 'all' | 'unread' | 'mine' | 'unassigned' | 'waiting' | 'groups' | 'snoozed' | `view:${number}`;
 
 const TYPING_SHOW_MS = 6000;
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UserCheck, AlarmClock, Sparkles, FileText, ShoppingCart, X, Loader2, StickyNote, Trash2, Mic, ChevronLeft, ChevronRight } from 'lucide-react';
+import { UserCheck, AlarmClock, Sparkles, FileText, ShoppingCart, X, Loader2, StickyNote, Trash2, Mic, ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
+import { ChatView, describeRules } from './useChatViews';
 import { ChatAgent, ChatNote, InboxFilter, chatAiCall } from './useChatWorkspace';
 import { apiFetch } from '../../services/apiClient';
 
@@ -18,7 +19,16 @@ const FILTERS: { id: InboxFilter; label: string }[] = [
  * Horizontal chip row that works with a mouse too: the wheel scrolls sideways, the row can be
  * dragged, arrow buttons appear at an edge that has more chips, and the chosen chip stays in view.
  */
-export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: InboxFilter) => void }> = ({ value, onChange }) => {
+interface ChipProps {
+    value: InboxFilter;
+    onChange: (f: InboxFilter) => void;
+    views?: ChatView[];
+    hiddenBuiltins?: string[];
+    onAdd?: () => void;
+    onEdit?: (v: ChatView) => void;
+}
+
+export const InboxFilterChips: React.FC<ChipProps> = ({ value, onChange, views = [], hiddenBuiltins = [], onAdd, onEdit }) => {
     const rowRef = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState({ left: false, right: false });
     const drag = useRef<{ x: number; left: number; moved: boolean; id: number } | null>(null);
@@ -58,7 +68,10 @@ export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: Inbo
             if (el.scrollLeft > left) el.scrollLeft = left;
             else if (el.scrollLeft < right) el.scrollLeft = right;
         }
-    }, [value]);
+    }, [value, views.length]);
+
+    // more chips (saved filters loaded) -> the arrows may be needed
+    useEffect(() => { updateEdges(); }, [views.length, hiddenBuiltins.length]);
 
     const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if (e.pointerType !== 'mouse' || e.button !== 0 || !rowRef.current) return;
@@ -98,7 +111,7 @@ export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: Inbo
                 onPointerCancel={endDrag}
                 className="chip-scroller flex gap-1.5 overflow-x-auto pb-1.5 cursor-grab"
             >
-                {FILTERS.map(f => (
+                {FILTERS.filter(f => f.id === 'all' || !hiddenBuiltins.includes(f.id) || value === f.id).map(f => (
                     <button
                         key={f.id}
                         data-filter={f.id}
@@ -108,6 +121,37 @@ export const InboxFilterChips: React.FC<{ value: InboxFilter; onChange: (f: Inbo
                         {f.label}
                     </button>
                 ))}
+                {views.map(v => {
+                    const id = `view:${v.id}` as InboxFilter;
+                    const active = value === id;
+                    return (
+                        <span key={id} className="shrink-0 flex items-center">
+                            <button
+                                data-filter={id}
+                                onClick={() => { if (!suppressClick.current) onChange(id); }}
+                                onContextMenu={(e) => { e.preventDefault(); onEdit && onEdit(v); }}
+                                title={`${describeRules(v.rules)}${v.shared ? ' · টিমের ফিল্টার' : ''} — ডান-ক্লিক করে এডিট`}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all select-none ${active ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-gray-300 hover:text-white'} ${v.shared ? 'ring-1 ring-sky-400/40' : ''}`}
+                            >
+                                {v.icon ? `${v.icon} ` : ''}{v.name}
+                            </button>
+                            {active && onEdit && (
+                                <button onClick={() => onEdit(v)} title="ফিল্টার এডিট" className="ml-0.5 w-5 h-5 rounded-full bg-wa-card/80 text-gray-300 hover:text-white flex items-center justify-center">
+                                    <Pencil size={10} />
+                                </button>
+                            )}
+                        </span>
+                    );
+                })}
+                {onAdd && (
+                    <button
+                        onClick={() => { if (!suppressClick.current) onAdd(); }}
+                        className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-dashed border-gray-500 text-gray-300 hover:text-white hover:border-emerald-400 flex items-center gap-1"
+                        title="নতুন ফিল্টার বানান, বা বিল্ট-ইন ফিল্টার লুকান"
+                    >
+                        <Plus size={11} /> ফিল্টার
+                    </button>
+                )}
             </div>
             {edges.left && (
                 <button
@@ -261,7 +305,7 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
     const snoozed = !!snoozedUntil && new Date(snoozedUntil).getTime() > Date.now();
 
     return (
-        <div ref={ref} className="px-4 py-2 bg-white border-b border-gray-100 flex items-center gap-2 flex-wrap relative z-20">
+        <div ref={ref} className="px-4 py-2 bg-white border-b border-gray-100 flex items-center gap-2 flex-wrap relative z-40">
             {/* Assignment */}
             <div className="relative">
                 <button
