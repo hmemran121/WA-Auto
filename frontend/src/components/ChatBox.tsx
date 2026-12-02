@@ -50,9 +50,11 @@ import { useChatWorkspace, InboxFilter } from './chat/useChatWorkspace';
 import { useChatViews, ChatView } from './chat/useChatViews';
 import { FilterBuilder } from './chat/FilterBuilder';
 import { CustomerCard } from './chat/CustomerCard';
+import { MessageList, buildTimeline, TimelineRow } from './chat/MessageList';
+import { MessageBubble, BubbleActions } from './chat/MessageBubble';
 import { SlaReport } from './chat/SlaReport';
 import { usePushNotifications } from './chat/usePushNotifications';
-import { InboxFilterChips, MessageSearchResults, ChatWorkspaceBar, AiSuggestions, NoteBubble, VoiceTranscript } from './chat/WorkspaceParts';
+import { InboxFilterChips, MessageSearchResults, ChatWorkspaceBar, AiSuggestions, NoteBubble } from './chat/WorkspaceParts';
 
 
 interface ChatBoxProps {
@@ -65,99 +67,6 @@ interface ChatBoxProps {
     selectedChat: string | null;
     setSelectedChat: (chat: string | null) => void;
 }
-
-const VoiceMessage: React.FC<{ url: string; isSystem: boolean }> = ({ url, isSystem }) => {
-    const audioRef = useRef<HTMLAudioElement>(null);
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [progress, setProgress] = useState(0);
-    const [duration, setDuration] = useState(0);
-    const [currentTime, setCurrentTime] = useState(0);
-
-    const togglePlay = () => {
-        if (audioRef.current) {
-            if (isPlaying) {
-                audioRef.current.pause();
-            } else {
-                audioRef.current.play();
-            }
-            setIsPlaying(!isPlaying);
-        }
-    };
-
-    const handleTimeUpdate = () => {
-        if (audioRef.current) {
-            setCurrentTime(audioRef.current.currentTime);
-            setProgress((audioRef.current.currentTime / audioRef.current.duration) * 100);
-        }
-    };
-
-    const handleLoadedMetadata = () => {
-        if (audioRef.current) {
-            setDuration(audioRef.current.duration);
-        }
-    };
-
-    const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const seekTime = (parseFloat(e.target.value) / 100) * duration;
-        if (audioRef.current) {
-            audioRef.current.currentTime = seekTime;
-            setProgress(parseFloat(e.target.value));
-        }
-    };
-
-    const formatTime = (time: number) => {
-        const mins = Math.floor(time / 60);
-        const secs = Math.floor(time % 60);
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    };
-
-    return (
-        <div className={`flex items-center gap-3 p-2 rounded-xl min-w-[200px] sm:min-w-[280px] ${isSystem ? 'bg-wa-teal/10' : 'bg-gray-50'}`}>
-            <audio
-                ref={audioRef}
-                src={url}
-                onTimeUpdate={handleTimeUpdate}
-                onLoadedMetadata={handleLoadedMetadata}
-                onEnded={() => setIsPlaying(false)}
-            />
-
-            <button
-                onClick={togglePlay}
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isSystem ? 'bg-wa-teal text-white' : 'bg-wa-teal text-white'
-                    } hover:scale-105 shadow-sm text-white`}
-            >
-                {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} className="ml-0.5" fill="currentColor" />}
-            </button>
-
-            <div className="flex-1 flex flex-col gap-1">
-                <div className="relative w-full h-1 bg-gray-200 rounded-full overflow-hidden group">
-                    <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={progress || 0}
-                        onChange={handleSeek}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                    />
-                    <div
-                        className="h-full bg-wa-teal rounded-full relative"
-                        style={{ width: `${progress}%` }}
-                    >
-                        <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-wa-teal rounded-full shadow-md scale-0 group-hover:scale-100 transition-transform"></div>
-                    </div>
-                </div>
-                <div className="flex justify-between items-center text-[10px] font-bold text-gray-400">
-                    <span>{formatTime(currentTime)}</span>
-                    <span>{formatTime(duration)}</span>
-                </div>
-            </div>
-
-            <div className="flex flex-col items-center justify-center opacity-40">
-                <Mic size={14} className={isSystem ? 'text-wa-teal' : 'text-gray-400'} />
-            </div>
-        </div>
-    );
-};
 
 const normalizePhone = (num?: string | null): string => {
     if (!num) return '';
@@ -290,10 +199,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         setNoteMode(false);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedChat]);
-    const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const recordingInterval = useRef<any>(null);
-    const scrollAnchoringRef = useRef<{ id: string; top: number } | null>(null);
     const recentFetchIdRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -529,16 +436,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         }
     }
 
-    const prevCountRef = useRef(0);
-    const prevChatRef = useRef<string | null>(null);
-    const prevLastMsgIdRef = useRef<string | null>(null);
 
     useEffect(() => {
         setLoadingHistory(false);
         setHasMoreHistory(true);
         setPhoneHistory({ state: 'idle' });
         recentFetchIdRef.current = null;
-        scrollAnchoringRef.current = null;
         
         // Fetch AI Status for the selected customer
         if (selectedChat) {
@@ -624,63 +527,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         // Proactively fetch latest history directly whenever a chat is opened or selected
         console.log(`[ChatBox] Proactively requesting latest history for ${selectedChat}`);
         setLoadingHistory(true);
-        scrollAnchoringRef.current = null;
         socket.emit('fetch-more-history', { chatId: selectedKey || selectedChat, rawChatId: selectedChat, lastMsgId: undefined, limit: 50 });
     }, [selectedChat, socket]);
-
-    useEffect(() => {
-        if (!selectedChat) {
-            prevChatRef.current = null;
-            prevCountRef.current = 0;
-            prevLastMsgIdRef.current = null;
-            return;
-        }
-
-        const currentMessages = chats[selectedChat] || [];
-        const lastMsg = currentMessages[currentMessages.length - 1];
-        const lastMsgId = lastMsg?.whatsappId || lastMsg?.id;
-
-        const isNewChat = selectedChat !== prevChatRef.current;
-        const isNewMessage = currentMessages.length > prevCountRef.current || (lastMsgId !== prevLastMsgIdRef.current && lastMsgId !== undefined);
-
-        const shouldScroll = (isNewChat || isNewMessage) && scrollRef.current;
-
-        prevCountRef.current = currentMessages.length;
-        prevChatRef.current = selectedChat;
-        prevLastMsgIdRef.current = lastMsgId || null;
-
-        if (shouldScroll) {
-            const scrollToBottom = () => {
-                if (scrollRef.current) {
-                    const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
-
-                    // IF it's a completely new chat being opened -> ALWAYS scroll to bottom
-                    if (isNewChat) {
-                        scrollRef.current.scrollTop = scrollHeight;
-                        return;
-                    }
-
-                    // IF it's just a new message arriving -> ONLY auto-scroll if user is already near the bottom
-                    // Threshold: 150px from bottom. If they are scrolled up higher than that (reading old Msgs), DON'T interrupt them.
-                    const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
-
-                    if (isNearBottom) {
-                        scrollRef.current.scrollTop = scrollHeight;
-                    }
-                }
-            };
-
-            // Immediate attempt for quick renders
-            scrollToBottom();
-
-            // Single delayed attempt to catch late renders (images, etc)
-            const t1 = setTimeout(scrollToBottom, 100);
-
-            return () => {
-                clearTimeout(t1);
-            };
-        }
-    }, [selectedChat, chats]);
 
     const fetchMoreHistory = () => {
         if (!selectedChat || loadingHistory || !hasMoreHistory || activeMessages.length === 0) return;
@@ -692,16 +540,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             recentFetchIdRef.current = String(firstMsgId);
             setLoadingHistory(true);
 
-            // Scroll Anchoring: Record the top message's position
-            const firstMsgElement = scrollRef.current?.querySelector(`[data-message-id="${firstMsg.whatsappId}"]`) ||
-                                   scrollRef.current?.querySelector(`[data-message-id="${firstMsg.id}"]`);
-            if (firstMsgElement) {
-                const rect = firstMsgElement.getBoundingClientRect();
-                scrollAnchoringRef.current = {
-                    id: String(firstMsg.whatsappId || firstMsg.id),
-                    top: rect.top
-                };
-            }
 
             socket.emit('fetch-more-history', {
                 chatId: normalizePhone(selectedChat) || selectedChat,
@@ -710,15 +548,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                 beforeTimestamp: firstMsg.timestamp,
                 limit: 30
             });
-        }
-    };
-
-    const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-        const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-
-        // Auto-fetch more history when near the top (100px threshold for eager loading)
-        if (scrollTop <= 100 && hasMoreHistory && !loadingHistory && activeMessages.length > 0) {
-            fetchMoreHistory();
         }
     };
 
@@ -739,21 +568,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                     setHasMoreHistory(false);
                 }
 
-                // Scroll preservation - wait for render
-                setTimeout(() => {
-                    if (scrollRef.current && scrollAnchoringRef.current) {
-                        const anchoredElement = scrollRef.current.querySelector(`[data-message-id="${scrollAnchoringRef.current.id}"]`);
-                        if (anchoredElement) {
-                            const newRect = anchoredElement.getBoundingClientRect();
-                            const scrollAdjustment = newRect.top - scrollAnchoringRef.current.top;
-                            scrollRef.current.scrollTop += scrollAdjustment;
-                        }
-                        scrollAnchoringRef.current = null; // Clear anchor after adjustment
-                    } else if (scrollRef.current && prevCountRef.current === 0) {
-                        // Only force scroll to bottom on initial load
-                        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-                    }
-                }, 100);
+                // (the virtualized list keeps the reading position when older messages are put in front)
             }
         };
 
@@ -842,6 +657,27 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         if (!onSendMessage || !msg.phone) return;
         onSendMessage(msg.phone, msg.content || '', msg.mediaPath, msg.mediaType, undefined, undefined, undefined, undefined, String(msg.id));
     };
+
+    // One stable actions object for all bubbles (memoized bubbles re-render only when their message changes)
+    const actionsRef = useRef<BubbleActions | null>(null);
+    actionsRef.current = {
+        react: (msg, emoji) => { if (msg.whatsappId) onSendReaction?.(msg.whatsappId, emoji); },
+        reply: (msg) => setReplyingTo(msg),
+        remove: (msg) => { handleDeleteMessage(msg); },
+        retry: (msg) => handleRetryMessage(msg),
+        downloadMedia: (id) => { downloadMissingMedia(id); },
+        openMedia: (url, kind) => setLightbox({ url, kind }),
+        notify: (type, message) => notify(type, message),
+    };
+    const bubbleActions = React.useMemo<BubbleActions>(() => ({
+        react: (m, e) => actionsRef.current!.react(m, e),
+        reply: (m) => actionsRef.current!.reply(m),
+        remove: (m) => actionsRef.current!.remove(m),
+        retry: (m) => actionsRef.current!.retry(m),
+        downloadMedia: (id) => actionsRef.current!.downloadMedia(id),
+        openMedia: (u, k) => actionsRef.current!.openMedia(u, k),
+        notify: (t, m) => actionsRef.current!.notify(t, m),
+    }), []);
 
     const handleDeleteMessage = async (msg: MessageLog) => {
         if (!msg.id || !/^\d+$/.test(String(msg.id))) return; // still pending: nothing stored yet
@@ -1106,6 +942,30 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     // Strict phantom filter: reject empty bubbles with neither text content nor media
     const activeMessages = rawMessages.filter(m => (m.content && m.content.trim()) || m.mediaPath);
     const sortedNotes = [...workspace.notes].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const timelineRows = buildTimeline(activeMessages, sortedNotes, (ts) => formatDateHeader(ts));
+    const renderTimelineRow = (row: TimelineRow) => {
+        if (row.kind === 'date') {
+            return (
+                <div className="flex justify-center w-full my-2">
+                    <div className="bg-white/80 backdrop-blur-md shadow-sm border border-black/5 text-gray-600 text-[11px] font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">{row.label}</div>
+                </div>
+            );
+        }
+        if (row.kind === 'note') {
+            const n = row.note;
+            return <NoteBubble note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />;
+        }
+        const id = String(row.msg.id);
+        return (
+            <MessageBubble
+                msg={row.msg}
+                actions={bubbleActions}
+                animate={Date.now() - row.at < 15000}
+                downloadState={mediaDownloads[id]}
+                liveTranscript={workspace.transcripts[id]}
+            />
+        );
+    };
     const activeChat = chatList.find(c => normalizePhone(c.phone) === selectedKey || c.phone === selectedChat) || (() => {
         const foundContact = contacts.find(c => normalizePhone(c.phone) === selectedKey);
         if (foundContact) {
@@ -1441,357 +1301,52 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             summaryStamp={workspace.summaryStamps[selectedKey || selectedChat]}
                         />
 
-                        {/* Messages Area */}
-                        <div
-                            ref={scrollRef}
-                            onScroll={handleScroll}
-                            className="flex-1 overflow-y-auto overflow-x-hidden px-3 md:pl-6 md:pr-10 py-4 md:py-6 space-y-4 custom-scrollbar"
-                        >
-                            <div className="flex flex-col items-center justify-center mb-8 gap-3 min-h-[60px]">
-                                {loadingHistory ? (
-                                    <motion.div
-                                        initial={{ opacity: 0, scale: 0.8 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        className="flex flex-col items-center gap-2"
-                                    >
-                                        <div className="w-8 h-8 border-4 border-wa-teal/20 border-t-wa-teal rounded-full animate-spin shadow-sm"></div>
-                                        <span className="text-[10px] font-black text-wa-teal uppercase tracking-widest animate-pulse">Loading history...</span>
-                                    </motion.div>
-                                ) : (
-                                    <button
-                                        onClick={fetchMoreHistory}
-                                        disabled={loadingHistory || !hasMoreHistory}
-                                        className="px-4 py-1.5 bg-white/50 backdrop-blur-md rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest border border-white/20 shadow-sm hover:bg-wa-teal/10 hover:text-wa-teal transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
-                                    >
-                                        {hasMoreHistory ? 'Click or Scroll up for more' : 'End-to-End Encrypted'}
-                                    </button>
-                                )}
-                                {!loadingHistory && !hasMoreHistory && phoneHistory.state !== 'end' && (
-                                    <button
-                                        onClick={() => {
-                                            if (!socket || !selectedChat || phoneHistory.state === 'asking') return;
-                                            setPhoneHistory({ state: 'asking', message: 'ফোন থেকে পুরোনো মেসেজ আনা হচ্ছে…' });
-                                            socket.emit('request-older-history', { chatId: normalizePhone(selectedChat) || selectedChat });
-                                        }}
-                                        disabled={phoneHistory.state === 'asking'}
-                                        title="Best effort: the phone must be online; WhatsApp sends older messages in small batches."
-                                        className="mt-2 px-4 py-1.5 bg-white/80 rounded-xl text-[11px] font-bold text-wa-teal border border-wa-teal/30 shadow-sm hover:bg-wa-teal/10 transition-all disabled:opacity-60"
-                                    >
-                                        {phoneHistory.state === 'asking' ? 'ফোন থেকে আনা হচ্ছে…' : '📱 ফোন থেকে পুরোনো মেসেজ আনুন'}
-                                    </button>
-                                )}
-                                {phoneHistory.message && phoneHistory.state !== 'asking' && (
-                                    <span className="mt-1 block text-[10px] text-gray-500">{phoneHistory.message}</span>
-                                )}
-                            </div>
-
-                            <AnimatePresence initial={false}>
-                                {activeMessages.length === 0 && sortedNotes.map(n => (
-                                    <NoteBubble key={`note-${n.id}`} note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />
-                                ))}
-                                {activeMessages.map((msg, idx) => {
-                                    const isSystem = msg.type === 'sent';
-                                    const msgTime = new Date(msg.timestamp).getTime();
-                                    const prevTime = idx === 0 ? -Infinity : new Date(activeMessages[idx - 1].timestamp).getTime();
-                                    const isLast = idx === activeMessages.length - 1;
-                                    const notesHere = sortedNotes.filter(n => { const t = new Date(n.created_at).getTime(); return t > prevTime && t <= msgTime; });
-                                    const notesAfter = isLast ? sortedNotes.filter(n => new Date(n.created_at).getTime() > msgTime) : [];
-
-                                    // Determine if we need to show a date header
-                                    const currentMsgDate = formatDateHeader(msg.timestamp);
-                                    let showDateHeader = false;
-
-                                    if (idx === 0) {
-                                        showDateHeader = true;
-                                    } else {
-                                        const prevMsgDate = formatDateHeader(activeMessages[idx - 1].timestamp);
-                                        if (currentMsgDate !== prevMsgDate) {
-                                            showDateHeader = true;
-                                        }
-                                    }
-
-                                    return (
-                                        <React.Fragment key={msg.whatsappId || idx}>
-                                            {notesHere.map(n => (
-                                                <NoteBubble key={`note-${n.id}`} note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />
-                                            ))}
-                                            {/* Floating Date Header */}
-                                            {showDateHeader && (
-                                                <div className="sticky top-2 z-30 flex justify-center w-full my-6 pointer-events-none">
-                                                    <div className="bg-white/80 backdrop-blur-md shadow-sm border border-black/5 text-gray-600 text-[11px] font-bold px-4 py-1.5 rounded-full uppercase tracking-widest pointer-events-auto">
-                                                        {currentMsgDate}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            <motion.div
-                                                data-message-id={msg.whatsappId || msg.id}
-                                                // If bulk messages (initial load), skip animation entirely to save CPU and stop jitter
-                                                initial={activeMessages.length > 10 ? false : { opacity: 0, y: 10, scale: 0.95 }}
-                                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                                transition={
-                                                    activeMessages.length > 10
-                                                        ? { duration: 0 } // Completely disable for bulk
-                                                        : {
-                                                            duration: 0.2,
-                                                            ease: "easeOut",
-                                                            y: { type: "spring", stiffness: 300, damping: 30 }
-                                                        }
-                                                }
-                                                className={`flex ${isSystem ? 'justify-end' : 'justify-start'} group/msg relative`}
-                                            >
-                                                <div className={`max-w-[85%] p-4 rounded-2xl shadow-sm relative group ${isSystem
-                                                    ? 'bg-wa-message-sent text-wa-sidebar rounded-tr-none'
-                                                    : 'bg-white text-wa-sidebar rounded-tl-none'
-                                                    }`}>
-                                                    {/* Hover Actions (Reply/React) - Positioned ABOVE for stability and no clipping */}
-                                                    <div className={`absolute -top-10 ${isSystem ? 'right-0' : 'left-0'} opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-2 group-hover:translate-y-0 z-20 pointer-events-none group-hover:pointer-events-auto pb-4`}>
-                                                        <div className="flex bg-white/95 backdrop-blur-xl shadow-xl rounded-full px-3 py-1.5 border border-white/50 items-center gap-2 ring-1 ring-black/5">
-                                                            {!isSystem && (
-                                                                <>
-                                                                    <div className="flex items-center gap-1">
-                                                                        {['❤️', '👍', '😂', '😮', '😢', '🙏'].map(emoji => (
-                                                                            <button
-                                                                                key={emoji}
-                                                                                onClick={() => {
-                                                                                    const newReaction = msg.reaction === emoji ? '' : emoji;
-                                                                                    onSendReaction?.(msg.whatsappId!, newReaction);
-                                                                                }}
-                                                                                className={`w-8 h-8 flex items-center justify-center hover:scale-125 rounded-full transition-all text-sm active:scale-95 ${msg.reaction === emoji ? 'bg-wa-teal/20 scale-110 shadow-sm border border-wa-teal/30' : 'hover:bg-gray-100'}`}
-                                                                            >
-                                                                                {emoji}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-                                                                    <div className="w-[1px] h-4 bg-gray-200 mx-1"></div>
-                                                                </>
-                                                            )}
-
-                                                            <button
-                                                                onClick={() => setReplyingTo(msg)}
-                                                                className="w-8 h-8 flex items-center justify-center hover:scale-110 hover:bg-gray-100 rounded-full transition-all text-wa-teal active:scale-95"
-                                                                title="Reply"
-                                                            >
-                                                                <CornerUpLeft size={18} />
-                                                            </button>
-
-                                                            {isSystem && (
-                                                                <>
-                                                                    <div className="w-[1px] h-4 bg-gray-200 mx-1"></div>
-                                                                    <button
-                                                                        onClick={() => handleDeleteMessage(msg)}
-                                                                        className="w-8 h-8 flex items-center justify-center hover:scale-110 hover:bg-red-50 rounded-full transition-all text-red-500 active:scale-95"
-                                                                        title="Delete for Everyone"
-                                                                    >
-                                                                        <Trash2 size={16} />
-                                                                    </button>
-                                                                    <div className="w-[1px] h-4 bg-gray-200 mx-1"></div>
-                                                                    <div className="flex items-center gap-1">
-                                                                        {['❤️', '👍', '😂', '😮', '😢', '🙏'].map(emoji => (
-                                                                            <button
-                                                                                key={emoji}
-                                                                                onClick={() => {
-                                                                                    const newReaction = msg.reaction === emoji ? '' : emoji;
-                                                                                    onSendReaction?.(msg.whatsappId!, newReaction);
-                                                                                }}
-                                                                                className={`w-8 h-8 flex items-center justify-center hover:scale-125 rounded-full transition-all text-sm active:scale-95 ${msg.reaction === emoji ? 'bg-wa-teal/20 scale-110 shadow-sm border border-wa-teal/30' : 'hover:bg-gray-100'}`}
-                                                                            >
-                                                                                {emoji}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    {msg.type !== 'sent' && msg.chatKind && msg.chatKind !== 'direct' && (msg.senderName || msg.senderNumber) && (
-                                                        <div className="mb-1 text-[11px] font-bold text-wa-teal truncate">
-                                                            {msg.senderName || msg.senderNumber}
-                                                        </div>
-                                                    )}
-                                                    {!msg.mediaPath && msg.mediaType && /^\d+$/.test(String(msg.id)) && (
-                                                        <div className="mb-2 flex items-center gap-2 flex-wrap">
-                                                            <button
-                                                                onClick={() => downloadMissingMedia(String(msg.id))}
-                                                                disabled={mediaDownloads[String(msg.id)] === 'loading'}
-                                                                className="px-3 py-1.5 rounded-lg bg-black/5 hover:bg-black/10 text-xs font-bold disabled:opacity-60"
-                                                            >
-                                                                {mediaDownloads[String(msg.id)] === 'loading' ? 'ডাউনলোড হচ্ছে…' : '⬇️ মিডিয়া ডাউনলোড করুন'}
-                                                            </button>
-                                                            {mediaDownloads[String(msg.id)] && mediaDownloads[String(msg.id)] !== 'loading' && (
-                                                                <span className="text-[10px] text-rose-600">{mediaDownloads[String(msg.id)]}</span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    {msg.quotedMsg && (
-                                                        <div className="mb-2 p-3 bg-black/5 rounded-xl border-l-4 border-wa-teal text-xs italic opacity-80 line-clamp-2">
-                                                            {msg.quotedMsg}
-                                                        </div>
-                                                    )}
-                                                    {msg.mediaPath && (
-                                                        <div className="mb-2 rounded-lg overflow-hidden border border-gray-100 bg-gray-50">
-                                                            {msg.mediaType?.startsWith('image/') ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setLightbox({ url: `${msg.mediaPath}`, kind: 'image' })}
-                                                                    className="block w-[260px] max-w-full h-[200px] bg-gray-100 cursor-zoom-in"
-                                                                    title="বড় করে দেখুন"
-                                                                >
-                                                                    <img
-                                                                        src={`${msg.mediaPath}`}
-                                                                        alt="Photo"
-                                                                        loading="lazy"
-                                                                        className="w-full h-full object-cover hover:opacity-95 transition-opacity"
-                                                                    />
-                                                                </button>
-                                                            ) : msg.mediaType?.startsWith('video/') ? (
-                                                                <div className="relative w-[260px] max-w-full h-[200px] bg-black">
-                                                                    <video src={`${msg.mediaPath}`} preload="metadata" muted className="w-full h-full object-cover" />
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setLightbox({ url: `${msg.mediaPath}`, kind: 'video' })}
-                                                                        className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors"
-                                                                        title="ভিডিও চালান"
-                                                                    >
-                                                                        <span className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center shadow-lg"><Play size={22} className="text-gray-800 ml-0.5" /></span>
-                                                                    </button>
-                                                                </div>
-                                                            ) : msg.mediaType === 'vcard' ? (() => {
-                                                                const meta = msg.metadata ? (typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata) : {};
-                                                                return (
-                                                                    <div className="flex flex-col gap-2 p-4 bg-white border border-gray-100 rounded-xl shadow-sm min-w-[220px]">
-                                                                        <div className="flex items-center gap-3">
-                                                                            <div className="w-10 h-10 rounded-full bg-wa-teal/10 flex items-center justify-center text-wa-teal shrink-0">
-                                                                                <User size={20} />
-                                                                            </div>
-                                                                            <div className="flex-1 min-w-0">
-                                                                                <p className="text-sm font-bold truncate text-gray-800">{meta.name || 'Contact'}</p>
-                                                                                <p className="text-xs text-gray-500 truncate">{meta.phone || 'No phone'}</p>
-                                                                            </div>
-                                                                        </div>
-                                                                        <button
-                                                                            className="w-full py-2 bg-gray-50 hover:bg-wa-teal/5 rounded-lg text-xs font-bold text-wa-teal transition-all border border-gray-100 active:scale-95"
-                                                                            onClick={() => {
-                                                                                const vcfData = `BEGIN:VCARD\nVERSION:3.0\nFN:${meta.name}\nTEL;type=CELL;waid=${meta.phone}:+${meta.phone}\nEND:VCARD`;
-                                                                                const blob = new Blob([vcfData], { type: 'text/vcard' });
-                                                                                const url = window.URL.createObjectURL(blob);
-                                                                                const link = document.createElement('a');
-                                                                                link.href = url;
-                                                                                link.setAttribute('download', `${meta.name || 'contact'}.vcf`);
-                                                                                document.body.appendChild(link);
-                                                                                link.click();
-                                                                                document.body.removeChild(link);
-                                                                            }}
-                                                                        >
-                                                                            Download Contact
-                                                                        </button>
-                                                                    </div>
-                                                                );
-                                                            })() : msg.mediaType === 'location' ? (() => {
-                                                                const meta = msg.metadata ? (typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata) : {};
-                                                                return (
-                                                                    <div
-                                                                        className="flex flex-col gap-2 p-3 bg-white border border-gray-100 rounded-xl shadow-sm cursor-pointer hover:bg-gray-50 transition-colors max-w-[220px]"
-                                                                        onClick={() => window.open(`https://www.google.com/maps?q=${meta.lat},${meta.lng}`, '_blank')}
-                                                                    >
-                                                                        <div className="flex items-center gap-2 text-wa-teal mb-1">
-                                                                            <MapPin size={16} />
-                                                                            <span className="text-xs font-bold">Location Shared</span>
-                                                                        </div>
-                                                                        <div className="text-[10px] text-gray-500 bg-gray-100 p-2 rounded-lg break-all">
-                                                                            {meta.name || `Lat: ${meta.lat}, Lng: ${meta.lng}`}
-                                                                        </div>
-                                                                        <span className="text-[10px] text-blue-500 underline font-medium">View on Google Maps</span>
-                                                                    </div>
-                                                                );
-                                                            })() : msg.mediaType?.startsWith('audio/') ? (
-                                                                <div>
-                                                                    <VoiceMessage
-                                                                        url={`${msg.mediaPath}`}
-                                                                        isSystem={isSystem}
-                                                                    />
-                                                                    <div className="px-2 pb-1">
-                                                                        <VoiceTranscript
-                                                                            messageId={String(msg.id)}
-                                                                            initial={(() => {
-                                                                                try {
-                                                                                    const m: any = typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata;
-                                                                                    return m && m.transcript ? String(m.transcript) : undefined;
-                                                                                } catch { return undefined; }
-                                                                            })()}
-                                                                            live={workspace.transcripts[String(msg.id)]}
-                                                                            notify={notify}
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                            ) : (
-                                                                <a
-                                                                    href={`${msg.mediaPath}`}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="flex items-center gap-3 p-3 text-xs font-bold text-wa-teal hover:bg-gray-100 transition-colors"
-                                                                >
-                                                                    <Paperclip size={16} />
-                                                                    <span className="truncate max-w-[200px]">{msg.mediaPath.split('-').slice(1).join('-')}</span>
-                                                                </a>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    <p className="text-sm font-medium leading-relaxed mb-1">{msg.content}</p>
-                                                    <div className={`flex items-center justify-end gap-1 ${isSystem ? 'text-wa-sent' : 'text-gray-400'}`}>
-                                                        <span className="text-[9px] font-black uppercase opacity-60">
-                                                            {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                        </span>
-                                                        {isSystem && (
-                                                            <div className="flex items-center -ml-0.5">
-                                                                {(msg.status === 'failed' || msg.ack === -1) ? (
-                                                                    <span title={msg.sendError || 'পাঠানো যায়নি'}><AlertCircle size={13} className="text-rose-500" /></span>
-                                                                ) : msg.status === 'pending' ? (
-                                                                    <span title="পাঠানো হচ্ছে…"><Clock size={12} className="text-gray-400 opacity-80" /></span>
-                                                                ) : msg.status === 'unconfirmed' ? (
-                                                                    <span title="WhatsApp নিশ্চিত করেনি — ফোনে দেখে নিন"><AlertTriangle size={13} className="text-amber-500" /></span>
-                                                                ) : (msg.status === 'read' || msg.status === 'played' || (msg.ack && msg.ack >= 3)) ? (
-                                                                    <CheckCheck size={13} className="text-[#34B7F1] drop-shadow-sm" />
-                                                                ) : (msg.status === 'delivered' || msg.ack === 2) ? (
-                                                                    <CheckCheck size={13} className="text-gray-400 opacity-80" />
-                                                                ) : (
-                                                                    <Check size={13} className="text-gray-400 opacity-80" />
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    {isSystem && (msg.status === 'failed' || msg.ack === -1) && (
-                                                        <div className="mt-1 flex items-center justify-end gap-2 flex-wrap">
-                                                            <span className="text-[10px] text-rose-600 max-w-[220px] truncate" title={msg.sendError || ''}>
-                                                                পাঠানো যায়নি{msg.sendError ? `: ${msg.sendError}` : ''}
-                                                            </span>
-                                                            <button
-                                                                onClick={() => handleRetryMessage(msg)}
-                                                                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold"
-                                                            >
-                                                                <RotateCw size={11} /> আবার পাঠান
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                    {isSystem && msg.status === 'unconfirmed' && (
-                                                        <div className="mt-1 text-right text-[10px] text-amber-600">WhatsApp নিশ্চিত করেনি — আবার পাঠানোর আগে ফোনে দেখে নিন</div>
-                                                    )}
-                                                    {msg.reaction && (
-                                                        <div className={`absolute -bottom-3 ${isSystem ? 'left-2' : 'right-2'} p-1 bg-white shadow-md rounded-full text-xs animate-bounce`}>
-                                                            {msg.reaction}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </motion.div>
-                                            {notesAfter.map(n => (
-                                                <NoteBubble key={`note-${n.id}`} note={n} canDelete={n.user_id === me?.id || can('chat.assign')} onDelete={() => workspace.deleteNote(n.id).catch((e: any) => notify('error', e?.message || 'Failed'))} />
-                                            ))}
-                                        </React.Fragment>
-                                    );
-                                })}
-                            </AnimatePresence>
-                        </div>
+                        {/* Messages Area (virtualized) */}
+                        <MessageList
+                            chatKey={selectedKey || selectedChat}
+                            rows={timelineRows}
+                            onReachTop={() => { if (hasMoreHistory && !loadingHistory) fetchMoreHistory(); }}
+                            renderRow={renderTimelineRow}
+                            header={
+                                <div className="flex flex-col items-center justify-center mb-4 gap-3 min-h-[60px]">
+                                    {loadingHistory ? (
+                                        <motion.div
+                                            initial={{ opacity: 0, scale: 0.8 }}
+                                            animate={{ opacity: 1, scale: 1 }}
+                                            className="flex flex-col items-center gap-2"
+                                        >
+                                            <div className="w-8 h-8 border-4 border-wa-teal/20 border-t-wa-teal rounded-full animate-spin shadow-sm"></div>
+                                            <span className="text-[10px] font-black text-wa-teal uppercase tracking-widest animate-pulse">Loading history...</span>
+                                        </motion.div>
+                                    ) : (
+                                        <button
+                                            onClick={fetchMoreHistory}
+                                            disabled={loadingHistory || !hasMoreHistory}
+                                            className="px-4 py-1.5 bg-white/50 backdrop-blur-md rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest border border-white/20 shadow-sm hover:bg-wa-teal/10 hover:text-wa-teal transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+                                        >
+                                            {hasMoreHistory ? 'Click or Scroll up for more' : 'End-to-End Encrypted'}
+                                        </button>
+                                    )}
+                                    {!loadingHistory && !hasMoreHistory && phoneHistory.state !== 'end' && (
+                                        <button
+                                            onClick={() => {
+                                                if (!socket || !selectedChat || phoneHistory.state === 'asking') return;
+                                                setPhoneHistory({ state: 'asking', message: 'ফোন থেকে পুরোনো মেসেজ আনা হচ্ছে…' });
+                                                socket.emit('request-older-history', { chatId: normalizePhone(selectedChat) || selectedChat });
+                                            }}
+                                            disabled={phoneHistory.state === 'asking'}
+                                            title="Best effort: the phone must be online; WhatsApp sends older messages in small batches."
+                                            className="mt-2 px-4 py-1.5 bg-white/80 rounded-xl text-[11px] font-bold text-wa-teal border border-wa-teal/30 shadow-sm hover:bg-wa-teal/10 transition-all disabled:opacity-60"
+                                        >
+                                            {phoneHistory.state === 'asking' ? 'ফোন থেকে আনা হচ্ছে…' : '📱 ফোন থেকে পুরোনো মেসেজ আনুন'}
+                                        </button>
+                                    )}
+                                    {phoneHistory.message && phoneHistory.state !== 'asking' && (
+                                        <span className="mt-1 block text-[10px] text-gray-500">{phoneHistory.message}</span>
+                                    )}
+                                </div>
+                            }
+                        />
 
                         {/* Input Area */}
                         <div className={`p-4 border-t border-gray-200 ${noteMode ? 'bg-amber-50' : 'bg-wa-light'}`}>
