@@ -4,6 +4,7 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const templatesRepo = require('./core/repositories/templates');
 const settingsRepo = require('./core/repositories/settings');
 const mediaAssetsRepo = require('./core/repositories/media-assets');
 const waAccountRepo = require('./core/repositories/whatsapp-account');
@@ -777,274 +778,19 @@ const dbUtils = {
     },
 
     // Templates
-    getTemplates: () => {
-        return new Promise((resolve, reject) => {
-            db.all('SELECT * FROM templates ORDER BY created_at DESC', [], (err, rows) => {
-                if (err) return reject(err);
+    getTemplates: templatesRepo.getTemplates,
+    addTemplate: templatesRepo.addTemplate,
+    updateTemplate: templatesRepo.updateTemplate,
+    deleteTemplate: templatesRepo.deleteTemplate,
+    getTemplateById: templatesRepo.getTemplateById,
 
-                // Parse media_path as JSON if possible, for multiple attachments
-                const parsedRows = rows.map(row => {
-                    let parsedMediaPath = row.media_path;
-                    let parsedMediaType = row.media_type;
-                    let attachments = [];
+    getPeakHourAnalytics: templatesRepo.getPeakHourAnalytics,
 
-                    if (row.media_path) {
-                        try {
-                            const parsed = JSON.parse(row.media_path);
-                            if (Array.isArray(parsed)) {
-                                attachments = parsed;
-                                // For backward compatibility, keep the first one as media_path/type
-                                if (parsed.length > 0) {
-                                    parsedMediaPath = parsed[0].url;
-                                    parsedMediaType = parsed[0].type;
-                                }
-                            } else {
-                                // Backward comp for string
-                                attachments = [{ url: row.media_path, type: row.media_type }];
-                            }
-                        } catch (e) {
-                            // Valid string path, not JSON
-                            attachments = [{ url: row.media_path, type: row.media_type }];
-                        }
-                    }
-                    return {
-                        ...row,
-                        media_path: parsedMediaPath,
-                        media_type: parsedMediaType,
-                        attachments: attachments
-                    };
-                });
-                resolve(parsedRows);
-            });
-        });
-    },
-    addTemplate: (title, content, category = 'General', media_path = null, media_type = null, attachments = null) => {
-        return new Promise((resolve, reject) => {
-            let finalMediaPath = media_path;
-            if (attachments && Array.isArray(attachments) && attachments.length > 0) {
-                finalMediaPath = JSON.stringify(attachments);
-            }
+    getMediaPerformanceAnalytics: templatesRepo.getMediaPerformanceAnalytics,
 
-            const stmt = db.prepare('INSERT INTO templates (title, content, category, media_path, media_type) VALUES (?, ?, ?, ?, ?)');
-            stmt.run(title, content, category, finalMediaPath, media_type, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
-    updateTemplate: (id, title, content, category, media_path, media_type, attachments = null) => {
-        return new Promise((resolve, reject) => {
-            let finalMediaPath = media_path;
-            if (attachments && Array.isArray(attachments)) {
-                finalMediaPath = attachments.length > 0 ? JSON.stringify(attachments) : null;
-            }
-
-            const stmt = db.prepare('UPDATE templates SET title = ?, content = ?, category = ?, media_path = ?, media_type = ? WHERE id = ?');
-            stmt.run(title, content, category, finalMediaPath, media_type, id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-    deleteTemplate: (id) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('DELETE FROM templates WHERE id = ?');
-            stmt.run(id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-    getTemplateById: (id) => {
-        return new Promise((resolve, reject) => {
-            db.get('SELECT * FROM templates WHERE id = ?', [id], (err, row) => {
-                if (err) return reject(err);
-                if (!row) return resolve(null);
-
-                // Parse media_path as JSON if possible, for multiple attachments
-                let parsedMediaPath = row.media_path;
-                let parsedMediaType = row.media_type;
-                let attachments = [];
-
-                if (row.media_path) {
-                    try {
-                        const parsed = JSON.parse(row.media_path);
-                        if (Array.isArray(parsed)) {
-                            attachments = parsed;
-                            // For backward compatibility, keep the first one as media_path/type
-                            if (parsed.length > 0) {
-                                parsedMediaPath = parsed[0].url;
-                                parsedMediaType = parsed[0].type;
-                            }
-                        } else {
-                            // Backward comp for string
-                            attachments = [{ url: row.media_path, type: row.media_type }];
-                        }
-                    } catch (e) {
-                        // Valid string path, not JSON
-                        attachments = [{ url: row.media_path, type: row.media_type }];
-                    }
-                }
-                resolve({
-                    ...row,
-                    media_path: parsedMediaPath,
-                    media_type: parsedMediaType,
-                    attachments: attachments
-                });
-            });
-        });
-    },
-
-    getPeakHourAnalytics: (templateId = null, startDate = null, endDate = null) => {
-        return new Promise((resolve, reject) => {
-            let query = `
-SELECT
-strftime('%H', timestamp) as hour,
-    COUNT(id) as total_sent,
-    SUM(CASE WHEN status IN('delivered', 'read') THEN 1 ELSE 0 END) as delivered,
-    SUM(CASE WHEN status = 'read' THEN 1 ELSE 0 END) as read,
-    SUM(responded) as responses
-                FROM template_analytics
-                WHERE timestamp IS NOT NULL
-    `;
-            const params = [];
-            if (templateId) {
-                query += ' AND template_id = ?';
-                params.push(templateId);
-            }
-            if (startDate) {
-                query += ' AND timestamp >= ?';
-                params.push(startDate);
-            }
-            if (endDate) {
-                query += ' AND timestamp <= ?';
-                params.push(endDate);
-            }
-            query += ' GROUP BY hour ORDER BY hour ASC';
-
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-
-    getMediaPerformanceAnalytics: (startDate = null, endDate = null) => {
-        return new Promise((resolve, reject) => {
-            let query = `
-SELECT
-m.media_type,
-    COUNT(ta.id) as total_sent,
-    SUM(CASE WHEN ta.status IN('delivered', 'read') THEN 1 ELSE 0 END) as delivered,
-    SUM(CASE WHEN ta.status = 'read' THEN 1 ELSE 0 END) as read,
-    SUM(ta.responded) as responses
-                FROM template_analytics ta
-                JOIN messages m ON ta.message_id = m.id
-                WHERE 1 = 1
-    `;
-            const params = [];
-            if (startDate) {
-                query += ' AND ta.timestamp >= ?';
-                params.push(startDate);
-            }
-            if (endDate) {
-                query += ' AND ta.timestamp <= ?';
-                params.push(endDate);
-            }
-            query += ' GROUP BY m.media_type';
-
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else {
-                    const formatted = rows.map(r => ({
-                        media_type: r.media_type || 'text',
-                        total_sent: r.total_sent,
-                        delivered: r.delivered,
-                        read: r.read,
-                        responses: r.responses
-                    }));
-                    resolve(formatted);
-                }
-            });
-        });
-    },
-
-    getAudiencePerformanceAnalytics: (startDate = null, endDate = null) => {
-        return new Promise((resolve, reject) => {
-            let query = `
-SELECT
-c.tags,
-    COUNT(ta.id) as total_sent,
-    SUM(CASE WHEN ta.status IN('delivered', 'read') THEN 1 ELSE 0 END) as delivered,
-    SUM(CASE WHEN ta.status = 'read' THEN 1 ELSE 0 END) as read,
-    SUM(ta.responded) as responses
-                FROM template_analytics ta
-                JOIN messages m ON ta.message_id = m.id
-                JOIN customers c ON m.number = c.number
-                WHERE 1 = 1
-    `;
-            const params = [];
-            if (startDate) {
-                query += ' AND ta.timestamp >= ?';
-                params.push(startDate);
-            }
-            if (endDate) {
-                query += ' AND ta.timestamp <= ?';
-                params.push(endDate);
-            }
-            query += ' GROUP BY c.tags';
-
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else {
-                    // We need to split tags since they are stored as JSON strings like '["VIP", "Lead"]'
-                    const tagMap = {};
-                    rows.forEach(row => {
-                        let tags = [];
-                        try { tags = parseJson(row.tags, []); } catch (e) { }
-                        if (!Array.isArray(tags)) tags = [];
-
-                        if (tags.length === 0) tags = ['Untagged'];
-
-                        tags.forEach(tag => {
-                            if (!tagMap[tag]) {
-                                tagMap[tag] = { tag, total_sent: 0, delivered: 0, read: 0, responses: 0 };
-                            }
-                            tagMap[tag].total_sent += row.total_sent;
-                            tagMap[tag].delivered += row.delivered;
-                            tagMap[tag].read += row.read;
-                            tagMap[tag].responses += row.responses;
-                        });
-                    });
-                    resolve(Object.values(tagMap));
-                }
-            });
-        });
-    },
-    incrementTemplateUsage: (id) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE templates SET usage_count = usage_count + 1 WHERE id = ?');
-            stmt.run(id, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-            stmt.finalize();
-        });
-    },
-    toggleTemplatePin: (id, pinStatus) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE templates SET is_pinned = ? WHERE id = ?');
-            // Ensure pinStatus is a number (1 or 0)
-            stmt.run(pinStatus ? 1 : 0, id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-            stmt.finalize();
-        });
-    },
+    getAudiencePerformanceAnalytics: templatesRepo.getAudiencePerformanceAnalytics,
+    incrementTemplateUsage: templatesRepo.incrementTemplateUsage,
+    toggleTemplatePin: templatesRepo.toggleTemplatePin,
 
     /* Bot Rules functions removed */
 
@@ -1141,45 +887,9 @@ SELECT
     },
 
     // Analytics
-    addTemplateAnalytic: (templateId, messageId, whatsappId) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('INSERT INTO template_analytics (template_id, message_id, whatsapp_id) VALUES (?, ?, ?)');
-            stmt.run(templateId, messageId, whatsappId, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
-    updateTemplateAnalyticStatus: (whatsappId, status) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE template_analytics SET status = ? WHERE whatsapp_id = ?');
-            stmt.run(status, whatsappId, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-            stmt.finalize();
-        });
-    },
-    recordTemplateResponse: (number) => {
-        return new Promise((resolve, reject) => {
-            // Find the last template sent to this number within the last 24 hours that hasn't been responded to
-            db.run(`
-                UPDATE template_analytics 
-                SET responded = 1 
-                WHERE whatsapp_id IN(
-        SELECT ta.whatsapp_id 
-                    FROM template_analytics ta
-                    JOIN messages m ON ta.message_id = m.id
-                    WHERE m.number = ? AND ta.responded = 0 AND ta.timestamp > datetime('now', '-1 day')
-                    ORDER BY ta.timestamp DESC LIMIT 1
-    )
-    `, [number], function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    addTemplateAnalytic: templatesRepo.addTemplateAnalytic,
+    updateTemplateAnalyticStatus: templatesRepo.updateTemplateAnalyticStatus,
+    recordTemplateResponse: templatesRepo.recordTemplateResponse,
     close: () => {
         return new Promise((resolve, reject) => {
             db.close((err) => {
@@ -1188,66 +898,8 @@ SELECT
             });
         });
     },
-    getTemplateAnalytics: (templateId = null, startDate = null, endDate = null) => {
-        return new Promise((resolve, reject) => {
-            let query = `
-SELECT
-t.id, t.title, t.category,
-    COUNT(ta.id) as total_sent,
-    SUM(CASE WHEN ta.status IN('delivered', 'read') THEN 1 ELSE 0 END) as delivered,
-    SUM(CASE WHEN ta.status = 'read' THEN 1 ELSE 0 END) as read,
-    SUM(ta.responded) as responses
-                FROM templates t
-                LEFT JOIN template_analytics ta ON t.id = ta.template_id
-    `;
-            const params = [];
-            const conditions = [];
-
-            if (templateId) {
-                conditions.push('t.id = ?');
-                params.push(templateId);
-            }
-
-            if (startDate) {
-                conditions.push('ta.timestamp >= ?');
-                params.push(startDate);
-            }
-
-            if (endDate) {
-                conditions.push('ta.timestamp <= ?');
-                params.push(endDate);
-            }
-
-            if (conditions.length > 0) {
-                query += ' WHERE ' + conditions.join(' AND ');
-            }
-
-            query += ' GROUP BY t.id';
-
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-    getTemplateInteractionDetails: (templateId) => {
-        return new Promise((resolve, reject) => {
-            const query = `
-SELECT
-ta.whatsapp_id, ta.status, ta.responded, ta.timestamp,
-    m.number, c.name as contact_name
-                FROM template_analytics ta
-                JOIN messages m ON ta.message_id = m.id
-                LEFT JOIN customers c ON m.number = c.number
-                WHERE ta.template_id = ?
-    ORDER BY ta.timestamp DESC
-            `;
-            db.all(query, [templateId], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getTemplateAnalytics: templatesRepo.getTemplateAnalytics,
+    getTemplateInteractionDetails: templatesRepo.getTemplateInteractionDetails,
 
     // Messages - Single record lookup and hard delete
     getMessageById: (id) => {
@@ -1265,59 +917,7 @@ ta.whatsapp_id, ta.status, ta.responded, ta.timestamp,
      * @param {string}   statusFilter   — 'not_read' | 'not_delivered' | 'not_replied' | 'all'
      * @param {string[]} numberFilter   — optional specific phone numbers (empty = all)
      */
-    getDeleteCandidates: (templateIds, statusFilter, numberFilter = []) => {
-        return new Promise((resolve, reject) => {
-            if (!templateIds || templateIds.length === 0) {
-                return resolve([]);
-            }
-
-            const tPlaceholders = templateIds.map(() => '?').join(',');
-            const params = [...templateIds];
-
-            let statusCondition = '';
-            if (statusFilter === 'not_read') {
-                statusCondition = "AND ta.status != 'read'";
-            } else if (statusFilter === 'not_delivered') {
-                statusCondition = "AND ta.status = 'sent'";
-            } else if (statusFilter === 'not_replied') {
-                statusCondition = 'AND ta.responded = 0';
-            }
-            // 'all' = no extra condition
-
-            let numberCondition = '';
-            if (numberFilter && numberFilter.length > 0) {
-                const nPlaceholders = numberFilter.map(() => '?').join(',');
-                numberCondition = `AND m.number IN(${nPlaceholders})`;
-                params.push(...numberFilter);
-            }
-
-            const query = `
-SELECT
-ta.whatsapp_id,
-    ta.status,
-    ta.responded,
-    m.number,
-    m.text as message_preview,
-    m.id as message_id,
-    c.name as contact_name,
-    t.title as template_title
-                FROM template_analytics ta
-                JOIN messages m ON ta.message_id = m.id
-                LEFT JOIN customers c ON m.number = c.number
-                JOIN templates t ON ta.template_id = t.id
-                WHERE ta.template_id IN(${tPlaceholders})
-                  AND ta.whatsapp_id IS NOT NULL
-                  ${statusCondition}
-                  ${numberCondition}
-                ORDER BY ta.timestamp DESC
-    `;
-
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getDeleteCandidates: templatesRepo.getDeleteCandidates,
 
     /**
      * getTemplateSendGroups — Returns recipients grouped by template + send date
@@ -1325,63 +925,7 @@ ta.whatsapp_id,
      * @param {number[]} templateIds
      * @returns {Promise<GroupedSendData>}
      */
-    getTemplateSendGroups: (templateIds) => {
-        return new Promise((resolve, reject) => {
-            if (!templateIds || templateIds.length === 0) return resolve([]);
-
-            const placeholders = templateIds.map(() => '?').join(',');
-            const query = `
-SELECT
-ta.template_id,
-    t.title       AS template_title,
-        DATE(ta.timestamp) AS send_date,
-            ta.timestamp  AS full_timestamp,
-                m.number,
-                ta.whatsapp_id,
-                c.name        AS contact_name
-                FROM template_analytics ta
-                JOIN messages  m ON ta.message_id = m.id
-                JOIN templates t ON ta.template_id = t.id
-                LEFT JOIN customers c ON m.number = c.number
-                WHERE ta.template_id IN(${placeholders})
-                  AND ta.whatsapp_id IS NOT NULL
-                ORDER BY ta.timestamp DESC
-    `;
-
-            db.all(query, templateIds, (err, rows) => {
-                if (err) return reject(err);
-
-                // Group: { templateId -> { templateTitle, dates: { sendDate -> recipients[] } } }
-                const grouped = {};
-                for (const row of rows) {
-                    const tid = row.template_id;
-                    if (!grouped[tid]) {
-                        grouped[tid] = { templateId: tid, templateTitle: row.template_title, dates: {} };
-                    }
-                    const sd = row.send_date;
-                    if (!grouped[tid].dates[sd]) {
-                        grouped[tid].dates[sd] = { sendDate: sd, recipients: [] };
-                    }
-                    grouped[tid].dates[sd].recipients.push({
-                        number: row.number,
-                        name: row.contact_name || null,
-                        whatsappId: row.whatsapp_id,
-                    });
-                }
-
-                // Flatten to array-of-arrays format for easy frontend consumption
-                const result = Object.values(grouped).map(tpl => ({
-                    templateId: tpl.templateId,
-                    templateTitle: tpl.templateTitle,
-                    sendGroups: Object.values(tpl.dates).sort((a, b) =>
-                        new Date(b.sendDate) - new Date(a.sendDate)
-                    ),
-                }));
-
-                resolve(result);
-            });
-        });
-    },
+    getTemplateSendGroups: templatesRepo.getTemplateSendGroups,
 
     // ── Unified Campaigns ───────────────────────────────────────────────────
 
