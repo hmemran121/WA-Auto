@@ -3115,7 +3115,7 @@ const dbUtils = {
                   )
                   AND NOT EXISTS (
                       SELECT 1 FROM ai_generation_queue agq
-                      WHERE (agq.chat_id LIKE '%' || m1.number || '%' OR agq.payload LIKE '%' || m1.number || '%')
+                      WHERE (agq.chat_id LIKE '%' || m1.number || '%' OR agq.payload::text LIKE '%' || m1.number || '%') -- payload is jsonb
                   )
                 ORDER BY m1.id ASC
             `, [timeThreshold], (err, rows) => {
@@ -3130,7 +3130,7 @@ const dbUtils = {
         return new Promise((resolve, reject) => {
             db.get(`
                 SELECT id FROM ai_generation_queue 
-                WHERE (chat_id = ? OR payload LIKE ?) AND status IN ('pending', 'processing')
+                WHERE (chat_id = ? OR payload::text LIKE ?) AND status IN ('pending', 'processing') -- payload is jsonb
             `, [cleanNumber, `%${cleanNumber}%`], (err, row) => {
                 if (err) reject(err);
                 else resolve(!!row);

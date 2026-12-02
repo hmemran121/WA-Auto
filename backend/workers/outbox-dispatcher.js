@@ -42,7 +42,9 @@ const start = ({ db, io, emitToService, phoneFormatter, parseJson }) => {
                     await db.updateOutboxStatus(item.id, 'sending');
 
                     const mediaPayload = item.media_payload ? parseJson(item.media_payload) : null;
-                    const options = item.options ? JSON.parse(item.options) : {};
+                    // jsonb: PostgreSQL returns an object (JSON.parse(object) threw on every item, so nothing
+                    // queued was ever sent); parseJson also accepts legacy JSON text
+                    const options = item.options ? parseJson(item.options, {}) : {};
                     const metadata = item.metadata ? parseJson(item.metadata) : {};
 
                     let targetChatId = item.chat_id;
