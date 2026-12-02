@@ -3,6 +3,10 @@ const { formatNumber } = require('./utils/phoneFormatter');
 const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
+// B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const settingsRepo = require('./core/repositories/settings');
+const mediaAssetsRepo = require('./core/repositories/media-assets');
+const waAccountRepo = require('./core/repositories/whatsapp-account');
 
 // PostgreSQL only (Phase B-4 removed the SQLite driver). The adapter keeps the callback-style
 // db.run/get/all API that the functions below still use.
@@ -1732,36 +1736,11 @@ ta.template_id,
     },
 
     // ── App Settings ──────────────────────────────────────────────────────────
-    getSetting: (key) => {
-        return new Promise((resolve, reject) => {
-            db.get(`SELECT value FROM app_settings WHERE key = ? `, [key], (err, row) => {
-                if (err) reject(err);
-                else resolve(row ? row.value : null);
-            });
-        });
-    },
+    getSetting: settingsRepo.getSetting,
 
-    setSetting: (key, value) => {
-        return new Promise((resolve, reject) => {
-            db.run(`INSERT INTO app_settings(key, value) VALUES(?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [key, String(value)], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
+    setSetting: settingsRepo.setSetting,
 
-    getAllSettings: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`SELECT key, value FROM app_settings`, [], (err, rows) => {
-                if (err) reject(err);
-                else {
-                    const settings = {};
-                    rows.forEach(r => { settings[r.key] = r.value; });
-                    resolve(settings);
-                }
-            });
-        });
-    },
+    getAllSettings: settingsRepo.getAllSettings,
 
     // ── Active Executions (Persistence) ───────────────────────────────────────
     saveActiveExecution: (data) => {
@@ -1845,43 +1824,11 @@ ta.template_id,
     },
 
     // ── Media Assets (SIS) ───────────────────────────────────────────────────
-    getAssetByHash: (hash) => {
-        return new Promise((resolve, reject) => {
-            db.get(`SELECT * FROM media_assets WHERE hash = ? `, [hash], (err, row) => {
-                if (err) reject(err);
-                else resolve(row);
-            });
-        });
-    },
+    getAssetByHash: mediaAssetsRepo.getAssetByHash,
 
-    saveAsset: (asset) => {
-        return new Promise((resolve, reject) => {
-            const { hash, url, type, filename, is_protected = 0 } = asset;
-            db.run(
-                `INSERT INTO media_assets(hash, url, type, filename, is_protected, created_at) VALUES(?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                 ON CONFLICT (hash) DO UPDATE SET url = EXCLUDED.url, type = EXCLUDED.type, filename = EXCLUDED.filename, is_protected = EXCLUDED.is_protected
-                 RETURNING hash`, // media_assets has no id column: without this the adapter appends RETURNING id and the insert fails
-                [hash, url, type, filename, is_protected],
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ success: true });
-                }
-            );
-        });
-    },
+    saveAsset: mediaAssetsRepo.saveAsset,
 
-    markAssetProtected: (url, isProtected) => {
-        return new Promise((resolve, reject) => {
-            db.run(
-                `UPDATE media_assets SET is_protected = ? WHERE url = ? `,
-                [isProtected ? 1 : 0, url],
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ success: this.changes > 0 });
-                }
-            );
-        });
-    },
+    markAssetProtected: mediaAssetsRepo.markAssetProtected,
 
     getDailySentCount: () => {
         return new Promise((resolve, reject) => {
@@ -2444,45 +2391,11 @@ ta.template_id,
     },
 
     // ── WhatsApp Account Management ──────────────────────────────────────────
-    updateConnectedAccount: (data) => {
-        return new Promise((resolve, reject) => {
-            const { wid, number, name, platform } = data;
-            // Upsert: replace if wid exists (single session logic)
-            const stmt = db.prepare(`
-                INSERT INTO whatsapp_accounts (wid, number, name, platform, last_active) 
-                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(wid) DO UPDATE SET 
-                    number = excluded.number, 
-                    name = excluded.name, 
-                    platform = excluded.platform,
-                    last_active = CURRENT_TIMESTAMP
-            `);
-            stmt.run(wid, number, name, platform, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
+    updateConnectedAccount: waAccountRepo.updateConnectedAccount,
 
-    getConnectedAccount: () => {
-        return new Promise((resolve, reject) => {
-            // Since it's single session, we just get the most recently active one
-            db.get('SELECT * FROM whatsapp_accounts ORDER BY last_active DESC LIMIT 1', (err, row) => {
-                if (err) reject(err);
-                else resolve(row || null);
-            });
-        });
-    },
+    getConnectedAccount: waAccountRepo.getConnectedAccount,
 
-    clearConnectedAccount: () => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM whatsapp_accounts', function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
+    clearConnectedAccount: waAccountRepo.clearConnectedAccount,
     // --- AI Brain Command Center Methods ---
     logAIInteraction: (data) => {
         return new Promise((resolve, reject) => {

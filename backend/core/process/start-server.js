@@ -5,7 +5,7 @@
 'use strict';
 
 module.exports = function startHubServer(ctx) {
-    const { PORT, campaignService, db, ensurePortAvailable, fs, initScheduler, io, resolveUploadPath, server } = ctx;
+    const { PORT, campaignService, db, ensurePortAvailable, initScheduler, io, server } = ctx;
 
     let retryAttempts = 0;
     const maxRetryAttempts = 10;
@@ -46,25 +46,8 @@ module.exports = function startHubServer(ctx) {
                     cron.schedule('0 3 * * *', async () => {
                         console.log('[SIS] Starting daily media cleanup...');
                         try {
-                            const dbRef = require('../../db');
-                            const assets = await dbRef.dbAll(`SELECT * FROM media_assets WHERE is_protected = 0`);
-                            const now = Date.now();
-                            const maxAge = 30 * 24 * 60 * 60 * 1000;
-
-                            for (const asset of assets) {
-                                // Only ever delete inside uploads/ (the URL comes from the DB)
-                                const filePath = resolveUploadPath(asset.url);
-                                if (filePath && fs.existsSync(filePath)) {
-                                    const stats = fs.statSync(filePath);
-                                    if (now - stats.mtimeMs > maxAge) {
-                                        console.log(`[SIS] Deleting old unprotected asset: ${asset.url}`);
-                                        fs.unlinkSync(filePath);
-                                        await dbRef.dbRun(`DELETE FROM media_assets WHERE hash = ?`, [asset.hash]);
-                                    }
-                                } else {
-                                    await dbRef.dbRun(`DELETE FROM media_assets WHERE hash = ?`, [asset.hash]);
-                                }
-                            }
+                            // core/media/sis-cleanup.js: unprotected assets older than 30 days (B-4.3)
+                            await require('../media/sis-cleanup').cleanupUnprotectedMedia();
                         } catch (err) {
                             console.error('[SIS] Cleanup Error:', err);
                         }

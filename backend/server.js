@@ -276,8 +276,8 @@ require('./workers').startAll({ aiService, chatWorkspace, conversations, db, emi
 app.use(errorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
-    require('./core/process/start-server')({ PORT, campaignService, db, ensurePortAvailable, fs,
-        initScheduler, io, resolveUploadPath, server });
+    require('./core/process/start-server')({ PORT, campaignService, db, ensurePortAvailable, initScheduler, io,
+        server });
 }
 
 module.exports = app;
