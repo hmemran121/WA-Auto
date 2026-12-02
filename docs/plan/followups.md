@@ -14,6 +14,7 @@ When one is done, replace its row with `✅ Sx — <commit>`.
 | S8 | Coverage floors | raise after each B-4/B-5 phase |
 | S9 | Audience analytics (`getAudiencePerformanceAnalytics`) adds COUNT/SUM strings: '0'+'2' = '02', two rows of a tag = '021' | `Number()` the counts (behaviour change: own commit; test pins today's output) |
 | S10 | `socket/handlers/incoming.js` calls `db.getCustomerByPhone`, which does not exist (error swallowed), so a stored real name is never preferred over the WhatsApp notifyName | call `db.getCustomerByNumber(cleanFrom)` (behaviour change: own commit + test) |
+| S11 | `IntelligenceHubView.tsx` calls `GET /api/contacts`: no such route and no permission rule, so the access gate denies it (403 in the log) | point it at the real list route (`/api/customers`?) or add route + rule |
 
 Accepted, no work: Playwright DNS-rebinding window (superadmin/manager-only scraper); nginx static-asset
 headers are Phase C-2.
