@@ -4,6 +4,7 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const groupsRepo = require('./core/repositories/groups');
 const templatesRepo = require('./core/repositories/templates');
 const settingsRepo = require('./core/repositories/settings');
 const mediaAssetsRepo = require('./core/repositories/media-assets');
@@ -684,85 +685,15 @@ const dbUtils = {
     },
 
     // Groups
-    getGroups: () => {
-        return new Promise((resolve, reject) => {
-            db.all('SELECT * FROM groups', (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-    addGroup: (name, description = '') => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('INSERT INTO groups (name, description) VALUES (?, ?)');
-            stmt.run(name, description, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID, name });
-            });
-            stmt.finalize();
-        });
-    },
-    deleteGroup: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM groups WHERE id = ?', [id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
-    getContactsByGroup: (groupId) => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT c.*, GROUP_CONCAT(g2.name) as groupNames, GROUP_CONCAT(g2.id) as groupIds
-                FROM customers c
-                JOIN contact_groups cg ON c.id = cg.contact_id
-                LEFT JOIN contact_groups cg2 ON c.id = cg2.contact_id
-                LEFT JOIN groups g2 ON cg2.group_id = g2.id
-                WHERE cg.group_id = ?
-    GROUP BY c.id
-        `, [groupId], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-    addContactToGroup: (contactId, groupId) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('INSERT OR IGNORE INTO contact_groups (contact_id, group_id) VALUES (?, ?)');
-            stmt.run(contactId, groupId, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-    syncGroupContacts: (groupId, contactIds) => {
-        return new Promise((resolve, reject) => {
-            db.serialize(() => {
-                db.run('DELETE FROM contact_groups WHERE group_id = ?', [groupId]);
-                const stmt = db.prepare('INSERT INTO contact_groups (contact_id, group_id) VALUES (?, ?)');
-                contactIds.forEach(id => stmt.run(id, groupId));
-                stmt.finalize((err) => {
-                    if (err) reject(err);
-                    else resolve({ success: true });
-                });
-            });
-        });
-    },
+    getGroups: groupsRepo.getGroups,
+    addGroup: groupsRepo.addGroup,
+    deleteGroup: groupsRepo.deleteGroup,
+    getContactsByGroup: groupsRepo.getContactsByGroup,
+    addContactToGroup: groupsRepo.addContactToGroup,
+    syncGroupContacts: groupsRepo.syncGroupContacts,
 
     // Remove a single contact from a specific group only (does NOT delete the contact from the system)
-    removeContactFromGroup: (contactId, groupId) => {
-        return new Promise((resolve, reject) => {
-            db.run(
-                'DELETE FROM contact_groups WHERE contact_id = ? AND group_id = ?',
-                [contactId, groupId],
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ success: true, changes: this.changes });
-                }
-            );
-        });
-    },
+    removeContactFromGroup: groupsRepo.removeContactFromGroup,
 
     bulkAddContactsWithGroup: async (contacts, groupId) => {
         const results = [];
