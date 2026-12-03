@@ -206,9 +206,19 @@ const transcribe = async ({ messageId, uploadsDir }) => {
 // as image/webp and are not described.
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const { DESCRIBABLE_IMAGES } = require('./media-kinds');
-const IMAGE_PROMPT = `A customer of a fish and grocery shop sent this photo on WhatsApp. Describe what is in it in one or two short sentences in Bangla, so the shop can answer:
-- fish or products: the likely name (say "সম্ভবত" when unsure), size or quantity if visible
-- any text in the image (price, address, phone number, payment or bank screenshot): copy it exactly
+// Live test 2026-12-03: a barramundi photo came back as an English name in Bangla letters with a Devanagari
+// letter mixed in ("বার्रामান্ডি"); Bangladeshi customers call it ভেটকি / কোরাল.
+const IMAGE_PROMPT = `A customer of a fish shop in Bangladesh sent this photo on WhatsApp. Describe what is in it in one or two short sentences in Bangla, so the shop can answer.
+
+Fish and products:
+- Use the name Bangladeshi customers use, never an English or international name. Examples: barramundi / Asian sea bass = ভেটকি (কোরাল); hilsa = ইলিশ; rohu = রুই; catla = কাতল; mrigal = মৃগেল; wallago = বোয়াল; clown knifefish = চিতল; pangasius = পাঙ্গাস; tilapia = তেলাপিয়া; pomfret = রূপচাঁদা; prawn / shrimp = চিংড়ি; mud crab = কাঁকড়া; carp = কার্প.
+- Say "সম্ভবত" when you are not sure. If you cannot tell the fish, say what you see (shape, colour, size) without naming it.
+- Mention the number of fish, their approximate size, and whether they are whole, cut, cleaned or cooked, if visible.
+
+Text in the image (price, address, phone number, payment or bank screenshot): copy it exactly.
+
+Write only in Bengali script (numbers and copied text may stay as they are). Never use Devanagari / Hindi letters.
+Plain text only: no markdown, no ** or bullet points.
 Do not answer the customer, do not give advice, do not invent details. Return only the description.`;
 
 const describeImage = async ({ messageId, uploadsDir, caption = null }) => {
