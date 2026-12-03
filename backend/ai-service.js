@@ -2,14 +2,9 @@
 const db = require('./db');
 require('dotenv').config();
 
-// Pricing Constants (USD per 1M tokens)
-const PRICING = {
-    'gemini-2.5-flash-lite': { input: 0.075, output: 0.30 },
-    'gemini-2.5-flash': { input: 0.35, output: 1.05 },
-    'gemini-1.5-flash': { input: 0.35, output: 1.05 },
-    'gemini-1.5-pro': { input: 3.5, output: 10.5 },
-    'default': { input: 0.5, output: 1.5 }
-};
+// Estimated paid-tier prices: core/ai/pricing.js. Usage log: core/repositories/ai-usage.js (ai_logs)
+const { estimateCost } = require('./core/ai/pricing');
+const aiUsage = require('./core/repositories/ai-usage');
 
 const CONTEXT_TOKEN_BUDGET = 8000;
 const CHARS_PER_TOKEN_ESTIMATE = 3.5;
@@ -58,22 +53,13 @@ const aiPool = require('./core/ai/pool');
 const { classifyError } = require('./core/ai/providers');
 
 /**
- * Logs detailed metrics after AI call
+ * Logs one successful AI call (ai_logs): the key / provider / model that ran it, real tokens and the
+ * estimated paid-tier cost.
  */
 const handleLogging = async (config, purpose, result, latency) => {
     try {
-        const { inputTokens, outputTokens, finalOutput, metadata } = result;
-        
-        // Calculate costs
-        const price = PRICING[config.model] || PRICING.default;
-        const inputCost = (inputTokens / 1000000) * price.input;
-        const outputCost = (outputTokens / 1000000) * price.output;
-        const totalCost = inputCost + outputCost;
-
-        const baselineInputTokens = 2100;
-        const tokensSaved = Math.max(0, baselineInputTokens - (inputTokens || 0));
-
-        await db.logAIInteraction({
+        const { inputTokens = 0, outputTokens = 0, finalOutput, metadata } = result;
+        await aiUsage.logAIInteraction({
             customer_number: metadata?.customer_number || 'SYSTEM',
             user_query: metadata?.query || `Task: ${purpose}`,
             ai_response: typeof finalOutput === 'string' ? finalOutput : JSON.stringify(finalOutput),
@@ -86,19 +72,57 @@ const handleLogging = async (config, purpose, result, latency) => {
             input_tokens: inputTokens,
             output_tokens: outputTokens,
             total_tokens: inputTokens + outputTokens,
-            cost: totalCost,
+            cost: estimateCost(config.model, inputTokens, outputTokens),
             latency,
             detected_intent: metadata?.detected_intent || 'GENERAL',
-            tokens_saved: tokensSaved
+            provider: config.provider,
+            model: config.model,
+            key_label: config.name,
+            status: 'ok',
         });
-        
-        // Update usage count for the key
-        if (config.id) {
-            await db.updateAIConfig(config.id, { usage_count: (config.usage_count || 0) + 1 });
-        }
+        if (config.id) await db.updateAIConfig(config.id, { usage_count: (config.usage_count || 0) + 1 });
     } catch (e) {
-        console.error("[Logging Manager Fail]", e);
+        console.error('[Logging Manager Fail]', e.message || e);
     }
+};
+
+/** Logs one failed AI call (quota, auth, transient, other) so the owner can see where quota went. */
+const logFailure = async (config, purpose, err, kind, latency) => {
+    try {
+        await aiUsage.logAIInteraction({
+            customer_number: 'SYSTEM', user_query: `Task: ${purpose}`, ai_response: null, api_config_id: config.id, purpose,
+            input_tokens: 0, output_tokens: 0, total_tokens: 0, cost: 0, latency,
+            provider: config.provider, model: config.model, key_label: config.name,
+            status: 'error', error_kind: kind, error_message: String((err && err.message) || err).replace(/\s+/g, ' '),
+        });
+    } catch (e) {
+        console.error('[Logging Manager Fail]', e.message || e);
+    }
+};
+
+/**
+ * Wraps a model so the real token counts come from the provider's answer (usageMetadata, free) instead of
+ * extra countTokens requests (two more API calls per task before). countTokens becomes a local estimate.
+ */
+const trackUsage = (model) => {
+    const usage = { input: 0, output: 0, answers: 0 };
+    const tracked = {
+        async generateContent(input) {
+            const result = await model.generateContent(input);
+            const u = result && result.response && result.response.usageMetadata;
+            if (u) {
+                usage.input += u.promptTokenCount || 0;
+                usage.output += (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
+                usage.answers += 1;
+            }
+            return result;
+        },
+        async countTokens(input) {
+            const text = typeof input === 'string' ? input : JSON.stringify(input || '');
+            return { totalTokens: Math.ceil(text.length / 4) };
+        },
+    };
+    return { tracked, usage };
 };
 
 /**
@@ -135,8 +159,12 @@ const executeAITask = async (taskName, logicFn) => {
     for (const config of configs) {
         const startTime = Date.now();
         try {
-            const model = aiPool.modelFor(config);
-            const result = await withRetry(() => logicFn(model, config));
+            const { tracked, usage } = trackUsage(aiPool.modelFor(config));
+            const result = await withRetry(() => logicFn(tracked, config));
+            if (usage.answers && result && typeof result === 'object') {
+                result.inputTokens = usage.input;
+                result.outputTokens = usage.output;
+            }
             // awaited: round-robin reads last_used_at for the very next task
             await aiPool.onSuccess(config).catch((e) => console.error('[Brain] Could not record success:', e.message));
             handleLogging(config, taskName, result, Date.now() - startTime).catch((e) => console.error('[Logging Error]', e));
@@ -146,6 +174,7 @@ const executeAITask = async (taskName, logicFn) => {
             lastError = e;
             const kind = await aiPool.onFailure(config, e).catch(() => classifyError(e));
             if (kind === 'unsupported') { skipped.push(config.name); continue; }
+            logFailure(config, taskName, e, kind, Date.now() - startTime);
             const msg = String(e.message || '').replace(/\s+/g, ' ').slice(0, 160);
             const note = kind === 'quota' ? 'quota used up, resting it and switching key' : kind === 'auth' ? 'key rejected, disabled' : `${kind} error, switching key`;
             console.warn(`[Brain] Task "${taskName}" failed with ${config.name} (${note}): ${msg}`);

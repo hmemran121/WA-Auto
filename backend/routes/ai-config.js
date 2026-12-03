@@ -150,6 +150,24 @@ module.exports = function register(app, ctx) {
         }
     });
 
+    // --- AI usage: every call with its key / model / tokens, failed calls included (ai.brain) -------------
+    const aiUsage = require('../core/repositories/ai-usage');
+
+    /** Totals and breakdowns (by task, key, day, today's model counts) for ?days=1|7|30. */
+    app.get('/api/ai-brain/usage', async (req, res) => {
+        try {
+            res.json({ success: true, ...(await aiUsage.getUsageSummary({ days: req.query.days })) });
+        } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+    });
+
+    /** Recent calls with ?purpose= &status=ok|error &key= &days= &limit= &offset=. */
+    app.get('/api/ai-brain/usage/calls', async (req, res) => {
+        try {
+            const { purpose, status, key, days, limit, offset } = req.query;
+            res.json({ success: true, ...(await aiUsage.getRecentCalls({ purpose, status, key, days, limit, offset })) });
+        } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+    });
+
     app.get('/api/ai-brain/usage-stats', async (req, res) => {
         try {
             const days = parseInt(req.query.days) || 7;

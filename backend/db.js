@@ -4,6 +4,7 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const aiUsageRepo = require('./core/repositories/ai-usage');
 const aiConfigsRepo = require('./core/repositories/ai-configs');
 const messagesRepo = require('./core/repositories/messages');
 const outboxRepo = require('./core/repositories/outbox');
@@ -1186,37 +1187,7 @@ const dbUtils = {
 
     clearConnectedAccount: waAccountRepo.clearConnectedAccount,
     // --- AI Brain Command Center Methods ---
-    logAIInteraction: (data) => {
-        return new Promise((resolve, reject) => {
-            const { 
-                customer_number, user_query, ai_response, context_used, 
-                confidence_score, is_handover, intel, 
-                api_config_id, purpose, input_tokens, output_tokens, total_tokens, cost, latency,
-                detected_intent, tokens_saved
-            } = data;
-            const intelStr = intel ? (typeof intel === 'string' ? intel : JSON.stringify(intel)) : null;
-            const stmt = db.prepare(`
-                INSERT INTO ai_logs (
-                    customer_number, user_query, ai_response, context_used, 
-                    confidence_score, is_handover, intel,
-                    api_config_id, purpose, input_tokens, output_tokens, total_tokens, cost, latency,
-                    detected_intent, tokens_saved
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `);
-            stmt.run(
-                customer_number, user_query, ai_response, context_used, 
-                confidence_score, is_handover ? 1 : 0, intelStr,
-                api_config_id, purpose, input_tokens, output_tokens, total_tokens, cost, latency,
-                detected_intent || 'GENERAL', tokens_saved || 0,
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ id: this.lastID });
-                }
-            );
-            stmt.finalize();
-        });
-    },
+    logAIInteraction: aiUsageRepo.logAIInteraction,
     getAIIntentAnalytics: () => {
         return new Promise((resolve, reject) => {
             db.all(`
