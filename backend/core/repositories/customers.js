@@ -144,6 +144,30 @@ const syncCustomer = async (name, number, ctx) => {
  * with an address becomes a 'prospect' unless the AI gives a stage. The tag merge now finishes before the
  * promise resolves (the adapter version fired it in the background); its errors are still ignored.
  */
+/** Tags are short snake_case words; at most MAX_TAGS per customer (the AI used to add free text forever). */
+const MAX_TAGS = 20;
+const normalizeTag = (t) => String(t || '').trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/[^\p{L}\p{M}\p{N}_]/gu, '').slice(0, 30);
+const mergeTags = (current, added) => {
+    const out = [];
+    for (const t of [...(current || []), ...(added || [])]) {
+        const n = normalizeTag(t);
+        if (n && !out.includes(n)) out.push(n);
+    }
+    return out.slice(-MAX_TAGS); // the newest win
+};
+
+/** Adds tags to a customer (by number); unknown numbers are ignored. */
+const addCustomerTags = async (number, tags, ctx) => {
+    const cleanNumber = formatNumber(number);
+    const row = await one('SELECT tags FROM customers WHERE number = $1', [cleanNumber], ctx);
+    if (!row) return false;
+    let currentTags = [];
+    try { currentTags = parseJson(row.tags, []); } catch (e) { /* invalid JSON: start empty */ }
+    const newTags = mergeTags(Array.isArray(currentTags) ? currentTags : [], tags);
+    await query('UPDATE customers SET tags = $1 WHERE number = $2', [JSON.stringify(newTags), cleanNumber], ctx);
+    return true;
+};
+
 const updateCustomerIntel = async (number, data, ctx) => {
     const cleanNumber = formatNumber(number);
     const merged = { ...data, ...(data.extract || {}) };
@@ -159,7 +183,7 @@ const updateCustomerIntel = async (number, data, ctx) => {
             if (row) {
                 let currentTags = [];
                 try { currentTags = parseJson(row.tags, []); } catch (e) { /* invalid JSON: start empty */ }
-                const newTags = Array.from(new Set([...currentTags, ...merged.tags]));
+                const newTags = mergeTags(Array.isArray(currentTags) ? currentTags : [], merged.tags);
                 await query('UPDATE customers SET tags = $1 WHERE number = $2', [JSON.stringify(newTags), cleanNumber], ctx);
             }
         } catch (e) {
@@ -274,4 +298,5 @@ module.exports = {
     updateCustomerScore, deleteCustomer, bulkDeleteCustomers, syncCustomer, updateCustomerIntel,
     getCustomerAIStatus, updateCustomerAIStatusByNumber, updateCustomerMetrics,
     getContactStats, getContactHistory, getContactHistoryByPhone, getDuplicates, mergeContacts, getIntelligenceStats,
+    addCustomerTags, normalizeTag, mergeTags,
 };

@@ -209,8 +209,12 @@ const withMediaText = (m) => {
     return { type: m.type, text };
 };
 
+// Only messages that really happened: failed sends and "Cancelled by User" campaign placeholders used to
+// reach the AI as things "AI" had said.
 const lastTexts = async (cleanNumber, limit, ctx) => (await many(
-    'SELECT type, text, metadata FROM messages WHERE number = $1 ORDER BY id DESC LIMIT $2',
+    `SELECT type, text, metadata FROM messages
+      WHERE number = $1 AND type IN ('sent', 'received') AND coalesce(status, '') <> 'failed' AND coalesce(status, '') NOT LIKE 'error%'
+      ORDER BY id DESC LIMIT $2`,
     [cleanNumber, limit],
     ctx,
 )).reverse().map(withMediaText);

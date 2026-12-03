@@ -116,6 +116,17 @@ module.exports = function register(socket, ctx) {
         // Opt-out ("STOP", "মেসেজ দিবেন না"): blocklisted for campaigns, one confirmation, no AI reply to it
         if (!mediaPath && await handleIncomingOptOut({ db, io }, { cleanFrom, text })) return;
 
+        // Campaign reply: belongs to the newest campaign message of the last 7 days (replied_at, first reply)
+        if (typeof db.recordCampaignReply === 'function') {
+            try {
+                const reply = await db.recordCampaignReply(cleanFrom, text || (mediaType ? `[${mediaType}]` : ''));
+                if (reply) {
+                    if (reply.first) await db.addCustomerTags(cleanFrom, ['campaign_replied']).catch(() => { });
+                    io.emit('campaign_recipient_update', { campaignId: reply.campaign_id, number: cleanFrom, replied: true });
+                }
+            } catch (e) { console.error('[Campaign] reply tracking:', e.message); }
+        }
+
         // AI auto-reply (guards, photo / voice note understanding, cache layers, model reply, intel, order draft,
         // outbox): core/messaging/auto-reply.js
         await runAutoReply(ctx, {

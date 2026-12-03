@@ -54,6 +54,9 @@ module.exports = function register(socket, ctx) {
             if (!result.changed) return; // unknown yet (buffered) or not an advance: nothing to tell the UI
 
             await db.updateTemplateAnalyticStatus(whatsappId, result.status);
+            if (typeof db.markCampaignRecipientAck === 'function') {
+                db.markCampaignRecipientAck(whatsappId, result.status).catch((e) => console.error('[Campaign] ack tracking:', e.message));
+            }
             emitToChat(io, 'message_status_update', {
                 id: result.id, whatsapp_id: whatsappId, whatsappId, status: result.status, ack,
             });
@@ -118,6 +121,15 @@ module.exports = function register(socket, ctx) {
                 return;
             }
 
+            // Campaign tracking: one row per recipient (core/repositories/campaign-recipients.js)
+            if (originalData.campaignId && typeof db.recordCampaignRecipient === 'function') {
+                db.recordCampaignRecipient({
+                    campaignId: originalData.campaignId, phone: cleanNumber, name: contactName || null,
+                    status: ['sent', 'delivered', 'read'].includes(result.status) ? result.status : 'sent',
+                    messageId: result.id, whatsappId: result.whatsappId,
+                }).catch((e) => console.error('[Campaign] recipient tracking:', e.message));
+            }
+
             // Record in Template Analytics if applicable
             if (originalData.templateId) {
                 try {
@@ -159,6 +171,11 @@ module.exports = function register(socket, ctx) {
                         correlationId: originalData.correlationId || null, campaignId: originalData.campaignId || null,
                     });
                 } catch (e) { console.error('[Hub] Could not store failed send:', e.message); }
+            }
+            if (originalData.campaignId && cleanNumber && typeof db.recordCampaignRecipient === 'function') {
+                db.recordCampaignRecipient({
+                    campaignId: originalData.campaignId, phone: cleanNumber, name: contactName || null, status: 'failed', error: errorText,
+                }).catch((e) => console.error('[Campaign] recipient tracking:', e.message));
             }
             emitToChat(io, 'message-error', {
                 to: cleanNumber || to, error: errorText, correlationId: originalData.correlationId || null,

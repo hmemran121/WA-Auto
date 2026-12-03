@@ -46,7 +46,12 @@ module.exports = function register(app, ctx) {
                 delayMin: req.body.delayMin,
                 delayMax: req.body.delayMax,
                 execution_windows: req.body.executionWindows,
-                respect_execution_windows: req.body.respectExecutionWindows !== undefined ? (req.body.respectExecutionWindows ? 1 : 0) : 1
+                respect_execution_windows: (() => {
+                    const v = req.body.respectExecutionWindows !== undefined ? req.body.respectExecutionWindows : req.body.respect_execution_windows;
+                    return v !== undefined ? (v ? 1 : 0) : 1;
+                })(),
+                // media edited on the campaign screen (used to be dropped; the template's media was sent)
+                attachments: Array.isArray(req.body.attachments) ? req.body.attachments.filter((a) => a && typeof a.url === 'string').slice(0, 10) : null
             });
             io.emit('scheduled_campaigns_changed');
             res.json({ success: true, id: result.id });

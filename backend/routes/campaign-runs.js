@@ -6,6 +6,9 @@
 
 const { state: hub } = require('../socket/hub-state');
 
+const { campaignAttachments } = require('../core/messaging/campaign-media');
+const recipients = require('../core/repositories/campaign-recipients');
+
 module.exports = function register(app, ctx) {
     const { campaignService, cancelledProcesses, db, io, parseJson, pausedProcesses, setCampaignCancelled,
         setCampaignPaused } = ctx;
@@ -135,12 +138,38 @@ module.exports = function register(app, ctx) {
             const campaignId = req.params.id;
             const messages = await db.getCampaignMessages(campaignId);
 
-            // Ensure accurate breakdown
-            const sent = messages.filter(m => ['sent', 'delivered', 'read'].includes(m.status));
-            const failed = messages.filter(m => m.status.startsWith('error'));
-            // Include pending or unknown as well if necessary
+            // Legacy breakdown from the messages table ('failed' is how failed sends are stored; 'error…' = cancelled)
+            const sent = messages.filter(m => ['sent', 'delivered', 'read', 'played'].includes(m.status));
+            const failed = messages.filter(m => m.status === 'failed' || String(m.status || '').startsWith('error'));
 
             res.json({ success: true, messages, summary: { total: messages.length, sent: sent.length, failed: failed.length } });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * Campaign report: funnel (sent → delivered → read → replied, failed, unconfirmed, skipped, opted out) and the
+     * recipients with their times and first reply. ?filter= sent|delivered|read|replied|read_no_reply|no_reply|
+     * failed|unconfirmed|skipped|opted_out, ?limit= (max 5000), ?offset=
+     */
+    app.get('/api/campaigns/:id/recipients', async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!Number.isInteger(id)) return res.status(400).json({ success: false, error: 'Invalid campaign id' });
+            const campaign = await db.getScheduledCampaignById(id);
+            if (!campaign) return res.status(404).json({ success: false, error: 'Campaign not found' });
+            const { filter, limit, offset } = req.query || {};
+            const [funnel, items] = await Promise.all([
+                recipients.summary(id),
+                recipients.list(id, { filter, limit, offset }),
+            ]);
+            res.json({
+                success: true,
+                campaign: { id: campaign.id, name: campaign.name, status: campaign.status, type: campaign.type, total_recipients: campaign.total_recipients, created_at: campaign.created_at },
+                funnel: { total: Number(campaign.total_recipients) || 0, ...funnel },
+                items,
+            });
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -158,46 +187,43 @@ module.exports = function register(app, ctx) {
             idempotencyCache.set(reqHash, true);
             setTimeout(() => idempotencyCache.delete(reqHash), 5000); // 5s lock for DB heavy lifting
 
-            // Fetch the campaign to get template, message, delays etc
-            const campaigns = await db.getAllCampaigns();
-            const campaign = campaigns.find(c => String(c.id) === String(campaignId));
-
+            const campaign = await db.getScheduledCampaignById(campaignId);
             if (!campaign) {
                 return res.status(404).json({ success: false, error: 'Campaign not found' });
             }
 
-            // Fetch failed messages
+            // Failed sends ('failed'; legacy/cancelled rows 'error…'), minus numbers that got the message after
+            // all (e.g. the scheduler's 5-minute retry). Unconfirmed sends are never resent (they may have arrived).
             const messages = await db.getCampaignMessages(campaignId);
-            const failedNumbers = messages.filter(m => m.status.startsWith('error')).map(m => m.number);
+            const isFailed = (st) => st === 'failed' || String(st || '').startsWith('error');
+            const delivered = new Set(messages.filter((m) => ['sent', 'delivered', 'read', 'played'].includes(m.status)).map((m) => m.number));
+            const byNumber = new Map();
+            for (const m of messages) {
+                if (isFailed(m.status) && !delivered.has(m.number) && !byNumber.has(m.number)) byNumber.set(m.number, m);
+            }
 
-            if (failedNumbers.length === 0) {
+            if (byNumber.size === 0) {
                 return res.json({ success: false, message: 'No failed messages found to resend.' });
             }
 
             // Clean up historic failures to prevent duplicate entries before processing
-            await db.clearFailedMessagesAndDecrementCount(campaignId, failedNumbers.length);
+            const failedRows = messages.filter((m) => isFailed(m.status)).length;
+            await db.clearFailedMessagesAndDecrementCount(campaignId, failedRows);
 
-            // Reconstruct targets for the engine
-            const targets = failedNumbers.map(num => ({ name: 'Unknown', number: num, phone: num }));
+            // Names come from the contact (for {{name}}); the engine skips blocklisted numbers itself
+            const targets = [...byNumber.values()].map((m) => ({ name: m.contactName || '', number: m.number, phone: m.number }));
 
-            // Re-use logic from run-instant-campaign
             const processId = `resend_campaign_${Date.now()}`;
-
-            // Determine attachments based on template usage
-            let attachments = [];
-            let text = campaign.message;
-
-            // Call the service to run only for failed numbers
             campaignService.runInstantCampaign(processId, {
                 targets,
-                text,
-                attachments,
+                text: campaign.message,
+                attachments: campaignAttachments(campaign),
                 templateId: campaign.template_id,
-                delayMin: campaign.delayMin,
-                delayMax: campaign.delayMax,
+                delayMin: campaign.delaymin || undefined,
+                delayMax: campaign.delaymax || undefined,
                 executionWindows: campaign.execution_windows ? parseJson(campaign.execution_windows) : [],
                 respectExecutionWindows: Boolean(campaign.respect_execution_windows),
-                resyncCampaignId: campaign.id // Pass back the original campaign ID to append updates to the same campaign
+                resyncCampaignId: campaign.id // updates go to the original campaign
             });
 
             res.json({ success: true, processId, resentCount: targets.length });

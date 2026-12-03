@@ -90,13 +90,16 @@ describe('Scheduled Campaign Flow Integration Tests', () => {
         }));
     });
 
-    it('should stop campaign when Daily Quota is reached', async () => {
+    it('waits for the next day at the daily limit, then carries on (Phase 1 C2/C4)', async () => {
         mockDb.isDailyLimitReached
             .mockResolvedValueOnce({ reached: false, sent: 0, limit: 10 })
-            .mockResolvedValue({ reached: true, sent: 10, limit: 10 });
+            .mockResolvedValueOnce({ reached: false, sent: 1, limit: 10 })
+            .mockResolvedValueOnce({ reached: true, sent: 10, limit: 10 })
+            .mockResolvedValueOnce({ reached: true, sent: 10, limit: 10 })
+            .mockResolvedValue({ reached: false, sent: 0, limit: 10 });
 
         const data = {
-            targets: Array(15).fill({ name: 'User', phone: '123' }),
+            targets: Array.from({ length: 4 }, (_, i) => ({ name: 'User', phone: `88017000000${i}` })),
             text: 'Hello',
             delayMin: 5,
             delayMax: 10,
@@ -105,10 +108,27 @@ describe('Scheduled Campaign Flow Integration Tests', () => {
 
         await service.runInstantCampaign('test-quota', data);
 
-        expect(mockIo.emit).toHaveBeenCalledWith('process_update', expect.objectContaining({
-            type: 'error',
-            message: expect.stringContaining('Daily Quota Reached')
-        }));
+        const updates = mockIo.emit.mock.calls.filter(c => c[0] === 'process_update').map(c => c[1]);
+        expect(updates.some(u => u.statusDetail === 'quota_wait' && /Daily limit reached \(10\/10\)/.test(u.message))).toBe(true);
+        expect(updates.some(u => /New day/.test(u.message || ''))).toBe(true);
+        // no message lost: every target was sent once the new day began
+        const sends = mockIo.emit.mock.calls.filter(c => c[0] === 'service_send_message');
+        expect(sends.length).toBeGreaterThanOrEqual(4);
+        expect(updates.some(u => u.type === 'error' && /Daily Quota/i.test(u.message || ''))).toBe(false);
+    });
+
+    it('a cancel while waiting for the daily limit ends the campaign', async () => {
+        mockDb.isDailyLimitReached.mockResolvedValue({ reached: true, sent: 10, limit: 10 });
+        const data = {
+            targets: Array.from({ length: 3 }, (_, i) => ({ name: 'User', phone: `88017100000${i}` })),
+            text: 'Hello', delayMin: 5, delayMax: 10, respectExecutionWindows: false
+        };
+        const run = service.runInstantCampaign('test-quota-cancel', data);
+        await waitForEmit(mockIo.emit, 'process_update', 'quota_wait');
+        cancelledProcesses.set('test-quota-cancel', true);
+        await run;
+        const sends = mockIo.emit.mock.calls.filter(c => c[0] === 'service_send_message');
+        expect(sends.length).toBe(0);
     });
 
     it('should respect Pause and Resume commands', async () => {

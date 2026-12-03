@@ -97,7 +97,11 @@ const AnalyticsView: React.FC = () => {
 
             const response = await apiFetch(`${url}?${params.toString()}`);
             const data = await response.json();
-            setStats(data);
+            // PostgreSQL sends COUNT/SUM as strings: '0' + '2' used to give '02' in the totals
+            const num = (v: any) => Number(v) || 0;
+            setStats((Array.isArray(data) ? data : []).map((s: any) => ({
+                ...s, total_sent: num(s.total_sent), delivered: num(s.delivered), read: num(s.read), responses: num(s.responses),
+            })));
 
             // Fetch extra analytics with same filters
             const extraParams = new URLSearchParams(params);
@@ -110,9 +114,16 @@ const AnalyticsView: React.FC = () => {
                 apiFetch(`/api/analytics/media-performance?${params.toString()}`).then(res => res.json()),
                 apiFetch(`/api/analytics/audience-performance?${params.toString()}`).then(res => res.json())
             ]);
-            setPeakHours(peakData);
-            setMediaStats(mediaData);
-            setAudienceStats(audienceData);
+            // Count fields arrive as strings from PostgreSQL; labels (hour, media type, tag) stay as they are
+            const COUNT_KEYS = ['total_sent', 'delivered', 'read', 'responses', 'responded', 'count', 'sent'];
+            const nums = (rows: any) => (Array.isArray(rows) ? rows : []).map((r: any) => {
+                const out = { ...r };
+                for (const k of COUNT_KEYS) if (k in out) out[k] = Number(out[k]) || 0;
+                return out;
+            });
+            setPeakHours(nums(peakData));
+            setMediaStats(nums(mediaData));
+            setAudienceStats(nums(audienceData));
 
         } catch (err) {
             console.error('Failed to fetch analytics:', err);

@@ -121,7 +121,7 @@ if (corsOrigins.length > 0) {
 // Phase A-9 (I-15): 500 responses carry a request id instead of internal error text (logged in full)
 const { sanitizeServerErrors, errorHandler } = require('./core/http/error-responses');
 app.use(sanitizeServerErrors);
-app.use(express.json());
+app.use(express.json({ limit: '10mb' })); // bulk contact imports and 5,000-recipient campaigns
 
 // Phase A-5: media (chat attachments, payment screenshots, catalog images) is no longer public.
 // Browsers send the HttpOnly session cookie automatically with <img>/<audio>/<video> requests.

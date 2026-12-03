@@ -69,6 +69,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   // Import Wizard State
   const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [importStep, setImportStep] = useState(1);
   const [importMethod, setImportMethod] = useState<'text' | 'file'>('text');
   const [manualList, setManualList] = useState('');
@@ -541,26 +543,43 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
     if (contactsToImport.length === 0) return;
 
+    // Sent in batches of 500: one request for thousands of rows was too large for the server, and a
+    // failure now says which part was saved instead of failing silently.
+    const BATCH = 500;
     setIsImporting(true);
+    setImportError(null);
+    setImportProgress({ done: 0, total: contactsToImport.length });
+    let done = 0;
     try {
-      const response = await apiFetch('/api/contacts/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contacts: contactsToImport, groupId: importGroupId })
-      });
-      if (response.ok) {
-        // Refresh contacts
-        await loadContacts(); // Force immediate reload
-        await fetchAllContacts(); // Keep allContacts fresh
-        setSelectedGroup(importGroupId || null);
-        setShowImportModal(false);
-        setManualList('');
-        setImportStep(1);
+      for (let i = 0; i < contactsToImport.length; i += BATCH) {
+        const batch = contactsToImport.slice(i, i + BATCH);
+        const response = await apiFetch('/api/contacts/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contacts: batch, groupId: importGroupId })
+        });
+        if (!response.ok) {
+          let msg = `HTTP ${response.status}`;
+          try { const d = await response.json(); msg = d.error || msg; } catch { /* not JSON */ }
+          throw new Error(msg);
+        }
+        done += batch.length;
+        setImportProgress({ done, total: contactsToImport.length });
       }
-    } catch (err) {
+      // Refresh contacts
+      await loadContacts(); // Force immediate reload
+      await fetchAllContacts(); // Keep allContacts fresh
+      setSelectedGroup(importGroupId || null);
+      setShowImportModal(false);
+      setManualList('');
+      setImportStep(1);
+    } catch (err: any) {
       console.error('Bulk import failed:', err);
+      setImportError(`Import stopped after ${done} of ${contactsToImport.length} contacts: ${err?.message || err}. The saved ones stay; importing the same list again is safe (duplicates are merged).`);
+      if (done > 0) { await loadContacts(); await fetchAllContacts(); }
     } finally {
       setIsImporting(false);
+      setImportProgress(null);
     }
   };
 
@@ -1720,6 +1739,9 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       </div>
                     </div>
 
+                    {importError && (
+                      <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-2xl p-4">{importError}</p>
+                    )}
                     <div className="flex gap-4 pt-4">
                       <button
                         onClick={() => setImportStep(2)}
@@ -1736,7 +1758,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         {isImporting ? (
                           <>
                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                            Importing...
+                            {importProgress ? `Importing ${importProgress.done}/${importProgress.total}...` : 'Importing...'}
                           </>
                         ) : (
                           'Confirm & Launch'

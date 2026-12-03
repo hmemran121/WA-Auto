@@ -16,6 +16,8 @@ const settingsRepo = require('./core/repositories/settings');
 const mediaAssetsRepo = require('./core/repositories/media-assets');
 const waAccountRepo = require('./core/repositories/whatsapp-account');
 const sendBlocklistRepo = require('./core/repositories/send-blocklist');
+const campaignRecipientsRepo = require('./core/repositories/campaign-recipients');
+const { campaignAttachments } = require('./core/messaging/campaign-media');
 
 // PostgreSQL only (Phase B-4 removed the SQLite driver). The adapter keeps the callback-style
 // db.run/get/all API that the functions below still use.
@@ -179,13 +181,13 @@ const dbUtils = {
     /**
      * createScheduledCampaign — Create a new pending scheduled (or instant/ai) campaign
      */
-    createScheduledCampaign: ({ name, message, type = 'scheduled', target_type, target_id, target_name, scheduled_at, total_recipients, template_id, delayMin, delayMax, execution_windows, respect_execution_windows = 1 }) => {
+    createScheduledCampaign: ({ name, message, type = 'scheduled', target_type, target_id, target_name, scheduled_at, total_recipients, template_id, delayMin, delayMax, execution_windows, respect_execution_windows = 1, attachments = null }) => {
         return new Promise((resolve, reject) => {
             const stmt = db.prepare(`
                 INSERT INTO campaigns(
         name, message, type, target_type, target_id, target_name,
-        scheduled_at, total_recipients, template_id, delayMin, delayMax, execution_windows, respect_execution_windows, created_at
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        scheduled_at, total_recipients, template_id, delayMin, delayMax, execution_windows, respect_execution_windows, attachments, created_at
+    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             `);
             stmt.run(
                 name, message, type, target_type, String(target_id), target_name || null,
@@ -193,6 +195,7 @@ const dbUtils = {
                 delayMin || null, delayMax || null,
                 JSON.stringify(execution_windows || []),
                 respect_execution_windows,
+                Array.isArray(attachments) && attachments.length ? JSON.stringify(attachments) : null,
                 function (err) {
                     if (err) reject(err);
                     else resolve({ id: this.lastID });
@@ -208,9 +211,18 @@ const dbUtils = {
     getAllCampaigns: () => {
         return new Promise((resolve, reject) => {
             db.all(
-                `SELECT c.*, t.title as template_title 
+                `SELECT c.*, t.title as template_title,
+                        coalesce(r.read_count, 0) AS read_count, coalesce(r.replied_count, 0) AS replied_count,
+                        coalesce(r.skipped_count, 0) AS skipped_count
                  FROM campaigns c
                  LEFT JOIN templates t ON c.template_id = t.id
+                 LEFT JOIN (
+                     SELECT campaign_id,
+                            count(*) FILTER (WHERE status = 'read')::int AS read_count,
+                            count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied_count,
+                            count(*) FILTER (WHERE status = 'skipped')::int AS skipped_count
+                       FROM campaign_recipients GROUP BY campaign_id
+                 ) r ON r.campaign_id = c.id
                  ORDER BY c.created_at DESC`,
                 (err, rows) => {
                     if (err) reject(err);
@@ -276,34 +288,14 @@ const dbUtils = {
                 (err, rows) => {
                     if (err) return reject(err);
 
-                    // Parse attachments from template_media_path if it's JSON
+                    // The campaign's own attachments, else its template's media (core/messaging/campaign-media.js)
                     const parsedRows = rows.map(row => {
-                        let attachments = [];
-                        let finalMediaPath = row.template_media_path;
-                        let finalMediaType = row.template_media_type;
-
-                        if (row.template_media_path) {
-                            try {
-                                const parsed = JSON.parse(row.template_media_path);
-                                if (Array.isArray(parsed)) {
-                                    attachments = parsed;
-                                    if (parsed.length > 0) {
-                                        finalMediaPath = parsed[0].url;
-                                        finalMediaType = parsed[0].type;
-                                    }
-                                } else {
-                                    attachments = [{ url: row.template_media_path, type: row.template_media_type }];
-                                }
-                            } catch (e) {
-                                attachments = [{ url: row.template_media_path, type: row.template_media_type }];
-                            }
-                        }
-
+                        const attachments = campaignAttachments(row);
                         return {
                             ...row,
-                            media_path: finalMediaPath,
-                            media_type: finalMediaType,
-                            attachments: attachments
+                            media_path: attachments.length > 0 ? attachments[0].url : null,
+                            media_type: attachments.length > 0 ? (attachments[0].type || null) : null,
+                            attachments
                         };
                     });
                     resolve(parsedRows);
@@ -316,7 +308,6 @@ const dbUtils = {
      * updateScheduledCampaignStatus — Update status, sent_count, fail_count
      */
     updateScheduledCampaignStatus: (id, status, sentCount = 0, failCount = 0, totalRecipients = null) => {
-        require('fs').appendFileSync('db_args.log', JSON.stringify({ fn: 'updateScheduledCampaignStatus', id, status, sentCount, failCount, totalRecipients }) + '\n');
         return new Promise((resolve, reject) => {
             let query = `UPDATE campaigns SET status = ?, sent_count = ?, fail_count = ? `;
             const params = [status, sentCount, failCount];
@@ -341,7 +332,7 @@ const dbUtils = {
      */
     incrementCampaignFailCount: (id, incrementAmount) => {
         return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`UPDATE campaigns SET fail_count = fail_count + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? `);
+            const stmt = db.prepare(`UPDATE campaigns SET fail_count = fail_count + ? WHERE id = ? `);
             stmt.run(Math.max(0, incrementAmount), id, function (err) {
                 if (err) reject(err);
                 else resolve({ success: true, changes: this.changes });
@@ -444,7 +435,7 @@ const dbUtils = {
     getCampaignMessages: (campaignId) => {
         return new Promise((resolve, reject) => {
             db.all(`
-                SELECT m.*, c.name as contactName 
+                SELECT m.*, c.name AS "contactName" 
                 FROM messages m
                 LEFT JOIN customers c ON m.number = c.number
                 WHERE m.campaign_id = ?
@@ -503,12 +494,12 @@ const dbUtils = {
         return new Promise((resolve, reject) => {
             db.serialize(() => {
                 db.run("BEGIN TRANSACTION");
-                db.run(`DELETE FROM messages WHERE campaign_id = ? AND status LIKE 'error%'`, [campaignId], function (err) {
+                db.run(`DELETE FROM messages WHERE campaign_id = ? AND (status LIKE 'error%' OR status = 'failed')`, [campaignId], function (err) {
                     if (err) {
                         db.run("ROLLBACK");
                         return reject(err);
                     }
-                    db.run(`UPDATE campaigns SET fail_count = MAX(0, fail_count - ?) WHERE id = ? `, [decrementAmount, campaignId], function (err2) {
+                    db.run(`UPDATE campaigns SET fail_count = GREATEST(0, fail_count - ?) WHERE id = ? `, [decrementAmount, campaignId], function (err2) {
                         if (err2) {
                             db.run("ROLLBACK");
                             return reject(err2);
@@ -629,11 +620,15 @@ const dbUtils = {
             const todayIso = today.toISOString();
 
             db.get(
-                `SELECT COUNT(*) as count FROM messages WHERE type = 'sent' AND timestamp >= ? `,
+                // Campaign sends only: replies to customers who wrote first (AI or staff) and failed sends
+                // do not use up the anti-ban quota.
+                `SELECT COUNT(*) as count FROM messages
+                  WHERE type = 'sent' AND campaign_id IS NOT NULL AND coalesce(status, '') <> 'failed' AND coalesce(status, '') NOT LIKE 'error%'
+                    AND timestamp >= ? `,
                 [todayIso],
                 (err, row) => {
                     if (err) reject(err);
-                    else resolve(row?.count || 0);
+                    else resolve(Number(row?.count) || 0);
                 }
             );
         });
@@ -1192,6 +1187,12 @@ const dbUtils = {
     // --- Send blocklist (opt-out / not on WhatsApp): campaigns skip these numbers ---
     isNumberBlocked: sendBlocklistRepo.isBlocked,
     addToSendBlocklist: sendBlocklistRepo.add,
+    // --- Campaign recipients (per-number tracking: sent / delivered / read / replied / failed / skipped) ---
+    recordCampaignRecipient: campaignRecipientsRepo.recordOutcome,
+    markCampaignRecipientAck: campaignRecipientsRepo.markAck,
+    recordCampaignReply: campaignRecipientsRepo.recordReply,
+    markCampaignOptOut: campaignRecipientsRepo.markOptOut,
+    addCustomerTags: customersRepo.addCustomerTags,
     getAIIntentAnalytics: () => {
         return new Promise((resolve, reject) => {
             db.all(`

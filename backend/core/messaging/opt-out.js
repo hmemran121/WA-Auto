@@ -60,6 +60,8 @@ const handleIncomingOptOut = async ({ db, io }, { cleanFrom, text }) => {
         return false; // not saved: let the normal reply path run
     }
     console.log(`[OptOut] 🛑 ${cleanFrom} opted out of campaigns ("${String(text).slice(0, 40)}")`);
+    if (typeof db.markCampaignOptOut === 'function') await db.markCampaignOptOut(cleanFrom).catch(() => { });
+    if (typeof db.addCustomerTags === 'function') await db.addCustomerTags(cleanFrom, ['opted_out']).catch(() => { });
     if (io) io.emit('contact_opted_out', { number: cleanFrom, text: String(text).slice(0, 200) });
     if (!already || already.reason !== 'opt_out') {
         try {

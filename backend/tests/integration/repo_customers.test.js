@@ -157,7 +157,25 @@ describe('AI status, metrics, intel', () => {
         expect(await db.updateCustomerIntel(n(20), {})).toEqual({ success: true });
         expect(await db.updateCustomerIntel(n(20), { tags: ['only-tags'] })).toEqual({ success: true });
         await settle();
-        expect((await row(n(20))).tags).toEqual(['old', 'new', 'only-tags']);
+        expect((await row(n(20))).tags).toEqual(['old', 'new', 'only_tags']); // tags are normalized (Phase 2)
+    });
+
+    test('tags: normalized to snake_case (Bangla kept), deduplicated, at most 20 with the newest kept', async () => {
+        const repo = require('../../core/repositories/customers');
+        expect(repo.normalizeTag(' Price Asked ')).toBe('price_asked');
+        expect(repo.normalizeTag('Not-Interested!!')).toBe('not_interested');
+        expect(repo.normalizeTag('দাম জানতে চায়')).toBe('দাম_জানতে_চায়');
+        expect(repo.normalizeTag('x'.repeat(50))).toHaveLength(30);
+        const many = Array.from({ length: 25 }, (_, i) => `t${i}`);
+        const merged = repo.mergeTags(['old', 'Old'], many);
+        expect(merged).toHaveLength(20);
+        expect(merged[19]).toBe('t24');
+        expect(merged).not.toContain('old');
+
+        await testQuery("UPDATE customers SET tags = '[\"interested\"]' WHERE number = $1", [n(20)]);
+        expect(await db.addCustomerTags(n(20), ['Campaign Replied', 'interested'])).toBe(true);
+        expect((await row(n(20))).tags).toEqual(['interested', 'campaign_replied']);
+        expect(await db.addCustomerTags(n(95), ['x'])).toBe(false);
     });
 
     test('updateCustomerIntel for an unknown number changes nothing', async () => {

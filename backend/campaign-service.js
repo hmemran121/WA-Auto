@@ -8,7 +8,7 @@
 
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
-const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp } = require('./core/messaging/send-guard');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient } = require('./core/messaging/send-guard');
 const phoneFormatter = require('./utils/phoneFormatter');
 const windowHelper = require('./utils/windowHelper');
 
@@ -164,22 +164,13 @@ class CampaignService {
                 }
             }
 
-            // 🛡️ Pre-check Daily Quota First
+            // Daily quota: shown at the start; when it is used up the loop waits for tomorrow (no abort)
             const quota = await this.db.isDailyLimitReached();
-            if (quota.reached) {
-                console.warn(`[CampaignService] Quota Reached: ${quota.sent}/${quota.limit}. Aborting.`);
-                this.io.emit('process_update', {
-                    id: processId,
-                    message: `🚫 Daily Quota Reached (${quota.sent}/${quota.limit}). Please increase limit or wait until tomorrow.`,
-                    type: 'error'
-                });
-                return;
-            }
 
             // --- Unified DB Registration ---
             if (!unifiedCampaignId && typeof this.db.createScheduledCampaign === 'function') {
                 const cmp = await this.db.createScheduledCampaign({
-                    name: `Instant Campaign ${new Date().toLocaleString()}`,
+                    name: (typeof data.name === 'string' && data.name.trim()) ? data.name.trim().slice(0, 150) : `Instant Campaign ${new Date().toLocaleString()}`,
                     message: text,
                     type: 'instant',
                     target_type: 'contact',
@@ -191,7 +182,8 @@ class CampaignService {
                     delayMin: delayMin,
                     delayMax: delayMax,
                     execution_windows: windows,
-                    respect_execution_windows: data.respectExecutionWindows ? 1 : 0
+                    respect_execution_windows: data.respectExecutionWindows ? 1 : 0,
+                    attachments: Array.isArray(attachments) ? attachments : null
                 });
                 unifiedCampaignId = cmp.id;
                 this.io.emit('scheduled_campaigns_changed');
@@ -348,20 +340,20 @@ class CampaignService {
                     });
                 }
 
-                // Quota heartbeat check
-                if (i > startIndex && i % 10 === 0) { // Check every 10 messages
-                    const currentQuota = await this.db.isDailyLimitReached();
-                    if (currentQuota.reached) {
-                        this.io.emit('process_update', {
-                            id: processId,
-                            message: `🚫 Daily Quota Reached (${currentQuota.sent}/${currentQuota.limit}). Pulsing off.`,
-                            type: 'error',
-                            current: i
-                        });
-                        await this.db.removeActiveExecution(processId);
-                        break mainLoop;
-                    }
-                }
+                // Daily quota used up: wait for tomorrow (the campaign carries on by itself; a restart
+                // resumes it from active_executions)
+                const quotaOk = await waitForDailyQuota({
+                    db: this.db,
+                    isCancelled: () => this.cancelledProcesses.has(spid),
+                    onWait: (q) => this.io.emit('process_update', {
+                        id: processId, type: 'warning', current: i, statusDetail: 'quota_wait',
+                        message: `🌙 Daily limit reached (${q.sent}/${q.limit}). Continues automatically tomorrow.`,
+                    }),
+                    onResume: () => this.io.emit('process_update', {
+                        id: processId, type: 'info', current: i, statusDetail: 'active', message: '▶ New day: continuing the campaign.',
+                    }),
+                });
+                if (!quotaOk) break mainLoop;
 
                 // 🌿 Dynamic Batch Silent Break
                 if (enableBatching && sentSinceLastBreak >= nextBreakAt && i < targets.length - 1) {
@@ -474,6 +466,7 @@ class CampaignService {
                 if (blocked) {
                     skipped++;
                     localProcessedCount++;
+                    trackRecipient(this.db, { campaignId: unifiedCampaignId, phone: cleanPhone, name: contact.name, status: 'skipped', skipReason: blocked.reason });
                     await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
                     this.io.emit('process_update', {
                         id: processId, type: 'warning', current: i + 1,
@@ -523,6 +516,7 @@ class CampaignService {
                         skipped++;
                         localProcessedCount++;
                         await rememberNotOnWhatsApp(this.db, cleanPhone);
+                        trackRecipient(this.db, { campaignId: unifiedCampaignId, phone: cleanPhone, name: contact.name, status: 'skipped', skipReason: 'not_on_whatsapp' });
                         await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
                         this.io.emit('process_update', {
                             id: processId, type: 'warning', current: i + 1,
@@ -531,6 +525,8 @@ class CampaignService {
                         });
                         continue;
                     }
+
+                    if (sendResult.unconfirmed) trackRecipient(this.db, { campaignId: unifiedCampaignId, phone: cleanPhone, name: contact.name, status: 'unconfirmed', error: sendResult.reason });
 
                     // C-12: pause on a pattern of unconfirmed sends (WhatsApp stalled / disconnected)
                     const pattern = unconfirmedTracker.record(sendResult.success ? 'confirmed' : (sendResult.unconfirmed ? 'unconfirmed' : 'failed'));

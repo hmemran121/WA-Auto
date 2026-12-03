@@ -128,9 +128,14 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             return;
         }
 
-        const targets = tmplCampaignMode === 'single'
+        // Exact group membership (groupNames is "A,B"; a substring match also picked "VIP Old" for "VIP").
+        // Only the fields the message uses are sent, so thousands of recipients stay a small request.
+        const groupName = groups.find(g => String(g.id) === String(tmplGroupId))?.name;
+        const inGroup = (c: any) => !!groupName && String(c.groupNames || '').split(',').map((n: string) => n.trim()).includes(groupName);
+        const targets = (tmplCampaignMode === 'single'
             ? contacts.filter(c => String(c.id) === String(tmplContactId))
-            : contacts.filter(c => c.groupNames?.includes(groups.find(g => String(g.id) === String(tmplGroupId))?.name || '_INVALID_GROUP_'));
+            : contacts.filter(inGroup))
+            .map((c: any) => ({ id: c.id, name: c.name, phone: c.phone, city: c.city, companyName: c.companyName, address: c.address, email: c.email, lastPurchase: c.lastPurchase }));
 
         if (targets.length === 0) {
             alert(`No recipients found for the selected ${tmplCampaignMode === 'single' ? 'contact' : 'group'}.`);

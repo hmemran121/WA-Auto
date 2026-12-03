@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Play, Pause, XCircle, RefreshCw, Eye, History, AlertTriangle, Send, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '../../services/apiClient';
+import CampaignReport from './CampaignReport';
 
 const getStatusColor = (status: string) => {
     switch (status) {
@@ -179,6 +180,12 @@ const UnifiedCampaignTracker: React.FC<any> = ({ socket, onPause, onResume, onCa
                                                     <span>/</span>
                                                     <span>{camp.total_recipients} T</span>
                                                 </div>
+                                                {(Number(camp.read_count) > 0 || Number(camp.replied_count) > 0) && (
+                                                    <div className="text-[11px] text-gray-400 flex gap-2 mt-0.5">
+                                                        <span className="text-indigo-600">{Number(camp.read_count) || 0} seen</span>
+                                                        <span className="text-teal-700">{Number(camp.replied_count) || 0} replied</span>
+                                                    </div>
+                                                )}
                                             </div>
                                         </td>
                                         <td className="p-4 text-center">
@@ -255,55 +262,7 @@ const UnifiedCampaignTracker: React.FC<any> = ({ socket, onPause, onResume, onCa
                             </div>
 
                             <div className="p-6 flex-1 overflow-y-auto custom-scrollbar bg-slate-50">
-                                {!details ? (
-                                    <div className="flex justify-center p-12">
-                                        <RefreshCw className="animate-spin text-indigo-500" size={32} />
-                                    </div>
-                                ) : (
-                                    <div className="space-y-6">
-                                        <div className="grid grid-cols-3 gap-4">
-                                            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
-                                                <div className="text-sm font-medium text-gray-500 mb-1">Total Targets</div>
-                                                <div className="text-3xl font-black text-gray-800">{details.summary.total}</div>
-                                            </div>
-                                            <div className="bg-green-50 p-4 rounded-xl border border-green-100 shadow-sm text-center">
-                                                <div className="text-sm font-medium text-green-600 mb-1">Delivered</div>
-                                                <div className="text-3xl font-black text-green-700">{details.summary.sent}</div>
-                                            </div>
-                                            <div className="bg-red-50 p-4 rounded-xl border border-red-100 shadow-sm text-center">
-                                                <div className="text-sm font-medium text-red-600 mb-1">Failed</div>
-                                                <div className="text-3xl font-black text-red-700">{details.summary.failed}</div>
-                                            </div>
-                                        </div>
-
-                                        <div className="bg-white border text-sm text-gray-600 border-gray-200 rounded-xl overflow-hidden shadow-sm h-64 overflow-y-auto custom-scrollbar">
-                                            <table className="w-full text-left">
-                                                <thead className="bg-gray-50 sticky top-0 border-b">
-                                                    <tr>
-                                                        <th className="p-3">Phone</th>
-                                                        <th className="p-3">Name</th>
-                                                        <th className="p-3">Status</th>
-                                                        <th className="p-3">Sent At</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-gray-100">
-                                                    {details.messages.map((m: any) => (
-                                                        <tr key={m.id}>
-                                                            <td className="p-3 font-medium">{m.number}</td>
-                                                            <td className="p-3">{m.contactName}</td>
-                                                            <td className="p-3">
-                                                                <span className={`px-2 py-0.5 rounded text-xs font-semibold ${m.status.startsWith('error') ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                                                                    {m.status}
-                                                                </span>
-                                                            </td>
-                                                            <td className="p-3 text-gray-400">{new Date(m.timestamp).toLocaleTimeString()}</td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                )}
+                                <CampaignReport campaignId={selectedCampaign.id} socket={socket} />
                             </div>
 
                             <div className="px-6 py-4 bg-white border-t border-gray-100 flex items-center justify-between">

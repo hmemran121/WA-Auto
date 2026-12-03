@@ -12,7 +12,7 @@ const path = require('path');
 const phoneFormatter = require('./utils/phoneFormatter');
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
-const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp } = require('./core/messaging/send-guard');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient } = require('./core/messaging/send-guard');
 const { getWindowStatus } = require('./utils/windowHelper');
 
 const debugLog = (msg) => {
@@ -291,8 +291,14 @@ async function runCampaign(io, campaign, db, deps = {}) {
         };
 
         const HARD_MIN_DELAY = 5000; // 5s absolute minimum for anti-ban safety
-        delayMinMs = Math.max(HARD_MIN_DELAY, sanitizeDelay(campaign.delayMin || campaign.delay_min, globalMin));
-        delayMaxMs = Math.max(delayMinMs + 1000, sanitizeDelay(campaign.delayMax || campaign.delay_max, globalMax));
+        // The campaign's own delay is stored in `delaymin` / `delaymax` (PostgreSQL lower-cases the
+        // unquoted delayMin); recovery passes `delayMin`. The old `delay_min` column always holds its
+        // 2000 ms default, so it is never used: without a campaign delay the Settings delay applies.
+        const own = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== '');
+        const fallbackMin = sanitizeDelay(globalMin, SANE_DEFAULTS.DELAY_MIN);
+        const fallbackMax = sanitizeDelay(globalMax, SANE_DEFAULTS.DELAY_MAX);
+        delayMinMs = Math.max(HARD_MIN_DELAY, sanitizeDelay(own(campaign.delayMin, campaign.delaymin), fallbackMin));
+        delayMaxMs = Math.max(delayMinMs + 1000, sanitizeDelay(own(campaign.delayMax, campaign.delaymax), fallbackMax));
 
         // Load Windows: prioritize campaign-specific, then global
         const campaignWindowsRaw = campaign.execution_windows || campaign.executionWindows;
@@ -418,7 +424,12 @@ async function runCampaign(io, campaign, db, deps = {}) {
                 delayMinMs,
                 delayMaxMs,
                 execution_windows: campaign.execution_windows || campaign.executionWindows,
-                respect_execution_windows: respectWindows ? 1 : 0
+                respect_execution_windows: respectWindows ? 1 : 0,
+                // media + template survive a restart (recovery used to continue with text only)
+                template_id: campaign.template_id || null,
+                media_path: campaign.media_path || null,
+                media_type: campaign.media_type || null,
+                attachments: campaign.attachments || []
             }
         });
     } catch (e) {
@@ -573,6 +584,7 @@ async function runCampaign(io, campaign, db, deps = {}) {
         const blocked = await checkBlocklist(db, cleanPhone);
         if (blocked) {
             skippedCount++;
+            trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: blocked.reason });
             io.emit('process_update', {
                 id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
                 message: `⏭ Skipped ${displayName}: ${BLOCK_LABEL[blocked.reason] || blocked.reason}`,
@@ -581,6 +593,21 @@ async function runCampaign(io, campaign, db, deps = {}) {
             db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
             continue;
         }
+
+        // Daily quota used up: wait for tomorrow (the campaign carries on by itself)
+        const quotaOk = await waitForDailyQuota({
+            db,
+            isCancelled: () => isCampaignCancelled(campaignIdString),
+            onWait: (q) => io.emit('process_update', {
+                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i, statusDetail: 'quota_wait',
+                message: `🌙 Daily limit reached (${q.sent}/${q.limit}). Continues automatically tomorrow.`,
+            }),
+            onResume: () => io.emit('process_update', {
+                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'info', current: i, statusDetail: 'active',
+                message: '▶ New day: continuing the campaign.',
+            }),
+        });
+        if (!quotaOk) break;
 
         // Apply Live Content Update if exists
         const currentText = campaignState.get(campaignIdString)?.textOverride || message;
@@ -620,6 +647,7 @@ async function runCampaign(io, campaign, db, deps = {}) {
         if (!result.success && result.notOnWhatsApp) {
             skippedCount++;
             await rememberNotOnWhatsApp(db, cleanPhone);
+            trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: 'not_on_whatsapp' });
             io.emit('process_update', {
                 id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
                 message: `⏭ Skipped ${displayName}: ${BLOCK_LABEL.not_on_whatsapp}`,
@@ -628,6 +656,8 @@ async function runCampaign(io, campaign, db, deps = {}) {
             db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
             continue;
         }
+
+        if (result.unconfirmed) trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'unconfirmed', error: result.reason });
 
         const pattern = unconfirmedTracker.record(result.success ? 'confirmed' : (result.unconfirmed ? 'unconfirmed' : 'failed'));
         if (pattern.shouldPause) {
@@ -1053,6 +1083,10 @@ module.exports = {
             delayMax: exe.payload.delayMaxMs,
             execution_windows: exe.payload.execution_windows,
             respect_execution_windows: exe.payload.respect_execution_windows,
+            template_id: exe.payload.template_id || null,
+            media_path: exe.payload.media_path || null,
+            media_type: exe.payload.media_type || null,
+            attachments: exe.payload.attachments || [],
             // A-7: skip a recipient that was in flight during the crash (never re-send)
             startIndex: recoveryStartIndex(exe),
             sentCount: exe.current_index, // Approximating based on index

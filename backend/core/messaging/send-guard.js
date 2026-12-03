@@ -124,9 +124,45 @@ const rememberNotOnWhatsApp = async (db, phone) => {
     }
 };
 
+// ── Daily quota: wait for tomorrow instead of stopping ──────────────────────────────────────
+/**
+ * Waits while today's campaign quota is used up (polls every `pollMs`), so a long campaign carries on
+ * the next day instead of ending with the rest unsent. Returns false when cancelled while waiting.
+ * onWait(quota) is called once when the wait starts, onResume() when it ends.
+ */
+const waitForDailyQuota = async ({ db, isCancelled = () => false, onWait, onResume, pollMs } = {}) => {
+    if (!db || typeof db.isDailyLimitReached !== 'function') return true;
+    let quota;
+    try { quota = await db.isDailyLimitReached(); } catch (e) { return true; }
+    if (!quota || !quota.reached) return true;
+    if (onWait) onWait(quota);
+    const step = isTestEnv() ? 5 : 3000;
+    const poll = pollMs || (isTestEnv() ? 20 : 60000);
+    let waited = 0;
+    for (;;) {
+        if (isCancelled()) return false;
+        await new Promise((r) => setTimeout(r, step));
+        waited += step;
+        if (waited < poll) continue;
+        waited = 0;
+        try { quota = await db.isDailyLimitReached(); } catch (e) { quota = { reached: false }; }
+        if (!quota || !quota.reached) break;
+    }
+    if (onResume) onResume();
+    return true;
+};
+
+/** Campaign tracking for outcomes the hub's send-result handler never sees (skipped, unconfirmed). */
+const trackRecipient = (db, data) => {
+    if (!db || typeof db.recordCampaignRecipient !== 'function' || !data || !data.campaignId) return;
+    db.recordCampaignRecipient(data).catch((e) => console.warn('[SendGuard] recipient tracking:', e.message));
+};
+
 module.exports = {
     TEXT_TIMEOUT_MS,
     BLOCK_LABEL,
+    waitForDailyQuota,
+    trackRecipient,
     checkBlocklist,
     rememberNotOnWhatsApp,
     MEDIA_TIMEOUT_MS,

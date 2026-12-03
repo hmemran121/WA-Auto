@@ -357,6 +357,8 @@ ${aiCustomInstructions}
         const intelDirective = isOrderIntent 
             ? '4. ALWAYS append: [INTEL: {"tags": [...], "lifecycle_stage": "lead|prospect|customer", "sentiment": 0-100, "extract": {"name": "...", "address": "...", "phone": "...", "items": [{"product_id": null, "name": "product name as in the catalog", "qty": 1, "unit": "kg|pcs", "variant": null}]}}] (items, quantities and address ONLY: no prices, totals or discounts)'
             : '4. ALWAYS append: [INTEL: {"tags": ["product_inquiry"], "lifecycle_stage": "lead", "sentiment": 50, "extract": {"name": null, "address": null, "phone": null, "items": []}}]';
+        // Tags: a small shared vocabulary so customers can be filtered (stored lower-case snake_case, max 20)
+        const tagVocabulary = '   Tags: 1-3 short snake_case words; prefer interested, price_asked, product_inquiry, bargaining, ordered, delivery_question, complaint, not_interested, repeat_buyer.';
 
         // ── Assembled System Prompt (100% Dynamic & Ultra-Lean) ──────────────
         const systemPrompt = `${aiPersona}
@@ -398,7 +400,8 @@ ${history || 'No previous history.'}
 2. Do NOT output internal reasoning notes, self-corrections, or meta-comments in parentheses.
 3. Append intelligence block on a new line at the very end (it will be auto-stripped).
 4. If confirming a final order: append [ACTION: PLACE_ORDER]
-${intelDirective}`;
+${intelDirective}
+${tagVocabulary}`;
 
         // ── Intent-Scoped History Sanitizer for Tier 1 Catalog Queries ───────────
         let sanitizedHistory = history || 'No previous history.';
