@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --expose-gc server.js",
     "dev": "nodemon --config nodemon.json --exec \"node --expose-gc\" server.js",
-    "service": "nodemon --config nodemon.json --exec \"node --expose-gc\" whatsapp-service.js",
+    "service": "nodemon --config nodemon.service.json --exec \"node --expose-gc\" whatsapp-service.js",
     "watchdog": "node resource-watchdog.js",
     "status": "node scripts/status.js",
     "test": "cross-env NODE_ENV=test jest --runInBand --forceExit",

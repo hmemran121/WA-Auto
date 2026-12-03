@@ -1,0 +1,16 @@
+{
+    "//": "WhatsApp worker only: restart it when ITS files change, never for hub-only edits (a restart before READY can log the WhatsApp session out). Keep in sync with tests/unit/nodemon_service_watch.test.js.",
+    "watch": [
+        "whatsapp-service.js",
+        "core/auth/service-token.js",
+        "core/database/test-db-guard.js",
+        "core/messaging/source-policy.js",
+        "core/messaging/wa-ids.js",
+        "core/process/fatal-handlers.js",
+        "core/whatsapp/store-compat.js",
+        "utils/phoneFormatter.js",
+        "utils/uploads.js"
+    ],
+    "ext": "js",
+    "delay": "2000"
+}
