@@ -32,7 +32,12 @@ const makeDeps = (over = {}) => {
             setSemanticCachedResponse: jest.fn().mockResolvedValue(),
             getUnifiedContext: jest.fn().mockResolvedValue('catalog context'),
         },
-        chatAi: { autoSummarizeIfDue: jest.fn((key, done) => done({ at: '2026-12-02T10:00:00Z' })) },
+        chatAi: {
+            autoSummarizeIfDue: jest.fn((key, done) => done({ at: '2026-12-02T10:00:00Z' })),
+            transcribe: jest.fn().mockResolvedValue({ id: 42, number: NUMBER, transcript: 'দুই কেজি ইলিশ দিবেন', cached: false }),
+            describeImage: jest.fn().mockResolvedValue({ id: 42, number: NUMBER, description: 'সম্ভবত একটি বড় ইলিশ মাছ', cached: false }),
+        },
+        UPLOADS_DIR: '/srv/uploads',
         webPush: { notify: jest.fn((...a) => { calls.push.push(a); return Promise.resolve(); }) },
         emitToChat: jest.fn((io, ev, payload) => calls.chatEmits.push([ev, payload])),
         io: { emit: jest.fn((ev, payload) => calls.emits.push([ev, payload])) },
@@ -360,4 +365,83 @@ test('default timers are used when none are injected', async () => {
     } finally {
         jest.useRealTimers();
     }
+});
+
+describe('photos and voice notes (understood by the AI before the reply)', () => {
+    const voice = { path: '/uploads/v.ogg', type: 'audio/ogg; codecs=opus' };
+    const photo = { path: '/uploads/p.jpg', type: 'image/jpeg' };
+
+    test('a voice note without text is transcribed; the transcript is answered, shown to staff, never cached', async () => {
+        const { deps, calls } = makeDeps();
+        const out = await runAutoReply(deps, msg('', { media: voice }));
+        expect(deps.chatAi.transcribe).toHaveBeenCalledWith({ messageId: 42, uploadsDir: '/srv/uploads' });
+        expect(calls.chatEmits).toContainEqual(['message_transcribed', { id: 42, number: NUMBER, transcript: 'দুই কেজি ইলিশ দিবেন' }]);
+        expect(deps.aiService.generateAutoReply.mock.calls[0][0].userMessage).toBe('দুই কেজি ইলিশ দিবেন');
+        expect(out).toMatchObject({ status: 'queued', understoodText: 'দুই কেজি ইলিশ দিবেন' });
+        expect(deps.db.getCachedAIResponse).not.toHaveBeenCalled();
+        expect(deps.vectorService.getSemanticCachedResponse).not.toHaveBeenCalled();
+        expect(deps.vectorService.setSemanticCachedResponse).not.toHaveBeenCalled();
+    });
+
+    test('a photo is described; description and caption reach the model', async () => {
+        const { deps, calls } = makeDeps();
+        await runAutoReply(deps, msg('এই মাছটি কি আছে?', { media: photo }));
+        expect(deps.chatAi.describeImage).toHaveBeenCalledWith({ messageId: 42, uploadsDir: '/srv/uploads', caption: 'এই মাছটি কি আছে?' });
+        expect(calls.chatEmits).toContainEqual(['message_image_described', { id: 42, number: NUMBER, description: 'সম্ভবত একটি বড় ইলিশ মাছ' }]);
+        expect(deps.aiService.generateAutoReply.mock.calls[0][0].userMessage)
+            .toBe('[গ্রাহক একটি ছবি পাঠিয়েছেন। ছবিতে: সম্ভবত একটি বড় ইলিশ মাছ]\nএই মাছটি কি আছে?');
+        expect(deps.db.getCachedAIResponse).not.toHaveBeenCalled();
+    });
+
+    test('an already understood message (cached) is not pushed again', async () => {
+        const { deps, calls } = makeDeps();
+        deps.chatAi.transcribe.mockResolvedValue({ id: 42, number: NUMBER, transcript: 'আছে?', cached: true });
+        await runAutoReply(deps, msg('', { media: voice }));
+        expect(calls.chatEmits.find((e) => e[0] === 'message_transcribed')).toBeUndefined();
+    });
+
+    test('a handover request said in a voice note still goes to a human', async () => {
+        const { deps } = makeDeps();
+        deps.chatAi.transcribe.mockResolvedValue({ id: 42, number: NUMBER, transcript: 'মালিকের সাথে কথা বলতে চাই', cached: false });
+        expect((await runAutoReply(deps, msg('', { media: voice }))).status).toBe('handover');
+        expect(deps.aiService.generateAutoReply).not.toHaveBeenCalled();
+    });
+
+    test('unclear audio or a failed photo without text: no reply; with a caption: the caption is answered', async () => {
+        const unclear = makeDeps();
+        unclear.deps.chatAi.transcribe.mockResolvedValue({ id: 42, number: NUMBER, transcript: '[অস্পষ্ট]', cached: false });
+        expect(await runAutoReply(unclear.deps, msg('', { media: voice }))).toEqual({ status: 'media-unreadable', kind: 'audio' });
+        expect(unclear.deps.aiService.generateAutoReply).not.toHaveBeenCalled();
+
+        const failed = makeDeps();
+        failed.deps.chatAi.describeImage.mockRejectedValue(new Error('The photo file is missing'));
+        expect(await runAutoReply(failed.deps, msg(null, { media: photo }))).toEqual({ status: 'media-unreadable', kind: 'image' });
+        expect(errSpy).toHaveBeenCalledWith('[AI Hook] Could not understand the image:', 'The photo file is missing');
+
+        const caption = makeDeps();
+        caption.deps.chatAi.describeImage.mockRejectedValue(new Error('too large'));
+        await runAutoReply(caption.deps, msg('price of hilsa?', { media: photo }));
+        expect(caption.deps.aiService.generateAutoReply.mock.calls[0][0].userMessage).toBe('price of hilsa?');
+    });
+
+    test('switched off in settings, stickers and videos: media is not understood (as before)', async () => {
+        const off = makeDeps({ db: { getSetting: jest.fn(async (k) => (k === 'ai_media_understanding' ? 'false' : null)) } });
+        expect((await runAutoReply(off.deps, msg('', { media: voice }))).status).toBe('media-unreadable');
+        expect(off.deps.chatAi.transcribe).not.toHaveBeenCalled();
+
+        const sticker = makeDeps();
+        expect((await runAutoReply(sticker.deps, msg('', { media: { path: '/uploads/s.webp', type: 'image/webp' } }))).status).toBe('off');
+        const video = makeDeps();
+        expect((await runAutoReply(video.deps, msg('', { media: { path: '/uploads/v.mp4', type: 'video/mp4' } }))).status).toBe('off');
+        expect(video.deps.chatAi.describeImage).not.toHaveBeenCalled();
+
+        const unreadableSetting = makeDeps({ db: { getSetting: jest.fn().mockRejectedValue(new Error('db')) } });
+        expect((await runAutoReply(unreadableSetting.deps, msg('', { media: voice }))).status).toBe('queued');
+    });
+
+    test('a group photo is never answered', async () => {
+        const { deps } = makeDeps();
+        expect((await runAutoReply(deps, msg('', { media: photo, from: '120363400000000777@g.us' }))).status).toBe('off');
+        expect(deps.chatAi.describeImage).not.toHaveBeenCalled();
+    });
 });

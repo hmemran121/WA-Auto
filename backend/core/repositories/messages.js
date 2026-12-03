@@ -197,11 +197,23 @@ const updateMessageReaction = async (whatsappId, reaction, ctx) => ({
 
 const getMessageById = async (id, ctx) => one('SELECT * FROM messages WHERE id = $1', [id], ctx);
 
+/**
+ * A message's text for the AI: a voice-note transcript or photo description stored in metadata (by
+ * core/messaging/chat-ai.js) is included, so later replies remember them. Rows without them are unchanged.
+ */
+const withMediaText = (m) => {
+    const meta = m.metadata && typeof m.metadata === 'object' ? m.metadata : {};
+    let text = m.text;
+    if (meta.transcript && meta.transcript !== '[অস্পষ্ট]') text = text && String(text).trim() ? `${text} [voice: ${meta.transcript}]` : String(meta.transcript);
+    if (meta.image_description) text = `[ছবি: ${meta.image_description}]${text && String(text).trim() ? ` ${text}` : ''}`;
+    return { type: m.type, text };
+};
+
 const lastTexts = async (cleanNumber, limit, ctx) => (await many(
-    'SELECT type, text FROM messages WHERE number = $1 ORDER BY id DESC LIMIT $2',
+    'SELECT type, text, metadata FROM messages WHERE number = $1 ORDER BY id DESC LIMIT $2',
     [cleanNumber, limit],
     ctx,
-)).reverse();
+)).reverse().map(withMediaText);
 
 /** Short chat transcript for the AI: oldest first, AI lines trimmed to 140 characters without [INTEL ...]. */
 const getConversationContext = async (number, limit = 10, ctx) => (await lastTexts(formatNumber(number), limit, ctx)).map((m) => {

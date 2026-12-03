@@ -140,6 +140,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                         {msg.mediaPath && (
                             <div className="mb-2 rounded-lg overflow-hidden border border-gray-100 bg-gray-50">
                                 {msg.mediaType?.startsWith('image/') ? (
+                                    <>
                                     <button
                                         type="button"
                                         onClick={() => actions.openMedia(`${msg.mediaPath}`, 'image')}
@@ -153,6 +154,22 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                             className="w-full h-full object-cover hover:opacity-95 transition-opacity"
                                         />
                                     </button>
+                                    {(() => {
+                                        // Photo description made for the AI auto-reply (metadata.image_description, or live)
+                                        let described: string | undefined = liveTranscript;
+                                        if (!described) {
+                                            try {
+                                                const m: any = typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata;
+                                                described = m && m.image_description ? String(m.image_description) : undefined;
+                                            } catch { described = undefined; }
+                                        }
+                                        return described ? (
+                                            <p className="px-2 py-1.5 text-[11px] leading-snug text-gray-600 bg-white/70 max-w-[260px]" title="AI ছবির বর্ণনা">
+                                                🤖 {described}
+                                            </p>
+                                        ) : null;
+                                    })()}
+                                    </>
                                 ) : msg.mediaType?.startsWith('video/') ? (
                                     <div className="relative w-[260px] max-w-full h-[200px] bg-black">
                                         <video src={`${msg.mediaPath}`} preload="metadata" muted className="w-full h-full object-cover" />

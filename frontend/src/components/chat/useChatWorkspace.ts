@@ -77,6 +77,11 @@ export const useChatWorkspace = ({ socket, selectedKey, patchConversation }: Opt
         const onTranscribed = (t: { id: number; transcript: string }) => {
             if (t && t.id) setTranscripts(prev => ({ ...prev, [String(t.id)]: t.transcript }));
         };
+        // A photo described for the AI auto-reply: same per-message map (a message is a photo or a voice note)
+        const onImageDescribed = (d: { id: number; description: string }) => {
+            if (d && d.id) setTranscripts(prev => ({ ...prev, [String(d.id)]: d.description }));
+        };
+        socket.on('message_image_described', onImageDescribed);
         socket.on('conversation_updated', onUpdated);
         socket.on('chat_note_added', onNote);
         socket.on('chat_note_deleted', onNoteDeleted);
@@ -92,6 +97,7 @@ export const useChatWorkspace = ({ socket, selectedKey, patchConversation }: Opt
             socket.off('agent_typing', onTyping);
             socket.off('chat_reminder_due', onReminder);
             socket.off('message_transcribed', onTranscribed);
+            socket.off('message_image_described', onImageDescribed);
             socket.off('conversation_summary_updated', onSummary);
         };
     }, [socket]);

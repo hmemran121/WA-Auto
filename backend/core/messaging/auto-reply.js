@@ -3,16 +3,24 @@
  * AI auto-reply for an incoming direct WhatsApp message (Phase B-5.5). Moved out of the
  * service_new_message handler unchanged; the handler calls runAutoReply() once per stored message.
  *
- * Order: guards (AI on, customer not paused, text, never groups) -> handover request -> system task ->
- * cache layers (exact hash, semantic vector) -> context + model reply -> handover / intel / auto summary
+ * Order: guards (AI on, customer not paused, text or a photo / voice note, never groups) -> photo /
+ * voice note understood as text -> handover request -> system task -> cache layers (exact hash,
+ * semantic vector; skipped for media) -> context + model reply -> handover / intel / auto summary
  * -> PLACE_ORDER becomes an order DRAFT (B-3) -> intent media -> reply queued in the outbox after a
  * human-like delay. Any error queues the message for the AI retry worker.
  *
  * deps: { db, aiService, vectorService, chatAi, webPush, emitToChat, io, createAiDraft, draftReplyText,
- *         phoneFormatter, debugLog, setTimeout?, setImmediate? } (timers are injectable for tests)
+ *         phoneFormatter, debugLog, UPLOADS_DIR?, setTimeout?, setImmediate? } (timers are injectable for tests)
+ *
+ * Photos and voice notes (since 2026-12-03): a voice note is transcribed (chatAi.transcribe, shown to staff
+ * as the transcript) and a photo described (chatAi.describeImage); that text is what the AI answers.
+ * Switched off with the app setting ai_media_understanding = 'false'.
  */
 const crypto = require('crypto'); // node:crypto: the global `crypto` is WebCrypto, which has no createHash
 const languageNeutralParser = require('../../utils/languageNeutralParser');
+const { mediaKind } = require('./media-kinds');
+
+const UNCLEAR_AUDIO = '[অস্পষ্ট]';
 
 // 🔒 GUARD 2: Specific keyword check for MANUAL handover request
 const HANDOVER_PATTERN = /(talk to human|agent|মানুষ|অধিকার|মালিক|human|customer care)/i;
@@ -191,14 +199,52 @@ const queueRetry = async (deps, { from, text, notifyName, timestamp }) => {
 };
 
 /**
- * msg: { from (raw sender id), cleanFrom (formatted number), text, notifyName, whatsappId, savedMsgId, timestamp }
- * Resolves with what happened: { status: 'off' | 'handover' | 'system-task' | 'no-reply' | 'queued' | 'retry', aiResult? }
+ * A photo or voice note as text the AI can answer: { kind, text } (text null when it could not be
+ * understood), or null when there is nothing to understand or the feature is switched off.
+ */
+const understandMedia = async (deps, msg) => {
+    const kind = mediaKind(msg.media && msg.media.type);
+    if (!kind || !msg.savedMsgId) return null;
+    try {
+        if ((await deps.db.getSetting('ai_media_understanding')) === 'false') return null;
+    } catch (e) { /* setting unreadable: keep the default (on) */ }
+    const uploadsDir = deps.UPLOADS_DIR || require('../../utils/uploads').UPLOADS_DIR;
+    try {
+        if (kind === 'audio') {
+            const out = await deps.chatAi.transcribe({ messageId: msg.savedMsgId, uploadsDir });
+            if (!out.cached) deps.emitToChat(deps.io, 'message_transcribed', { id: out.id, number: out.number, transcript: out.transcript });
+            const transcript = String(out.transcript || '').trim();
+            return { kind, text: transcript && transcript !== UNCLEAR_AUDIO ? transcript : null };
+        }
+        const out = await deps.chatAi.describeImage({ messageId: msg.savedMsgId, uploadsDir, caption: msg.text || null });
+        if (!out.cached) deps.emitToChat(deps.io, 'message_image_described', { id: out.id, number: out.number, description: out.description });
+        return { kind, text: String(out.description || '').trim() || null };
+    } catch (e) {
+        console.error(`[AI Hook] Could not understand the ${kind}:`, e.message);
+        return { kind, text: null };
+    }
+};
+
+/** What the AI answers: the caption plus the transcript, or a bracketed photo description plus the caption. */
+const textForMedia = (caption, understood) => {
+    const cap = caption && String(caption).trim() ? String(caption).trim() : '';
+    if (understood.kind === 'audio') return cap ? `${cap}\n${understood.text}` : understood.text;
+    return `[গ্রাহক একটি ছবি পাঠিয়েছেন। ছবিতে: ${understood.text}]${cap ? `\n${cap}` : ''}`;
+};
+
+/**
+ * msg: { from (raw sender id), cleanFrom (formatted number), text, notifyName, whatsappId, savedMsgId, timestamp,
+ *        media? { path, type } }
+ * Resolves with what happened: { status: 'off' | 'media-unreadable' | 'handover' | 'system-task' | 'no-reply' |
+ * 'queued' | 'retry', aiResult? }
  */
 const runAutoReply = async (deps, msg) => {
     const { db, chatAi, emitToChat, io, phoneFormatter, debugLog } = deps;
     const later = deps.setTimeout || setTimeout;
     const soon = deps.setImmediate || setImmediate;
-    const { from, cleanFrom, text, notifyName, whatsappId, savedMsgId, timestamp } = msg;
+    const { from, cleanFrom, notifyName, whatsappId, savedMsgId, timestamp } = msg;
+    let text = msg.text;
+    let usedMedia = false;
 
     try {
         const profile = await db.getBusinessProfile();
@@ -207,14 +253,25 @@ const runAutoReply = async (deps, msg) => {
         // 🔒 GUARD 1: Global and Customer-specific AI status checks; the AI never answers groups
         const isAIEnabled = profile.ai_auto_reply_enabled === 'true';
         const isCustomerPaused = aiStatus.ai_paused === 1;
-        if (!(isAIEnabled && !isCustomerPaused && text && !from.includes('@g.us'))) return { status: 'off' };
+        const hasMedia = !!mediaKind(msg.media && msg.media.type);
+        if (!(isAIEnabled && !isCustomerPaused && (text || hasMedia) && !from.includes('@g.us'))) return { status: 'off' };
+
+        if (hasMedia) {
+            const understood = await understandMedia(deps, msg);
+            if (understood && understood.text) {
+                text = textForMedia(msg.text, understood);
+                usedMedia = true;
+            } else if (!text) {
+                return { status: 'media-unreadable', kind: understood ? understood.kind : null };
+            }
+        }
 
         if (isHandoverRequest(text)) {
             await raiseHandover(deps, from, notifyName);
             return { status: 'handover' };
         }
 
-        const queryAnalysis = languageNeutralParser.analyzeQueryIntent(text);
+        let queryAnalysis = languageNeutralParser.analyzeQueryIntent(text);
         // 🛡️ GUARD 2.5: Silently ignore internal system tasks (e.g. 'Task: auto_reply')
         if (queryAnalysis.isSystemTask) {
             console.log(`[Hub] 🛑 Internal system task string ignored: "${text.substring(0, 30)}"`);
@@ -222,11 +279,13 @@ const runAutoReply = async (deps, msg) => {
         }
 
         const normalizedQuery = normalizeQuery(text);
-        let cachedResponse = await exactCache(deps, normalizedQuery);
+        // A photo or voice note is never answered from (or written to) the caches: two photos can share a caption
+        if (usedMedia) queryAnalysis = { ...queryAnalysis, isStaticFAQ: false };
+        let cachedResponse = usedMedia ? null : await exactCache(deps, normalizedQuery);
         // Step 1: Fetch Enhanced Context (Summary + Last 10 Raw Messages)
         const enhancedContext = await db.getEnhancedConversationContext(from, 10);
         let queryEmbedding = null;
-        if (!cachedResponse) ({ cachedResponse, queryEmbedding } = await semanticCache(deps, text, normalizedQuery, queryAnalysis));
+        if (!cachedResponse && !usedMedia) ({ cachedResponse, queryEmbedding } = await semanticCache(deps, text, normalizedQuery, queryAnalysis));
 
         let aiResult;
         if (cachedResponse) {
@@ -276,7 +335,7 @@ const runAutoReply = async (deps, msg) => {
         }, thinkingDelay);
 
         debugLog(`[AI Hook] Smart-Reply for ${cleanNumber}. Handover: ${aiResult.handover}`);
-        return { status: 'queued', aiResult, delayMs: thinkingDelay };
+        return { status: 'queued', aiResult, delayMs: thinkingDelay, ...(usedMedia ? { understoodText: text } : {}) };
     } catch (err) {
         console.error('[AI Hook] Error during auto-reply generation. Queuing for retry:', err.message);
         await queueRetry(deps, { from, text, notifyName, timestamp });

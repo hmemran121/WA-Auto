@@ -40,6 +40,7 @@ const chatTranscript = async (chatKey, limit, since = null) => {
         const meta = m.metadata && typeof m.metadata === 'object' ? m.metadata : {};
         let body = String(m.text || '').replace(/\[INTEL:[\s\S]*$/gi, '').replace(/\s+/g, ' ').trim();
         if (meta.transcript) body = `${body ? `${body} ` : ''}[voice: ${String(meta.transcript).slice(0, 500)}]`;
+        if (meta.image_description) body = `${body ? `${body} ` : ''}[photo: ${String(meta.image_description).slice(0, 300)}]`;
         if (!body && m.media_type) body = `[${String(m.media_type).split('/')[0]}]`;
         return body ? `${who}: ${body.slice(0, 600)}` : null;
     }).filter(Boolean).join('\n');
@@ -200,6 +201,44 @@ const transcribe = async ({ messageId, uploadsDir }) => {
     return { id: msg.id, number: msg.number, transcript, cached: false };
 };
 
+// ── Customer photo -> short description ───────────────────────────────────────────────────
+// Used by the AI auto-reply (core/messaging/auto-reply.js) so a photo can be answered. Stickers arrive
+// as image/webp and are not described.
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const { DESCRIBABLE_IMAGES } = require('./media-kinds');
+const IMAGE_PROMPT = `A customer of a fish and grocery shop sent this photo on WhatsApp. Describe what is in it in one or two short sentences in Bangla, so the shop can answer:
+- fish or products: the likely name (say "সম্ভবত" when unsure), size or quantity if visible
+- any text in the image (price, address, phone number, payment or bank screenshot): copy it exactly
+Do not answer the customer, do not give advice, do not invent details. Return only the description.`;
+
+const describeImage = async ({ messageId, uploadsDir, caption = null }) => {
+    const { rows } = await query('SELECT id, number, media_path, media_type, metadata FROM messages WHERE id = $1', [messageId]);
+    const msg = rows[0];
+    if (!msg) throw new ChatAiError('Message not found', 404);
+    const meta = msg.metadata && typeof msg.metadata === 'object' ? msg.metadata : {};
+    if (meta.image_description) return { id: msg.id, number: msg.number, description: meta.image_description, cached: true };
+    const mimeType = String(msg.media_type || '').split(';')[0].trim().toLowerCase();
+    if (!msg.media_path || !DESCRIBABLE_IMAGES.has(mimeType)) throw new ChatAiError('This message is not a photo');
+
+    const file = path.resolve(uploadsDir, path.basename(String(msg.media_path))); // basename: never a path from the DB
+    let data;
+    try { data = await fs.promises.readFile(file); } catch (e) { throw new ChatAiError('The photo file is missing', 422); }
+    if (data.length > MAX_IMAGE_BYTES) throw new ChatAiError('The photo is too large to describe', 422);
+
+    const description = await aiService.executeAITask('image_describe', async (model) => {
+        const result = await model.generateContent([
+            { inlineData: { data: data.toString('base64'), mimeType: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType } },
+            { text: caption ? `${IMAGE_PROMPT}\nThe customer wrote with the photo: "${String(caption).slice(0, 300)}"` : IMAGE_PROMPT },
+        ]);
+        return { finalOutput: result.response.text().trim(), ...usage(result), metadata: { customer_number: msg.number, query: 'image_describe' } };
+    });
+    await query(
+        `UPDATE messages SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('image_description', $2::text) WHERE id = $1`,
+        [msg.id, description]
+    );
+    return { id: msg.id, number: msg.number, description, cached: false };
+};
+
 // ── Order draft from the chat ──────────────────────────────────────────────────────────────
 const extractOrder = async ({ chatKey }) => {
     const transcript = await chatTranscript(chatKey, HISTORY_FOR_ORDER);
@@ -222,4 +261,7 @@ ${transcript}`;
     });
 };
 
-module.exports = { ChatAiError, chatTranscript, parseJson, suggestReplies, summaryState, summarize, autoSummarizeIfDue, AUTO_SUMMARY_EVERY, transcribe, extractOrder };
+module.exports = {
+    ChatAiError, chatTranscript, parseJson, suggestReplies, summaryState, summarize, autoSummarizeIfDue, AUTO_SUMMARY_EVERY,
+    transcribe, describeImage, DESCRIBABLE_IMAGES, extractOrder,
+};

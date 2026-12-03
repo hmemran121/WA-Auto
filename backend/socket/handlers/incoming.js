@@ -112,8 +112,12 @@ module.exports = function register(socket, ctx) {
             metadata: metadata
         });
 
-        // AI auto-reply (guards, cache layers, model reply, intel, order draft, outbox): core/messaging/auto-reply.js
-        await runAutoReply(ctx, { from, cleanFrom, text, notifyName, whatsappId, savedMsgId: savedMsg.id, timestamp });
+        // AI auto-reply (guards, photo / voice note understanding, cache layers, model reply, intel, order draft,
+        // outbox): core/messaging/auto-reply.js
+        await runAutoReply(ctx, {
+            from, cleanFrom, text, notifyName, whatsappId, savedMsgId: savedMsg.id, timestamp,
+            media: mediaPath ? { path: mediaPath, type: mediaType } : null,
+        });
     });
 
     socket.on('service_message_reaction', async (data) => {
