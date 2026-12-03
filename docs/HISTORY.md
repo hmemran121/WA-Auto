@@ -4,6 +4,9 @@ One line per commit (newest first). Details and reasons: `git show <hash>` (comm
 The full narrative handoff as of 2026-12-02: `git show 942770d:docs/archive/REMEDIATION_HISTORY_2026-12.md`
 (locked decisions in full, B-1 reconcile numbers, per-checkpoint explanations). Search: `grep -i <word> docs/HISTORY.md`.
 
+- `3298b50` 2026-12-03 feat(campaigns): campaign rules screens — Settings rules, per-campaign rules + audience check, follow-ups, report → group, dynamic groups
+- `fc823b4` 2026-12-03 feat(campaigns): campaign rules engine — policy, frequency cap, warm-up, safety pause, follow-ups, rule-based groups (backend)
+- `e499134` / `0980db9` docs
 - `f0e1f60` 2026-12-03 fix(socket): reconnect after an expired session instead of staying "Disconnected"
 - `fc8cb6d` 2026-12-03 feat(campaigns): reports while WhatsApp is offline; name for instant campaigns
 - `f7b7a0f` 2026-12-03 feat(campaigns): per-recipient tracking report and campaign fixes for 5,000-number runs
