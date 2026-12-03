@@ -316,6 +316,11 @@ describe('rule-based groups', () => {
         expect(g.rules.conditions).toHaveLength(3);
         await api.post('/api/groups/rules/preview').send({ rules: { conditions: [{ field: 'x' }] } }).expect(400);
         await api.post('/api/groups/rule-based').send({ name: '', rules }).expect(400);
+        // members of a rule-based group come from its rules: adding people by hand is refused
+        const c62 = (await testQuery('SELECT id FROM customers WHERE number = $1', [P(62)])).rows[0].id;
+        await api.post(`/api/groups/${created.body.group.id}/contacts/bulk-add`).send({ contactIds: [c62] }).expect(400);
+        await api.post(`/api/groups/${created.body.group.id}/contacts/sync`).send({ contactIds: [c62] }).expect(400);
+        await api.post('/api/contacts/bulk').send({ contacts: [{ name: 'x', number: P(62) }], groupId: created.body.group.id }).expect(400);
     });
 
     test('campaign conditions: replied / seen-no-reply to a campaign', async () => {

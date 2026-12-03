@@ -21,6 +21,7 @@ import PremiumDateTimePicker from './common/PremiumDateTimePicker';
 import { apiFetch } from '../services/apiClient';
 import WhatsAppSourcesSettings from './settings/WhatsAppSourcesSettings';
 import SendBlocklistSettings from './settings/SendBlocklistSettings';
+import CampaignRulesSettings from './settings/CampaignRulesSettings';
 
 interface Window {
     start: string;
@@ -594,6 +595,11 @@ const SettingsView: React.FC = () => {
                         </div>
                     </div>
                 </section>
+
+                {/* Campaign rules: frequency cap, warm-up, safety pause, tracking, AI tag words */}
+                <div className="xl:col-span-2">
+                    <CampaignRulesSettings />
+                </div>
 
                 {/* Campaign blocklist: STOP replies, numbers not on WhatsApp, staff-added */}
                 <div className="xl:col-span-2">

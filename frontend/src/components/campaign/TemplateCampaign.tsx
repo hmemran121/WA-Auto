@@ -7,6 +7,7 @@ import PremiumDateTimePicker from '../common/PremiumDateTimePicker';
 import { Socket } from 'socket.io-client';
 import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
 import { apiFetch } from '../../services/apiClient';
+import CampaignAudienceOptions, { CampaignPolicyOverride } from './CampaignAudienceOptions';
 
 interface TemplateCampaignProps {
     showTemplateCampaign: boolean;
@@ -29,6 +30,8 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
     const [tmplSendMode, setTmplSendMode] = useState<'now' | 'schedule'>('now');
     const [tmplScheduledAt, setTmplScheduledAt] = useState('');
     const [tmplCampaignName, setTmplCampaignName] = useState('');
+    const [campaignPolicy, setCampaignPolicy] = useState<CampaignPolicyOverride | null>(null);
+    const [followupSequenceId, setFollowupSequenceId] = useState<number | null>(null);
     const [isTemplateSending, setIsTemplateSending] = useState(false);
     const [isTemplateScheduling, setIsTemplateScheduling] = useState(false);
     const [showPremiumPicker, setShowPremiumPicker] = useState(false);
@@ -128,13 +131,23 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             return;
         }
 
-        // Exact group membership (groupNames is "A,B"; a substring match also picked "VIP Old" for "VIP").
-        // Only the fields the message uses are sent, so thousands of recipients stay a small request.
-        const groupName = groups.find(g => String(g.id) === String(tmplGroupId))?.name;
-        const inGroup = (c: any) => !!groupName && String(c.groupNames || '').split(',').map((n: string) => n.trim()).includes(groupName);
-        const targets = (tmplCampaignMode === 'single'
-            ? contacts.filter(c => String(c.id) === String(tmplContactId))
-            : contacts.filter(inGroup))
+        // Group members come from the server: rule-based groups compute their members there, and saved
+        // groups get exact membership. Only the fields the message uses are sent (small request for thousands).
+        let source: any[] = [];
+        if (tmplCampaignMode === 'single') {
+            source = contacts.filter(c => String(c.id) === String(tmplContactId));
+        } else {
+            try {
+                const r = await apiFetch(`/api/groups/${tmplGroupId}/contacts`);
+                const rows = await r.json();
+                if (!Array.isArray(rows)) throw new Error(rows?.error || 'Could not load the group');
+                source = rows.map((c: any) => ({ id: c.id, name: c.name, phone: c.number, city: c.city, companyName: c.company_name, address: c.address, email: c.email, lastPurchase: c.last_purchase }));
+            } catch (err: any) {
+                alert('Could not load the group members: ' + err.message);
+                return;
+            }
+        }
+        const targets = source
             .map((c: any) => ({ id: c.id, name: c.name, phone: c.phone, city: c.city, companyName: c.companyName, address: c.address, email: c.email, lastPurchase: c.lastPurchase }));
 
         if (targets.length === 0) {
@@ -199,7 +212,9 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                 delayMax: finalDelayMax,
                 executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
                 respectExecutionWindows,
-                attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined
+                attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined,
+                policy: campaignPolicy || undefined,
+                followupSequenceId: followupSequenceId || undefined
             };
 
             const response = await apiFetch('/api/campaigns/run-instant', {
@@ -337,7 +352,9 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                     delayMin: finalDelayMin,
                     delayMax: finalDelayMax,
                     respect_execution_windows: 0, // Direct Launch overrides windows
-                    attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined
+                    attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined,
+                    policy: campaignPolicy || undefined,
+                    followupSequenceId: followupSequenceId || undefined
                 }),
             });
             const data = await res.json();
@@ -991,6 +1008,15 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                                         value={tmplCampaignName} onChange={e => setTmplCampaignName(e.target.value)}
                                                     />
                                                 </div>
+                                                <CampaignAudienceOptions
+                                                    target={tmplCampaignMode === 'single' ? { contactId: tmplContactId || undefined } : { groupId: tmplGroupId || undefined }}
+                                                    delayMin={showJitterOverrides ? (advancedSpeedMode ? (customMinDelay ? parseInt(customMinDelay) * 1000 : undefined) : Math.max(1000, (tmplWaitSeconds - 5) * 1000)) : undefined}
+                                                    delayMax={showJitterOverrides ? (advancedSpeedMode ? (customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined) : (tmplWaitSeconds + 5) * 1000) : undefined}
+                                                    policy={campaignPolicy}
+                                                    onPolicyChange={setCampaignPolicy}
+                                                    followupSequenceId={followupSequenceId}
+                                                    onFollowupChange={setFollowupSequenceId}
+                                                />
                                                 {tmplSendMode === 'schedule' && (
                                                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
                                                         <div className="bg-gradient-to-br from-white to-emerald-50/50 p-6 rounded-3xl border border-emerald-100/80 shadow-xl shadow-emerald-900/5 space-y-4 relative group">

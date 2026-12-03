@@ -9,6 +9,7 @@ import TemplateCampaign from './campaign/TemplateCampaign';
 import SmartBulkDelete from './campaign/SmartBulkDelete';
 import ScheduledQueue from './campaign/ScheduledQueue';
 import UnifiedCampaignTracker from './campaign/UnifiedCampaignTracker';
+import FollowupSequences from './campaign/FollowupSequences';
 
 // Types
 import { Contact, Group, MessageLog } from './campaign/types';
@@ -91,6 +92,9 @@ const CampaignView: React.FC<CampaignViewProps> = ({
         onCancel={onCancel}
         campaignExecution={campaignExecution}
       />
+
+      {/* Follow-up sequences: usable offline too (they only send when WhatsApp is ready) */}
+      <FollowupSequences />
 
       {/* Legacy/Specific Queue maintained if needed, or Unified acts as super-set */}
       <ScheduledQueue

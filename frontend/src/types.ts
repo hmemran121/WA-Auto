@@ -3,6 +3,8 @@ export interface Group {
   name: string;
   description?: string;
   contactCount?: number;
+  /** Rule-based (dynamic) group: members come from these rules (see RuleGroupBuilder). */
+  rules?: any;
 }
 
 export interface Template {

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Trash2, Edit2, X, UserPlus, Users, Phone, ShieldCheck, MoreVertical, Upload, FileText, CheckCircle2, ChevronRight, Filter, Zap, GripVertical, UserMinus, AlertTriangle, LogOut, MessageSquare } from 'lucide-react';
+import { Plus, Search, Trash2, Edit2, X, UserPlus, Users, Phone, ShieldCheck, MoreVertical, Upload, FileText, CheckCircle2, ChevronRight, Filter, Zap, Sparkles, GripVertical, UserMinus, AlertTriangle, LogOut, MessageSquare } from 'lucide-react';
 import { Contact, Group, AppTab } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import FinancialLedger, { FinancialEvent } from './finance/FinancialLedger';
 import FinancialSnapshot, { FinancialDNA } from './finance/FinancialSnapshot';
 import * as XLSX from 'xlsx';
 import { apiFetch } from '../services/apiClient';
+import RuleGroupBuilder from './contacts/RuleGroupBuilder';
 
 /** Contact tags arrive as a JSON array (PostgreSQL JSONB) or, for legacy rows, as JSON/CSV text. */
 const toTagList = (tags: unknown): string[] => {
@@ -55,6 +56,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [isAddingGroup, setIsAddingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
+  // Rule-based group builder: undefined = closed, null = new group, Group = edit its rules
+  const [ruleBuilder, setRuleBuilder] = useState<Group | null | undefined>(undefined);
+  const reloadGroups = async () => {
+    try {
+      const data = await apiFetch('/api/groups').then(res => res.json());
+      if (Array.isArray(data)) setGroups(data.map((g: any) => ({ id: g.id.toString(), name: g.name, description: g.description, contactCount: g.contactCount || 0, rules: g.rules || null })));
+    } catch (err) { console.error('Failed to reload groups:', err); }
+  };
   const [newContact, setNewContact] = useState<Partial<Contact>>({ name: '', phone: '', email: '', address: '', city: '', companyName: '', lastPurchase: '' });
   const [importGroupId, setImportGroupId] = useState<string>('');
 
@@ -289,7 +298,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
           id: g.id.toString(),
           name: g.name,
           description: g.description,
-          contactCount: g.contactCount || 0
+          contactCount: g.contactCount || 0,
+          rules: g.rules || null
         })));
         setNewGroupName('');
         setIsAddingGroup(false);
@@ -427,7 +437,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         id: g.id.toString(),
         name: g.name,
         description: g.description,
-        contactCount: g.contactCount
+        contactCount: g.contactCount,
+          rules: g.rules || null
       })));
     } catch (err) {
       console.error('Bulk group assignment failed:', err);
@@ -459,7 +470,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
           id: g.id.toString(),
           name: g.name,
           description: g.description,
-          contactCount: g.contactCount || 0
+          contactCount: g.contactCount || 0,
+          rules: g.rules || null
         })));
         setShowManageGroupModal(false);
       }
@@ -640,7 +652,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
           id: g.id.toString(),
           name: g.name,
           description: g.description,
-          contactCount: g.contactCount || 0
+          contactCount: g.contactCount || 0,
+          rules: g.rules || null
         })));
       }
     } catch (err) {
@@ -685,12 +698,22 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
                   <Users size={16} className="text-wa-teal" /> Groups
                 </h3>
+                <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setRuleBuilder(null)}
+                  title="New dynamic group (members from rules)"
+                  aria-label="New dynamic group"
+                  className="p-2 hover:bg-wa-teal/10 rounded-xl text-wa-teal transition-all active:scale-95"
+                >
+                  <Sparkles size={18} />
+                </button>
                 <button
                   onClick={() => setIsAddingGroup(true)}
                   className="p-2 hover:bg-wa-teal/10 rounded-xl text-wa-teal transition-all active:scale-95"
                 >
                   <Plus size={18} />
                 </button>
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -709,7 +732,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         onClick={() => setSelectedGroup(group.id)}
                         className="flex-1 flex items-center gap-3 truncate text-left"
                       >
-                        <Users size={16} /> {group.name}
+                        {group.rules ? <Sparkles size={16} /> : <Users size={16} />} {group.name}
+                        {group.rules && <span className={`ml-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${selectedGroup === group.id ? 'bg-white/20' : 'bg-wa-teal/10 text-wa-teal'}`}>Dynamic</span>}
                       </button>
                       <div className="flex items-center gap-2">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedGroup === group.id ? 'bg-white/20' : 'bg-gray-100'} font-black`}>
@@ -718,10 +742,10 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            openManageGroup(group.id);
+                            if (group.rules) setRuleBuilder(group); else openManageGroup(group.id);
                           }}
                           className="opacity-0 group-hover:opacity-100 p-1 hover:bg-white/20 rounded-md transition-all"
-                          title="Manage Contacts"
+                          title={group.rules ? 'Edit rules' : 'Manage Contacts'}
                         >
                           <UserPlus size={14} className={selectedGroup === group.id ? 'text-white' : 'text-wa-teal'} />
                         </button>
@@ -1281,7 +1305,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         <Users size={10} /> Target Group
                       </p>
                       <div className="max-h-[200px] overflow-y-auto custom-scrollbar">
-                        {groups.map(g => (
+                        {groups.filter(g => !g.rules).map(g => (
                           <button
                             key={g.id}
                             onClick={() => handleBulkAssignGroup(g.id)}
@@ -1686,7 +1710,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         >
                           None (Individual)
                         </button>
-                        {groups.map(group => (
+                        {groups.filter(g => !g.rules).map(group => (
                           <button
                             key={group.id}
                             onClick={() => setImportGroupId(group.id)}
@@ -2479,6 +2503,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
           </motion.div>
         )}
       </AnimatePresence>
+
+      {ruleBuilder !== undefined && (
+        <RuleGroupBuilder
+          group={ruleBuilder}
+          groups={groups}
+          onClose={() => setRuleBuilder(undefined)}
+          onSaved={() => { reloadGroups(); if (selectedGroup && ruleBuilder && ruleBuilder.id === selectedGroup) { const g = selectedGroup; setSelectedGroup(null); setTimeout(() => setSelectedGroup(g), 0); } }}
+        />
+      )}
     </>
   );
 };

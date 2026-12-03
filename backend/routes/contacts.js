@@ -4,6 +4,11 @@
  */
 'use strict';
 
+const segments = require('../core/repositories/segments');
+// A rule-based group gets its members from its rules; adding people by hand would silently do nothing.
+const RULE_GROUP_MSG = 'This group gets its members from its rules. Change the rules instead of adding people by hand.';
+const isRuleGroup = async (id) => !!(id && (await segments.rulesOf(parseInt(id, 10))));
+
 module.exports = function register(app, ctx) {
     const { db, getFinancialDNA, getFinancialTimeline, getLedgerDueMap, } = ctx;
 
@@ -53,6 +58,7 @@ module.exports = function register(app, ctx) {
     app.post('/api/groups/:id/contacts/sync', async (req, res) => {
         const { contactIds } = req.body;
         try {
+            if (await isRuleGroup(req.params.id)) return res.status(400).json({ success: false, error: RULE_GROUP_MSG });
             await db.syncGroupContacts(req.params.id, contactIds);
             res.json({ success: true });
         } catch (err) {
@@ -63,6 +69,7 @@ module.exports = function register(app, ctx) {
     app.post('/api/groups/:id/contacts/bulk-add', async (req, res) => {
         const { contactIds } = req.body;
         try {
+            if (await isRuleGroup(req.params.id)) return res.status(400).json({ success: false, error: RULE_GROUP_MSG });
             for (const contactId of contactIds) {
                 await db.addContactToGroup(contactId, req.params.id);
             }
@@ -97,6 +104,7 @@ module.exports = function register(app, ctx) {
     app.post('/api/contacts/bulk', async (req, res) => {
         const { contacts, groupId } = req.body;
         try {
+            if (await isRuleGroup(groupId)) return res.status(400).json({ success: false, error: RULE_GROUP_MSG });
             const results = await db.bulkAddContactsWithGroup(contacts, groupId);
             res.json({ success: true, count: results.length });
         } catch (err) {

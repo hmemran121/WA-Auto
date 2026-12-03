@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, MessageCircle } from 'lucide-react';
 import { apiFetch } from '../../services/apiClient';
+import { SaveAsGroup, FollowupProgress } from './CampaignReportExtras';
 
 interface Funnel {
     total: number;
@@ -39,7 +40,10 @@ const STATUS_STYLE: Record<Recipient['status'], string> = {
     failed: 'bg-rose-50 text-rose-700 border-rose-200',
     skipped: 'bg-gray-50 text-gray-500 border-gray-200',
 };
-const SKIP_LABEL: Record<string, string> = { opt_out: 'said STOP', not_on_whatsapp: 'not on WhatsApp', manual: 'blocklisted' };
+const SKIP_LABEL: Record<string, string> = {
+    opt_out: 'said STOP', not_on_whatsapp: 'not on WhatsApp', manual: 'blocklisted',
+    frequency_cap: 'got enough campaigns lately', recent_order: 'ordered recently', active_chat: 'chatting with us',
+};
 
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '–');
 const when = (s: string | null) => {
@@ -59,6 +63,7 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
     const [filter, setFilter] = useState<Filter>('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [tick, setTick] = useState(0);
 
     const load = useCallback(async () => {
         try {
@@ -66,7 +71,7 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
             if (filter) qs.set('filter', filter);
             const res = await apiFetch(`/api/campaigns/${campaignId}/recipients?${qs.toString()}`);
             const data = await res.json();
-            if (data.success) { setFunnel(data.funnel); setItems(data.items); setError(null); }
+            if (data.success) { setFunnel(data.funnel); setItems(data.items); setError(null); setTick((t) => t + 1); }
             else setError(data.error || 'Could not load the report');
         } catch (e: any) { setError(e.message); }
         finally { setLoading(false); }
@@ -132,6 +137,15 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                     </button>
                 ))}
             </div>
+
+            <SaveAsGroup
+                campaignId={campaignId}
+                filter={filter}
+                filterLabel={[...cards, ...minor].find((c) => c.id === filter)?.label || 'Recipients'}
+                count={([...cards, ...minor].find((c) => c.id === filter)?.value) ?? items.length}
+            />
+
+            <FollowupProgress campaignId={campaignId} refreshKey={tick} />
 
             {funnel.processed === 0 ? (
                 <p className="text-sm text-gray-500 bg-white rounded-xl border border-gray-100 p-4">

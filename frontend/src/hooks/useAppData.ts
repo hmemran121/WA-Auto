@@ -116,7 +116,8 @@ export const useAppData = () => {
                     id: g.id.toString(),
                     name: g.name,
                     description: g.description,
-                    contactCount: g.contactCount || 0
+                    contactCount: g.contactCount || 0,
+                    rules: g.rules || null
                 })));
             } catch (err) {
                 console.error('Failed to fetch contacts/groups:', err);
