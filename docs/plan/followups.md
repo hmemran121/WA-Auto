@@ -15,7 +15,7 @@ When one is done, replace its row with `✅ Sx — <commit>`.
 | S9 | Audience analytics (`getAudiencePerformanceAnalytics`) adds COUNT/SUM strings: '0'+'2' = '02', two rows of a tag = '021' | `Number()` the counts (behaviour change: own commit; test pins today's output) |
 | S10 | `socket/handlers/incoming.js` calls `db.getCustomerByPhone`, which does not exist (error swallowed), so a stored real name is never preferred over the WhatsApp notifyName | call `db.getCustomerByNumber(cleanFrom)` (behaviour change: own commit + test) |
 | S11 | `IntelligenceHubView.tsx` calls `GET /api/contacts`: no such route and no permission rule, so the access gate denies it (403 in the log) | point it at the real list route (`/api/customers`?) or add route + rule |
-| S12 | Send blocklist has an API (`/api/send-blocklist`) but no screen | small panel (list by reason, remove a false STOP, add a number) |
+| ✅ S12 — `1e310d5` | Settings › Campaign Blocklist panel | |
 
 Accepted, no work: Playwright DNS-rebinding window (superadmin/manager-only scraper); nginx static-asset
 headers are Phase C-2.
