@@ -419,6 +419,7 @@ const AuthenticatedApp: React.FC = () => {
                       onResume={handleResumeCampaign}
                       onCancel={handleCancelCampaign}
                       campaignExecution={campaignExecution}
+                      onOpenSettings={canSeeTab(AppTab.SETTINGS, can, user?.role) ? () => setActiveTab(AppTab.SETTINGS) : undefined}
                     />
                   );
                 case AppTab.HISTORY:

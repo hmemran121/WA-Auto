@@ -14,6 +14,8 @@ import { apiFetch } from '../../services/apiClient';
 interface ScheduledQueueProps {
     showScheduleQueue: boolean;
     setShowScheduleQueue: (show: boolean) => void;
+    /** Inside the Campaign page tabs: no own collapsible header (the page shows the section title). */
+    embedded?: boolean;
     socket: Socket | null;
     scheduledCampaigns: ScheduledCampaign[];
     onPause: (id: number) => Promise<void>;
@@ -52,7 +54,7 @@ type TabType = 'queue' | 'history';
 
 const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
     showScheduleQueue, setShowScheduleQueue, socket, scheduledCampaigns,
-    onPause, onResume, onCancel, campaignExecution
+    onPause, onResume, onCancel, campaignExecution, embedded = false
 }) => {
     const [isActioning, setIsActioning] = useState<number | null>(null);
     const [now, setNow] = useState(Date.now());
@@ -193,6 +195,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                 transition={{ delay: 0.2 }}
             >
                 {/* Header */}
+                {!embedded && (
                 <button
                     onClick={() => setShowScheduleQueue(!showScheduleQueue)}
                     className="w-full flex items-center justify-between p-8 hover:bg-indigo-50/30 transition-colors group"
@@ -236,6 +239,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                         <ChevronDown size={22} className="text-gray-400" />
                     </motion.div>
                 </button>
+                )}
 
                 <AnimatePresence>
                     {showScheduleQueue && (
@@ -246,7 +250,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                             className="overflow-hidden"
                         >
                             {/* Tab Switcher */}
-                            <div className="px-8 pt-2 pb-4 border-t border-indigo-50">
+                            <div className={embedded ? "px-8 pt-6 pb-4" : "px-8 pt-2 pb-4 border-t border-indigo-50"}>
                                 <div className="flex bg-gray-100/70 rounded-2xl p-1 gap-1">
                                     <button
                                         onClick={() => setActiveTab('queue')}

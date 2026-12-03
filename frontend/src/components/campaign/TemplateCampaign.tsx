@@ -12,6 +12,8 @@ import CampaignAudienceOptions, { CampaignPolicyOverride } from './CampaignAudie
 interface TemplateCampaignProps {
     showTemplateCampaign: boolean;
     setShowTemplateCampaign: (show: boolean) => void;
+    /** Inside the Campaign page tabs: no own collapsible header (the page shows the section title). */
+    embedded?: boolean;
     contacts: Contact[];
     groups: Group[];
     isConnected: boolean;
@@ -19,7 +21,7 @@ interface TemplateCampaignProps {
 }
 
 const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
-    showTemplateCampaign, setShowTemplateCampaign, contacts, groups, isConnected, socket
+    showTemplateCampaign, setShowTemplateCampaign, contacts, groups, isConnected, socket, embedded = false
 }) => {
     const [allTemplates, setAllTemplates] = useState<TemplateOption[]>([]);
     const [templateSearch, setTemplateSearch] = useState('');
@@ -391,6 +393,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                 transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
             >
                 {/* Header Action / Toggle */}
+                {!embedded && (
                 <button
                     onClick={() => setShowTemplateCampaign(!showTemplateCampaign)}
                     className="w-full flex items-center justify-between p-10 hover:bg-white/40 transition-all duration-500 group/header relative"
@@ -425,6 +428,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                         </motion.div>
                     </div>
                 </button>
+                )}
 
                 <AnimatePresence>
                     {showTemplateCampaign && (
@@ -436,7 +440,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                             className="overflow-hidden"
                         >
                             {/* Step Progress Indicator */}
-                            <div className="px-10 pb-8 flex items-center justify-between border-b border-gray-100/50">
+                            <div className={`px-10 pb-8 flex items-center justify-between border-b border-gray-100/50 ${embedded ? "pt-8" : ""}`}>
                                 <div className="flex items-center gap-12">
                                     <div className="flex items-center gap-3 group/step">
                                         <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black border-2 transition-all duration-300 ${allTemplates.length > 0 ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-white border-gray-200 text-gray-400'}`}>01</div>

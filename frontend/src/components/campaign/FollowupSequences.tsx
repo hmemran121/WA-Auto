@@ -28,11 +28,11 @@ const waitText = (h: number) => (h % 24 === 0 ? `${h / 24} day${h === 24 ? '' : 
  * Campaign page › Follow-up sequences: messages sent automatically after a campaign, step by step, to the
  * people it reached, until they reply, order or say STOP. Pick a sequence on the campaign form.
  */
-const FollowupSequences: React.FC = () => {
+const FollowupSequences: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     const { can } = useAuth();
     const { confirm } = useModal();
     const canEdit = can('campaign.run');
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(embedded);
     const [items, setItems] = useState<Sequence[]>([]);
     const [templates, setTemplates] = useState<Template[]>([]);
     const [maxSteps, setMaxSteps] = useState(5);
@@ -101,6 +101,7 @@ const FollowupSequences: React.FC = () => {
 
     return (
         <section className="bg-white rounded-3xl border border-gray-100 shadow-sm">
+            {!embedded && (
             <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center justify-between gap-4 p-6 text-left">
                 <span className="flex items-center gap-3">
                     <span className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><CalendarClock size={20} /></span>
@@ -111,9 +112,10 @@ const FollowupSequences: React.FC = () => {
                 </span>
                 <ChevronDown size={20} className={`text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
+            )}
 
             {open && (
-                <div className="px-6 pb-6 space-y-4">
+                <div className={`px-6 pb-6 space-y-4 ${embedded ? "pt-6" : ""}`}>
                     {unavailable && <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3">Follow-ups are not available yet: the database update for this feature has not been applied.</p>}
                     {!unavailable && !editing && (
                         <>

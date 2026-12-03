@@ -13,6 +13,8 @@ import { apiFetch } from '../../services/apiClient';
 interface AIGeneratorProps {
     showAiPanel: boolean;
     setShowAiPanel: (show: boolean) => void;
+    /** Inside the Campaign page tabs: no own collapsible header (the page shows the section title). */
+    embedded?: boolean;
     contacts: Contact[];
     groups: Group[];
     isConnected: boolean;
@@ -20,7 +22,7 @@ interface AIGeneratorProps {
 }
 
 const AIGenerator: React.FC<AIGeneratorProps> = ({
-    showAiPanel, setShowAiPanel, contacts, groups, isConnected, socket
+    showAiPanel, setShowAiPanel, contacts, groups, isConnected, socket, embedded = false
 }) => {
     const [selectedContactId, setSelectedContactId] = useState('');
     const [selectedGroupId, setSelectedGroupId] = useState('');
@@ -301,6 +303,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.1 }}
             >
+                {!embedded && (
                 <button
                     onClick={() => setShowAiPanel(!showAiPanel)}
                     className="w-full flex items-center justify-between p-8 hover:bg-purple-50/30 transition-colors group"
@@ -320,6 +323,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                         <ChevronDown size={22} className="text-gray-400" />
                     </motion.div>
                 </button>
+                )}
 
                 <AnimatePresence>
                     {showAiPanel && (
@@ -329,7 +333,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                             exit={{ height: 0, opacity: 0 }}
                             className="overflow-hidden"
                         >
-                            <div className="p-8 pt-0">
+                            <div className={embedded ? "p-8" : "p-8 pt-0"}>
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                                     {/* Configuration Side */}
                                     <div className="space-y-8 bg-gray-50/50 p-6 rounded-3xl border border-gray-100">

@@ -8,10 +8,12 @@ import { apiFetch } from '../../services/apiClient';
 interface SmartBulkDeleteProps {
     showDeletePanel: boolean;
     setShowDeletePanel: (show: boolean) => void;
+    /** Inside the Campaign page tabs: no own collapsible header (the page shows the section title). */
+    embedded?: boolean;
 }
 
 const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
-    showDeletePanel, setShowDeletePanel
+    showDeletePanel, setShowDeletePanel, embedded = false
 }) => {
     const [templates, setTemplates] = useState<TemplateOption[]>([]);
     const [selectedTemplateIds, setSelectedTemplateIds] = useState<number[]>([]);
@@ -178,6 +180,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.15 }}
         >
+            {!embedded && (
             <button
                 onClick={() => setShowDeletePanel(!showDeletePanel)}
                 className="w-full flex items-center justify-between p-8 hover:bg-red-50/30 transition-colors group"
@@ -197,6 +200,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
                     <ChevronDown size={22} className="text-gray-400" />
                 </motion.div>
             </button>
+            )}
 
             <AnimatePresence>
                 {showDeletePanel && (
@@ -206,7 +210,7 @@ const SmartBulkDelete: React.FC<SmartBulkDeleteProps> = ({
                         exit={{ opacity: 0, height: 0 }}
                         className="overflow-hidden"
                     >
-                        <div className="px-8 pb-10 space-y-10">
+                        <div className={`px-8 pb-10 space-y-10 ${embedded ? "pt-8" : ""}`}>
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                                 {/* Step 1: Select Campaigns */}
                                 <div className="space-y-4">

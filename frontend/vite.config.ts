@@ -2,25 +2,28 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// VITE_PORT / VITE_API_TARGET: a second dev copy (e.g. against the test DB) beside the main one
+const apiTarget = process.env.VITE_API_TARGET || 'http://localhost:3001';
+
 export default defineConfig(() => {
     return {
       server: {
-        port: 3000,
+        port: Number(process.env.VITE_PORT) || 3000,
         host: process.env.VITE_HOST || 'localhost', // LAN access only when VITE_HOST is set
         strictPort: true,
         proxy: {
           '/api': {
-            target: 'http://localhost:3001',
+            target: apiTarget,
             changeOrigin: true
           },
           '/socket.io': {
-            target: 'http://localhost:3001',
+            target: apiTarget,
             ws: true,
             changeOrigin: true
           },
           // Media (chat attachments, templates, catalog images) — same path as nginx in production
           '/uploads': {
-            target: 'http://localhost:3001',
+            target: apiTarget,
             changeOrigin: true
           }
         },
