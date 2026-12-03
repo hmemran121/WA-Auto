@@ -154,6 +154,13 @@ const downloadByRef = async (ref) => {
 // phone number -> resolved jid (often @lid): avoids a WhatsApp lookup on every history request
 const jidCache = new Map();
 const JID_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+// Numbers WhatsApp said have no account (getNumberId returned null): number -> time of the answer
+const notOnWaCache = new Map();
+const isKnownNotOnWhatsApp = (chatId) => {
+    const pure = String(chatId || '').split('@')[0];
+    const at = notOnWaCache.get(pure);
+    return !!at && Date.now() - at < JID_CACHE_TTL_MS;
+};
 
 ffmpeg.setFfmpegPath(finalFfmpegPath);
 ffmpeg.setFfprobePath(finalFfprobePath);
@@ -1117,12 +1124,19 @@ const resolveChatId = async (id) => {
     // 3. Proactive Resolution via whatsapp-web.js getNumberId (cached: one lookup per number per 6 h)
     const cached = jidCache.get(pureNumber);
     if (cached && Date.now() - cached.at < JID_CACHE_TTL_MS) return cached.jid;
+    if (isKnownNotOnWhatsApp(pureNumber)) return `${pureNumber}@c.us`;
     try {
         const numberId = await client.getNumberId(pureNumber);
         if (numberId && numberId._serialized) {
             console.log(`[WA-PRO] JID Resolved via getNumberId: ${cleanId} -> ${numberId._serialized}`);
             jidCache.set(pureNumber, { jid: numberId._serialized, at: Date.now() });
+            notOnWaCache.delete(pureNumber);
             return numberId._serialized;
+        }
+        if (numberId === null) {
+            // WhatsApp answered: no account for this number (campaign sends skip it)
+            notOnWaCache.set(pureNumber, Date.now());
+            if (notOnWaCache.size > 20000) notOnWaCache.delete(notOnWaCache.keys().next().value);
         }
     } catch (e) {
         console.warn(`[WA-PRO] getNumberId resolution warning for ${pureNumber}:`, e.message);
@@ -1167,6 +1181,14 @@ const handleSendMessage = async (data) => {
         const targetChatId = await resolveChatId(data.chatId || data.to);
         if (!targetChatId) {
             throw new Error(`Invalid Target Chat ID provided: ${data.chatId}`);
+        }
+
+        // Campaign send to a number WhatsApp has no account for: do not try (failed sends to
+        // unregistered numbers are a ban signal). Only the campaign is told; no failed chat row.
+        if (data.schedulerTracked && data.reqId && data.campaignId && targetChatId.endsWith('@c.us') && isKnownNotOnWhatsApp(targetChatId)) {
+            console.log(`[WA-PRO] ⏭ Campaign send skipped, not on WhatsApp: ${targetChatId}`);
+            socket.emit('scheduler_msg_error', { reqId: data.reqId, error: 'Number is not on WhatsApp', notOnWhatsApp: true });
+            return;
         }
 
         // --- PRE-SEND HEALTH CHECK (Law 14.3/14.4) ---

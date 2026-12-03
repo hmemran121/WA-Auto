@@ -15,6 +15,7 @@ const templatesRepo = require('./core/repositories/templates');
 const settingsRepo = require('./core/repositories/settings');
 const mediaAssetsRepo = require('./core/repositories/media-assets');
 const waAccountRepo = require('./core/repositories/whatsapp-account');
+const sendBlocklistRepo = require('./core/repositories/send-blocklist');
 
 // PostgreSQL only (Phase B-4 removed the SQLite driver). The adapter keeps the callback-style
 // db.run/get/all API that the functions below still use.
@@ -1188,6 +1189,9 @@ const dbUtils = {
     clearConnectedAccount: waAccountRepo.clearConnectedAccount,
     // --- AI Brain Command Center Methods ---
     logAIInteraction: aiUsageRepo.logAIInteraction,
+    // --- Send blocklist (opt-out / not on WhatsApp): campaigns skip these numbers ---
+    isNumberBlocked: sendBlocklistRepo.isBlocked,
+    addToSendBlocklist: sendBlocklistRepo.add,
     getAIIntentAnalytics: () => {
         return new Promise((resolve, reject) => {
             db.all(`

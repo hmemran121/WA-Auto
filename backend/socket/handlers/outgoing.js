@@ -71,7 +71,7 @@ module.exports = function register(socket, ctx) {
             if (data.success) {
                 schedulerBus.emit('scheduler_msg_sent', { reqId: data.originalData.reqId });
             } else {
-                schedulerBus.emit('scheduler_msg_error', { reqId: data.originalData.reqId, error: data.error || 'Send failed' });
+                schedulerBus.emit('scheduler_msg_error', { reqId: data.originalData.reqId, error: data.error || 'Send failed', ...(data.notOnWhatsApp ? { notOnWhatsApp: true } : {}) });
             }
         }
     };

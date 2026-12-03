@@ -8,7 +8,7 @@
 
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
-const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex } = require('./core/messaging/send-guard');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp } = require('./core/messaging/send-guard');
 const phoneFormatter = require('./utils/phoneFormatter');
 const windowHelper = require('./utils/windowHelper');
 
@@ -94,7 +94,7 @@ class CampaignService {
                 clearTimeout(timer);
                 schedulerBus.removeListener('scheduler_msg_sent', onSent);
                 schedulerBus.removeListener('scheduler_msg_error', onError);
-                resolve({ success: false, reason: data?.error || 'Send failed' });
+                resolve({ success: false, reason: data?.error || 'Send failed', notOnWhatsApp: !!data?.notOnWhatsApp });
             }
 
             schedulerBus.on('scheduler_msg_sent', onSent);
@@ -148,6 +148,7 @@ class CampaignService {
 
         let sent = 0;
         let failed = 0;
+        let skipped = 0; // blocklisted / not on WhatsApp (neither sent nor failed)
         let localProcessedCount = 0;
 
         let unifiedCampaignId = resyncCampaignId;
@@ -468,6 +469,20 @@ class CampaignService {
                 const cleanPhone = phoneFormatter.formatNumber(contact.phone || contact.number);
                 const chatId = `${cleanPhone}@c.us`;
 
+                // Send blocklist: opted out (STOP) or known not to be on WhatsApp -> skip, no message, no failure
+                const blocked = await checkBlocklist(this.db, cleanPhone);
+                if (blocked) {
+                    skipped++;
+                    localProcessedCount++;
+                    await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
+                    this.io.emit('process_update', {
+                        id: processId, type: 'warning', current: i + 1,
+                        message: `⏭ Skipped ${contact.name || cleanPhone}: ${BLOCK_LABEL[blocked.reason] || blocked.reason}`,
+                        contactName: contact.name || cleanPhone || 'Unknown', phone: cleanPhone || 'Unknown',
+                    });
+                    continue;
+                }
+
                 // Resolve variables and then Spintax in text
                 const currentText = (this.contentOverrides && this.contentOverrides.has(processId))
                     ? this.contentOverrides.get(processId)
@@ -502,6 +517,20 @@ class CampaignService {
 
                     // Send via pipeline with true ACK verification
                     const sendResult = await this.sendWithAck({ ...payload, campaignId: unifiedCampaignId });
+
+                    // WhatsApp has no account for this number: remember it, skip it (not a failure)
+                    if (!sendResult.success && sendResult.notOnWhatsApp) {
+                        skipped++;
+                        localProcessedCount++;
+                        await rememberNotOnWhatsApp(this.db, cleanPhone);
+                        await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
+                        this.io.emit('process_update', {
+                            id: processId, type: 'warning', current: i + 1,
+                            message: `⏭ Skipped ${contact.name || cleanPhone}: ${BLOCK_LABEL.not_on_whatsapp}`,
+                            contactName: contact.name || cleanPhone || 'Unknown', phone: cleanPhone || 'Unknown',
+                        });
+                        continue;
+                    }
 
                     // C-12: pause on a pattern of unconfirmed sends (WhatsApp stalled / disconnected)
                     const pattern = unconfirmedTracker.record(sendResult.success ? 'confirmed' : (sendResult.unconfirmed ? 'unconfirmed' : 'failed'));
@@ -671,7 +700,7 @@ class CampaignService {
 
             const finalMsg = isCancelled
                 ? `Campaign stopped. ${failed - (sent === 0 && failed > 0 ? failed : 0)} unsent numbers marked for Smart Resend.`
-                : `✅ Campaign finished! ${sent} messages sent.`;
+                : `✅ Campaign finished! ${sent} messages sent.${skipped ? ` ${skipped} skipped (opted out / not on WhatsApp).` : ''}`;
 
             this.io.emit('process_end', {
                 id: processId,

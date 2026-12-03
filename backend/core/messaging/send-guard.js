@@ -103,8 +103,32 @@ const recoveryStartIndex = (exe) => {
     return Number(exe && exe.current_index) || 0;
 };
 
+// ── Send blocklist (opt-out / not on WhatsApp) ───────────────────────────────────────────────
+const BLOCK_LABEL = {
+    opt_out: 'asked not to be messaged (STOP)',
+    not_on_whatsapp: 'not on WhatsApp',
+    manual: 'on the blocklist',
+};
+
+/** { reason } when the campaign must skip this number. A lookup error never blocks a send. */
+const checkBlocklist = async (db, phone) => {
+    if (!db || typeof db.isNumberBlocked !== 'function') return null;
+    try { return await db.isNumberBlocked(phone); } catch (e) { return null; }
+};
+
+/** Remembers a number WhatsApp has no account for (campaigns skip it for 60 days). */
+const rememberNotOnWhatsApp = async (db, phone) => {
+    if (!db || typeof db.addToSendBlocklist !== 'function') return;
+    try { await db.addToSendBlocklist(phone, 'not_on_whatsapp', null); } catch (e) {
+        console.warn('[SendGuard] Could not remember not-on-WhatsApp number:', e.message);
+    }
+};
+
 module.exports = {
     TEXT_TIMEOUT_MS,
+    BLOCK_LABEL,
+    checkBlocklist,
+    rememberNotOnWhatsApp,
     MEDIA_TIMEOUT_MS,
     ackTimeoutFor,
     isTestEnv,

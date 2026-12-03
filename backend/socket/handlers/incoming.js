@@ -4,6 +4,7 @@
  * Moved out of server.js unchanged (Phase B-5.4); socket/hub.js registers them on every connection.
  */
 const { runAutoReply } = require('../../core/messaging/auto-reply');
+const { handleIncomingOptOut } = require('../../core/messaging/opt-out');
 
 module.exports = function register(socket, ctx) {
     const { UPLOADS_DIR, assetFileExists, chatWorkspace, db, emitToChat, fs, getFileHash, handleSourceMessage,
@@ -111,6 +112,9 @@ module.exports = function register(socket, ctx) {
             quotedMsg: quotedMsg,
             metadata: metadata
         });
+
+        // Opt-out ("STOP", "মেসেজ দিবেন না"): blocklisted for campaigns, one confirmation, no AI reply to it
+        if (!mediaPath && await handleIncomingOptOut({ db, io }, { cleanFrom, text })) return;
 
         // AI auto-reply (guards, photo / voice note understanding, cache layers, model reply, intel, order draft,
         // outbox): core/messaging/auto-reply.js

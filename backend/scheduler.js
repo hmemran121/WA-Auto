@@ -12,7 +12,7 @@ const path = require('path');
 const phoneFormatter = require('./utils/phoneFormatter');
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
-const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex } = require('./core/messaging/send-guard');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp } = require('./core/messaging/send-guard');
 const { getWindowStatus } = require('./utils/windowHelper');
 
 const debugLog = (msg) => {
@@ -233,7 +233,7 @@ function sendWithAck(io, payload, timeoutMs = ackTimeoutFor(payload)) {
             clearTimeout(timer);
             schedulerBus.removeListener('scheduler_msg_sent', onSent);
             schedulerBus.removeListener('scheduler_msg_error', onError);
-            resolve({ success: false, reason: data.error || 'Send failed' });
+            resolve({ success: false, reason: data.error || 'Send failed', notOnWhatsApp: !!data.notOnWhatsApp });
         }
 
         schedulerBus.on('scheduler_msg_sent', onSent);
@@ -253,6 +253,7 @@ async function runCampaign(io, campaign, db, deps = {}) {
     let startIndex = campaign.current_index || 0;
     let sentCount = campaign.sent_count || 0;
     let failCount = campaign.fail_count || 0;
+    let skippedCount = 0; // blocklisted / not on WhatsApp (neither sent nor failed)
 
     console.log(`[Scheduler] Starting campaign #${id}: ${name}`);
 
@@ -568,6 +569,19 @@ async function runCampaign(io, campaign, db, deps = {}) {
         const chatId = `${cleanPhone}@c.us`;
         const displayName = target.name || cleanPhone;
 
+        // Send blocklist: opted out (STOP) or known not to be on WhatsApp -> skip, no message, no failure
+        const blocked = await checkBlocklist(db, cleanPhone);
+        if (blocked) {
+            skippedCount++;
+            io.emit('process_update', {
+                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
+                message: `⏭ Skipped ${displayName}: ${BLOCK_LABEL[blocked.reason] || blocked.reason}`,
+                contactName: displayName, phone: cleanPhone,
+            });
+            db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
+            continue;
+        }
+
         // Apply Live Content Update if exists
         const currentText = campaignState.get(campaignIdString)?.textOverride || message;
 
@@ -601,6 +615,19 @@ async function runCampaign(io, campaign, db, deps = {}) {
         });
 
         const state = campaignState.get(campaignIdString);
+
+        // WhatsApp has no account for this number: remember it, skip it (no retry, not a failure streak)
+        if (!result.success && result.notOnWhatsApp) {
+            skippedCount++;
+            await rememberNotOnWhatsApp(db, cleanPhone);
+            io.emit('process_update', {
+                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
+                message: `⏭ Skipped ${displayName}: ${BLOCK_LABEL.not_on_whatsapp}`,
+                contactName: displayName, phone: cleanPhone,
+            });
+            db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
+            continue;
+        }
 
         const pattern = unconfirmedTracker.record(result.success ? 'confirmed' : (result.unconfirmed ? 'unconfirmed' : 'failed'));
         if (pattern.shouldPause) {
@@ -874,7 +901,7 @@ async function runCampaign(io, campaign, db, deps = {}) {
 
     // 🔥 Batch-Optimized Cancel Pre-Insertion (Smart Resend Logic)
     if (wasCancelled) {
-        const processedCount = sentCount + failCount;
+        const processedCount = sentCount + failCount + skippedCount; // skipped numbers are not resent
         if (processedCount < targets.length) {
             const remainingTargets = targets.slice(processedCount);
             try {
@@ -912,7 +939,9 @@ async function runCampaign(io, campaign, db, deps = {}) {
             : failCount === 0
                 ? `✅ Campaign "${name}" completed — ${sentCount} messages sent.`
                 : `Campaign "${name}" done — ${sentCount} sent, ${failCount} failed.`,
+        skipped: skippedCount,
     });
+    if (skippedCount > 0) console.log(`[Scheduler] Campaign #${id}: ${skippedCount} numbers skipped (opted out / not on WhatsApp).`);
 
     io.emit('scheduled_campaign_update', { id, status: finalStatus, sent_count: sentCount, fail_count: failCount });
     io.emit('scheduled_campaigns_changed');
