@@ -151,7 +151,12 @@ const getPolicy = async () => {
 };
 const invalidate = () => { cache = null; cachedAt = 0; };
 
-const today = () => new Date().toISOString().slice(0, 10);
+// Local date, to match warmupToday's local-day counting (a UTC date would be a day behind local
+// 00:00–05:59 in tz +6, and warm-up would silently start on "day 2")
+const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /** Saves a policy (validated). Turning warm-up on starts it today unless a start day is given. */
 const savePolicy = async (input, { userId = null, tenantId = null, ip = null } = {}) => {

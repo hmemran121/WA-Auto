@@ -25,6 +25,11 @@ jest.mock('../../utils/windowHelper', () => ({
 
 const P = (n) => `88017960000${String(n).padStart(2, '0')}`;
 const q = async (sql, params) => (await testQuery(sql, params)).rows;
+// warm-up counts business days locally, so its start date is the local date, not the UTC one
+const localDate = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const campaignIds = [];
 const groupIds = [];
 const newCampaign = async (extra = {}) => {
@@ -111,7 +116,7 @@ describe('policy', () => {
         const manager = await authedRequest(app, 'manager');
         const res = await manager.put('/api/campaign-policy').send({ policy: { frequency: { rules: [{ days: 3, max: 1 }] }, warmup: { enabled: true, preset: 'fast' } } }).expect(200);
         expect(res.body.policy.frequency.rules).toEqual([{ days: 3, max: 1 }]);
-        expect(res.body.policy.warmup.started_on).toBe(new Date().toISOString().slice(0, 10));
+        expect(res.body.policy.warmup.started_on).toBe(localDate());
         expect(res.body.warmupToday).toEqual({ day: 1, limit: 200 });
         const got = await manager.get('/api/campaign-policy').expect(200);
         expect(got.body.history[0].details.changed).toEqual(expect.arrayContaining(['frequency', 'warmup']));
