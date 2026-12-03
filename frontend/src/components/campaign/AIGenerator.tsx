@@ -75,6 +75,19 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
     const [campaignPolicy, setCampaignPolicy] = useState<CampaignPolicyOverride | null>(null);
     const [followupSequenceId, setFollowupSequenceId] = useState<number | null>(null);
     const [campaignName, setCampaignName] = useState('');
+    // A/B
+    const [abEnabled, setAbEnabled] = useState(false);
+    const [variantB, setVariantB] = useState('');
+    // smart send-time
+    const [bestHour, setBestHour] = useState<number | null>(null);
+    const [smartTimeLoading, setSmartTimeLoading] = useState(false);
+    // test send
+    const [testPhone, setTestPhone] = useState('');
+    const [testSending, setTestSending] = useState(false);
+    const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+    // AI offer brief
+    const [briefLoading, setBriefLoading] = useState(false);
+
     const [isSending, setIsSending] = useState(false);
     const [isScheduling, setIsScheduling] = useState(false);
     const [done, setDone] = useState<'sent' | 'scheduled' | null>(null);
@@ -251,6 +264,95 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
         finally { setIsScheduling(false); }
     };
 
+    // ── smart send-time ──────────────────────────────────────────────────────────────────────
+    const useSmartTime = async () => {
+        setSmartTimeLoading(true);
+        try {
+            const res = await apiFetch('/api/campaigns/best-send-time');
+            const data = await res.json();
+            if (data.success && data.bestHour != null) {
+                setBestHour(data.bestHour);
+                if (sendMode === 'schedule') {
+                    setSendMode('schedule');
+                    setScheduledAt((prev) => {
+                        const [y, m, d] = prev && !/^\d{4}-\d{2}-\d{2}$/.test(prev) ? new Date(prev).toISOString().slice(0, 10).split('-').map(Number)
+                            : new Date().toISOString().slice(0, 10).split('-').map(Number);
+                        const hh = String(data.bestHour).padStart(2, '0');
+                        const mm = '00';
+                        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T${hh}:${mm}`;
+                    });
+                }
+            }
+        } catch { /* non-fatal */ }
+        finally { setSmartTimeLoading(false); }
+    };
+
+    // ── test send ─────────────────────────────────────────────────────────────────────────────
+    const doTestSend = async () => {
+        setTestSending(true); setTestResult(null);
+        try {
+            const res = await apiFetch('/api/campaigns/test-send', {
+                method: 'POST',
+                body: JSON.stringify({ phone: testPhone, text: message || context || '(test message)' }),
+            });
+            const data = await res.json();
+            if (data.success) setTestResult({ ok: true, text: `Test message sent to +${testPhone}` });
+            else if (data.unconfirmed) setTestResult({ ok: true, text: `Sent to +${testPhone} (no delivery confirmation yet)` });
+            else setTestResult({ ok: false, text: data.error || 'Test send failed' });
+        } catch (e: any) { setTestResult({ ok: false, text: e.message || 'Test send failed' }); }
+        finally { setTestSending(false); }
+    };
+
+    // ── AI offer brief ────────────────────────────────────────────────────────────────────────
+    const makeOfferBrief = async () => {
+        if (!context.trim()) return;
+        setBriefLoading(true); setError(null);
+        try {
+            const res = await apiFetch('/api/ai/offer-brief', { method: 'POST', body: JSON.stringify({ brief: context.trim() }) });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not generate the offer brief');
+            setContext(String(data.content || ''));
+        } catch (e: any) { setError(e.message); }
+        finally { setBriefLoading(false); }
+    };
+
+    // ── A/B launch ────────────────────────────────────────────────────────────────────────────
+    const launchAB = async () => {
+        if (!isConnected || !variantB.trim() || !hasTarget) return;
+        if (!safetyConfirmed('A/B sending')) return;
+        setIsSending(true); setError(null);
+        try {
+            let targets: any[] = [];
+            if (campaignMode === 'single') {
+                const c: any = targetContact;
+                targets = [{ id: c.id, name: c.name, phone: c.phone, city: c.city, companyName: c.companyName, email: c.email }];
+            } else {
+                const res = await apiFetch(`/api/groups/${selectedGroupId}/contacts`);
+                const rows = await res.json();
+                if (!Array.isArray(rows)) throw new Error(rows?.error || 'Could not load the group');
+                targets = rows.map((c: any) => ({ id: c.id, name: c.name, phone: c.number, city: c.city, companyName: c.company_name, email: c.email }));
+            }
+            if (targets.length === 0) throw new Error('This group has no contacts.');
+            const res = await apiFetch('/api/campaigns/ab', {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: campaignName.trim() || `A/B: ${context.trim().slice(0, 60) || 'campaign'}`,
+                    targets,
+                    variants: [message, variantB],
+                    ...delays(),
+                    executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
+                    respectExecutionWindows,
+                    policy: campaignPolicy || undefined,
+                    followupSequenceId: followupSequenceId || undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not start the A/B campaign');
+            finish('sent');
+        } catch (e: any) { setError(e.message); }
+        finally { setIsSending(false); }
+    };
+
     // ── view helpers ─────────────────────────────────────────────────────────────────────────
     const sample: any = targetContact || contacts[0] || { name: 'Rahim Uddin', city: 'Dhaka' };
     const previewText = message
@@ -270,7 +372,8 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
             : new Date(scheduledAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))
         : '';
     const busy = isSending || isScheduling;
-    const canLaunch = !!message.trim() && hasTarget && !busy && (sendMode === 'schedule' ? !!scheduledAt : isConnected);
+    const abLaunch = abEnabled && !!variantB.trim();
+    const canLaunch = !!message.trim() && hasTarget && !busy && (abLaunch ? isConnected : (sendMode === 'schedule' ? !!scheduledAt : isConnected));
     const steps = [
         { label: 'Brief', done: !!context.trim() },
         { label: 'Message', done: !!message.trim() },
@@ -330,10 +433,16 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         <div className="flex flex-wrap gap-1.5">{LENGTHS.map((l) => <button key={l.id} type="button" onClick={() => setLength(l.id)} className={chip(length === l.id)}>{l.label}</button>)}</div>
                                     </div>
                                 </div>
-                                <button type="button" onClick={generate} disabled={isGenerating || !context.trim()}
-                                    className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-black shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none disabled:cursor-not-allowed transition-all">
-                                    {isGenerating ? <><Loader2 size={17} className="animate-spin" /> Writing…</> : drafts.length ? <><RefreshCw size={16} /> Write another version</> : <><Wand2 size={17} /> Write it with AI</>}
-                                </button>
+                                <div className="flex gap-2">
+                                    <button type="button" onClick={makeOfferBrief} disabled={briefLoading || !context.trim()}
+                                        className="flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl border border-violet-200 bg-violet-50/60 text-violet-700 text-sm font-bold hover:bg-violet-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
+                                        {briefLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={15} />} {briefLoading ? 'Building…' : 'Offer brief'}
+                                    </button>
+                                    <button type="button" onClick={generate} disabled={isGenerating || !context.trim()}
+                                        className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-black shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none disabled:cursor-not-allowed transition-all">
+                                        {isGenerating ? <><Loader2 size={17} className="animate-spin" /> Writing…</> : drafts.length ? <><RefreshCw size={16} /> Write another version</> : <><Wand2 size={17} /> Write it with AI</>}
+                                    </button>
+                                </div>
                                 {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
                             </StepCard>
 
@@ -469,6 +578,60 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         </div>
                                     )}
                                 </div>
+
+                                {/* Smart time */}
+                                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-2">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-sm font-bold text-gray-800">Smart send time</p>
+                                            <p className="text-xs text-gray-500">
+                                                {bestHour != null
+                                                    ? `Best so far: ${bestHour % 12 || 12}:${String(0).padStart(2, '0')} — when most people open your messages.`
+                                                    : 'Suggest the hour your audience actually opens messages.'}
+                                            </p>
+                                        </div>
+                                        <button type="button" onClick={useSmartTime} disabled={smartTimeLoading}
+                                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold disabled:opacity-50">
+                                            {smartTimeLoading ? <Loader2 size={13} className="animate-spin" /> : <Clock size={13} />} Suggest
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* A/B split */}
+                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-sm font-bold text-gray-800">A / B split test</p>
+                                            <p className="text-xs text-gray-500">Send two versions to half the audience each; compare which converts.</p>
+                                        </div>
+                                        <Switch on={abEnabled} onChange={() => { setAbEnabled((v) => !v); if (!variantB) setVariantB(''); }} label="A / B" />
+                                    </div>
+                                    {abEnabled && (
+                                        <div className="space-y-2">
+                                            <label className="block space-y-1">
+                                                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Variant B (Variant A is the message above)</span>
+                                                <textarea value={variantB} onChange={(e) => setVariantB(e.target.value)} rows={3} aria-label="Variant B message"
+                                                    placeholder="A second version to test against the one above."
+                                                    className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm leading-relaxed focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 resize-y" />
+                                            </label>
+                                            <p className="text-[11px] text-gray-400">Each person gets exactly one variant (by a stable split); results are compared in the campaign report.</p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Test send */}
+                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                    <p className="text-sm font-bold text-gray-800">Test to one number</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <input type="tel" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="8801XXXXXXXXX" maxLength={15}
+                                            aria-label="Test number" className="flex-1 min-w-[12rem] px-3 py-2.5 rounded-xl border border-gray-200 text-sm tabular-nums focus:outline-none focus:border-wa-teal" />
+                                        <button type="button" onClick={doTestSend} disabled={testSending || !testPhone.trim() || !(message || context).trim()}
+                                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-wa-teal text-white text-xs font-bold disabled:opacity-50">
+                                            {testSending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} {testSending ? 'Sending…' : 'Send test'}
+                                        </button>
+                                    </div>
+                                    {testResult && <p role="status" className={`text-xs ${testResult.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{testResult.text}</p>}
+                                </div>
                             </StepCard>
 
                             {/* 5. Rules */}
@@ -542,13 +705,14 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         </div>
                                     ))}
                                 </dl>
-                                <button onClick={sendMode === 'now' ? sendNow : schedule} disabled={!canLaunch && !done}
+                                <button onClick={abLaunch ? launchAB : (sendMode === 'now' ? sendNow : schedule)} disabled={!canLaunch && !done}
                                     className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all disabled:cursor-not-allowed ${done ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : canLaunch ? 'bg-wa-teal text-white hover:bg-emerald-600 shadow-lg shadow-wa-teal/30 hover:-translate-y-0.5' : 'bg-gray-200 text-gray-400'}`}>
                                     {done === 'sent' ? <><CheckCircle size={18} /> Campaign started — see Campaigns</>
                                         : done === 'scheduled' ? <><CheckCircle size={18} /> Campaign scheduled</>
                                             : busy ? <><Loader2 size={18} className="animate-spin" /> {isSending ? 'Starting…' : 'Scheduling…'}</>
-                                                : sendMode === 'now' ? <><Rocket size={18} /> {audienceCount ? `Send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'Send now'}</>
-                                                    : <><Calendar size={18} /> Schedule campaign</>}
+                                                : abLaunch ? <><Rocket size={18} /> A/B split · {audienceCount ? `send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'two variants'}</>
+                                                    : sendMode === 'now' ? <><Rocket size={18} /> {audienceCount ? `Send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'Send now'}</>
+                                                        : <><Calendar size={18} /> Schedule campaign</>}
                                 </button>
                                 {!canLaunch && !done && !busy && (
                                     <p className="text-xs text-gray-400 text-center">

@@ -27,6 +27,7 @@ Numbers (tests, migrations, baseline): `npm --prefix backend run status` — not
 | Message section (reliability, team inbox, chat AI, filters, SLA, push/PWA, virtualized chat) | done |
 | whatsapp-web.js 1.34.8 + `core/whatsapp/store-compat.js` | done, verified live 2026-12-02 |
 | Local `wa_auto_prod` | all migrations applied, ledger live (৳0 start); backup `backend/backups/…20261201_213520.dump` |
+| Campaign add-ons (CSV, revenue, hot leads, A/B, send-time, test send, AI offer brief) | done, tested 2026-12-04; migration `1766188800000_campaign_ab` to apply on prod |
 | Phase C (VPS) | paused; checklist `plan/rollout.md` |
 | Phase D (SaaS) | later |
 

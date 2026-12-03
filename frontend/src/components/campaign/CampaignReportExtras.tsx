@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FolderPlus, Loader2, CalendarClock, CheckCircle2 } from 'lucide-react';
+import { FolderPlus, Loader2, CalendarClock, CheckCircle2, Banknote, Flame, Trophy } from 'lucide-react';
 import { apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
 
@@ -123,6 +123,125 @@ export const FollowupProgress: React.FC<{ campaignId: number | string; refreshKe
                     ))}
                 </ul>
             )}
+        </div>
+    );
+};
+
+interface ABVariant { label: string; campaignId: number; name: string; sent: number; read: number; replied: number; total: number }
+interface AB { abGroupId: string | null; winner: string | null; variants: ABVariant[] }
+
+/** Report › A/B: the two (or more) variants side by side — sent / seen / replied, winner highlighted. */
+export const ABCard: React.FC<{ campaignId: number | string; refreshKey?: number }> = ({ campaignId, refreshKey }) => {
+    const [data, setData] = useState<AB | null>(null);
+
+    useEffect(() => {
+        apiFetch(`/api/campaigns/${campaignId}/ab`).then((r) => r.json()).then((d) => {
+            if (d.success && d.variants?.length > 1) setData(d);
+        }).catch(() => { /* not an A/B campaign */ });
+    }, [campaignId, refreshKey]);
+
+    if (!data || data.variants.length < 2) return null;
+
+    const max = Math.max(...data.variants.map((v) => v.replied), 1);
+    return (
+        <div className="bg-white rounded-xl border border-violet-100 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+                <p className="flex items-center gap-2 text-sm font-black text-gray-800"><Trophy size={16} className="text-violet-500" /> A / B split</p>
+                {data.winner && <span className="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-black">Variant {data.winner} leads on replies</span>}
+            </div>
+            <div className={`grid gap-3 ${data.variants.length > 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
+                {data.variants.map((v) => (
+                    <div key={v.campaignId} className={`rounded-xl border p-3 space-y-2 ${v.label === data.winner ? 'border-violet-300 ring-2 ring-violet-100' : 'border-gray-100'}`}>
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-black text-gray-800">{v.label}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">#{v.campaignId}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden"><div className={`h-full ${v.label === data.winner ? 'bg-violet-500' : 'bg-gray-300'}`} style={{ width: `${Math.round((v.replied / max) * 100)}%` }} /></div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 tabular-nums">
+                            <span>{v.sent}/{v.total} sent</span>
+                            <span>{v.read} seen</span>
+                            <span className="font-bold text-gray-800">{v.replied} replied</span>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+interface Revenue { revenueTotal: string; ordersCount: number; windowDays: number; byRecipient: { phone: string; name: string | null; ordersCount: number; amount: number; orderTotal: number }[] }
+
+/** Report › revenue: orders that recipients placed in the days after the campaign, and who spent the most. */
+export const RevenueCard: React.FC<{ campaignId: number | string; refreshKey?: number }> = ({ campaignId, refreshKey }) => {
+    const [data, setData] = useState<Revenue | null>(null);
+
+    useEffect(() => {
+        apiFetch(`/api/campaigns/${campaignId}/revenue`).then((r) => r.json()).then((d) => {
+            if (d.success) setData(d);
+        }).catch(() => { /* revenue not computed yet */ });
+    }, [campaignId, refreshKey]);
+
+    if (!data || data.ordersCount === 0) return null;
+
+    return (
+        <div className="bg-white rounded-xl border border-emerald-100 p-4 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+                <p className="flex items-center gap-2 text-sm font-black text-gray-800">
+                    <Banknote size={16} className="text-emerald-600" /> Revenue from this campaign
+                    <span className="font-medium text-gray-400 text-xs">(orders within {data.windowDays} days of the message)</span>
+                </p>
+                <div className="flex gap-4 text-xs">
+                    <div><div className="text-lg font-black text-emerald-700 tabular-nums">৳{Number(data.revenueTotal).toLocaleString('en-US')}</div><div className="text-gray-400">amount paid</div></div>
+                    <div><div className="text-lg font-black text-gray-800 tabular-nums">{data.ordersCount}</div><div className="text-gray-400">orders</div></div>
+                </div>
+            </div>
+            {data.byRecipient.filter((r) => r.ordersCount > 0).length > 0 && (
+                <ul className="text-xs text-gray-600 divide-y divide-gray-100 max-h-56 overflow-y-auto custom-scrollbar">
+                    {data.byRecipient.filter((r) => r.ordersCount > 0).map((r) => (
+                        <li key={r.phone} className="py-1.5 flex items-center gap-2">
+                            <span className="font-semibold text-gray-800 flex-1">{r.name && r.name !== 'Unknown' ? r.name : `+${r.phone}`}</span>
+                            <span className="tabular-nums">{r.ordersCount} order{r.ordersCount > 1 ? 's' : ''}</span>
+                            <span className="tabular-nums font-bold text-emerald-700">৳{r.amount.toLocaleString('en-US')}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+};
+
+interface HotLead { phone: string; name: string | null; hot: string; engagement: number | null; orderAmount?: number }
+
+/** Report › hot leads: the recipients most likely to buy — recent order, active reply, or engagement. */
+export const HotLeadsCard: React.FC<{ campaignId: number | string; refreshKey?: number }> = ({ campaignId, refreshKey }) => {
+    const [leads, setLeads] = useState<HotLead[] | null>(null);
+
+    useEffect(() => {
+        apiFetch(`/api/campaigns/${campaignId}/hot-leads`).then((r) => r.json()).then((d) => {
+            if (d.success) setLeads(d.leads || []);
+        }).catch(() => setLeads(null));
+    }, [campaignId, refreshKey]);
+
+    if (!leads || leads.length === 0) return null;
+
+    return (
+        <div className="bg-white rounded-xl border border-amber-100 p-4 space-y-3">
+            <p className="flex items-center gap-2 text-sm font-black text-gray-800"><Flame size={16} className="text-amber-500" /> Hot leads <span className="font-medium text-gray-400 text-xs">· {leads.length} shown</span></p>
+            <ul className="text-xs text-gray-600 divide-y divide-gray-100 max-h-72 overflow-y-auto custom-scrollbar">
+                {leads.map((l, i) => (
+                    <li key={l.phone} className="py-1.5 flex items-center gap-2">
+                        {i === 0 && <Trophy size={13} className="text-amber-500" />}
+                        <span className="font-semibold text-gray-800 flex-1">{l.name && l.name !== 'Unknown' ? l.name : `+${l.phone}`}</span>
+                        <span className={`px-1.5 py-0.5 rounded font-bold ${l.hot === 'ordered' ? 'bg-emerald-50 text-emerald-700' : 'bg-teal-50 text-teal-700'}`}>
+                            {l.hot === 'ordered' ? 'ordered' : l.hot === 'replied' ? 'replied' : 'engaged'}
+                        </span>
+                        {l.orderAmount ? <span className="tabular-nums text-emerald-700 font-bold">৳{Number(l.orderAmount).toLocaleString('en-US')}</span> : null}
+                    </li>
+                ))}
+            </ul>
+            <div className="border-t border-gray-100 pt-2">
+                <SaveAsGroup campaignId={campaignId} filter="hot_leads" filterLabel="Hot leads" count={leads.length} />
+            </div>
         </div>
     );
 };

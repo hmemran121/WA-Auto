@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, MessageCircle } from 'lucide-react';
+import { RefreshCw, MessageCircle, Download } from 'lucide-react';
 import { apiFetch } from '../../services/apiClient';
-import { SaveAsGroup, FollowupProgress } from './CampaignReportExtras';
+import { SaveAsGroup, FollowupProgress, RevenueCard, HotLeadsCard, ABCard } from './CampaignReportExtras';
 
 interface Funnel {
     total: number;
@@ -64,6 +64,23 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
+
+    const exportCsv = async () => {
+        try {
+            const qs = new URLSearchParams();
+            if (filter) qs.set('filter', filter);
+            const res = await apiFetch(`/api/campaigns/${campaignId}/recipients.csv?${qs.toString()}`);
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `campaign-${campaignId}_recipients.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (e: any) {
+            setError(e.message || 'Could not export the report');
+        }
+    };
 
     const load = useCallback(async () => {
         try {
@@ -145,13 +162,25 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                 count={([...cards, ...minor].find((c) => c.id === filter)?.value) ?? items.length}
             />
 
+            <ABCard campaignId={campaignId} refreshKey={tick} />
+
             <FollowupProgress campaignId={campaignId} refreshKey={tick} />
+
+            <HotLeadsCard campaignId={campaignId} refreshKey={tick} />
+            <RevenueCard campaignId={campaignId} refreshKey={tick} />
 
             {funnel.processed === 0 ? (
                 <p className="text-sm text-gray-500 bg-white rounded-xl border border-gray-100 p-4">
                     No per-number tracking for this campaign yet (campaigns sent before this report existed only show totals).
                 </p>
             ) : (
+                <>
+                <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-black text-gray-800">Recipients <span className="font-medium text-gray-400 tabular-nums">· {items.length.toLocaleString()}</span></p>
+                    <button onClick={exportCsv} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-xs font-bold hover:border-indigo-300 hover:text-indigo-700">
+                        <Download size={14} /> Export CSV
+                    </button>
+                </div>
                 <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm max-h-[24rem] overflow-y-auto custom-scrollbar">
                     <table className="w-full text-left text-sm">
                         <thead className="bg-gray-50 sticky top-0 border-b text-xs text-gray-500">
@@ -204,6 +233,7 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                         </tbody>
                     </table>
                 </div>
+                </>
             )}
             {items.length >= 1000 && <p className="text-[11px] text-gray-400">Showing 1,000 recipients; use the filters to narrow down.</p>}
         </div>

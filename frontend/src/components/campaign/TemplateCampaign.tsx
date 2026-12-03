@@ -54,6 +54,13 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
     const [globalSettings, setGlobalSettings] = useState<any>({});
     const [pendingSafetyPopup, setPendingSafetyPopup] = useState<{ title: string, reason: string } | null>(null);
     const [tmplWaitSeconds, setTmplWaitSeconds] = useState(30);
+    const [abEnabled, setAbEnabled] = useState(false);
+    const [variantB, setVariantB] = useState('');
+    const [bestHour, setBestHour] = useState<number | null>(null);
+    const [smartTimeLoading, setSmartTimeLoading] = useState(false);
+    const [testPhone, setTestPhone] = useState('');
+    const [testSending, setTestSending] = useState(false);
+    const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
     const stopRef = useRef(false);
     const mediaInputRef = useRef<HTMLInputElement>(null);
     const editorRef = useRef<HTMLTextAreaElement>(null);
@@ -129,6 +136,141 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         }
     };
 
+    // Shared by "send now", "schedule" and "A/B": the media block to send with this template message
+    // (an empty editableMediaUrl means "no media" even when the template has one).
+    const buildFinalAttachments = (): any[] | undefined => {
+        if (!selectedTemplate) return undefined;
+        const originalFirstMediaUrl = selectedTemplate.media_path
+            ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `${selectedTemplate.media_path}`)
+            : '';
+        if (!editableMediaUrl) return [];
+        if (editableMediaUrl !== originalFirstMediaUrl) return [{ url: editableMediaUrl }];
+        return selectedTemplate.attachments || (selectedTemplate.media_path ? [{ url: selectedTemplate.media_path }] : []);
+    };
+    const buildDelays = () => {
+        if (!showJitterOverrides) return { delayMin: undefined as number | undefined, delayMax: undefined as number | undefined };
+        if (advancedSpeedMode) {
+            return {
+                delayMin: customMinDelay ? parseInt(customMinDelay) * 1000 : undefined,
+                delayMax: customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined,
+            };
+        }
+        return { delayMin: Math.max(1000, (tmplWaitSeconds - 5) * 1000), delayMax: (tmplWaitSeconds + 5) * 1000 };
+    };
+
+    // Smart send-time: the hour most people open messages, from the recipients history.
+    const useSmartTime = async () => {
+        setSmartTimeLoading(true);
+        try {
+            const res = await apiFetch('/api/campaigns/best-send-time');
+            const data = await res.json();
+            if (data.success && data.bestHour != null) {
+                setBestHour(data.bestHour);
+                if (tmplSendMode === 'schedule') {
+                    const [y, m, d] = tmplScheduledAt && !/^\d{4}-\d{2}-\d{2}$/.test(tmplScheduledAt)
+                        ? new Date(tmplScheduledAt).toISOString().slice(0, 10).split('-').map(Number)
+                        : new Date().toISOString().slice(0, 10).split('-').map(Number);
+                    setTmplScheduledAt(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T${String(data.bestHour).padStart(2, '0')}:00`);
+                }
+            }
+        } catch { /* non-fatal */ }
+        finally { setSmartTimeLoading(false); }
+    };
+
+    // Test send: one real message to a number you give, no campaign tracking.
+    const doTestSend = async () => {
+        setTestSending(true); setTestResult(null);
+        try {
+            const res = await apiFetch('/api/campaigns/test-send', {
+                method: 'POST',
+                body: JSON.stringify({ phone: testPhone, text: (editableContent || selectedTemplate?.content || '').trim() || '(test message)' }),
+            });
+            const data = await res.json();
+            if (data.success) setTestResult({ ok: true, text: `Test message sent to +${testPhone}` });
+            else if (data.unconfirmed) setTestResult({ ok: true, text: `Sent to +${testPhone} (no delivery confirmation yet)` });
+            else setTestResult({ ok: false, text: data.error || 'Test send failed' });
+        } catch (e: any) { setTestResult({ ok: false, text: e.message || 'Test send failed' }); }
+        finally { setTestSending(false); }
+    };
+
+    // A/B launch: same audience, two message versions, each person gets exactly one (stable split).
+    const handleTemplateAB = async () => {
+        if (!isConnected || !selectedTemplate || !variantB.trim()) return;
+
+        let source: any[] = [];
+        if (tmplCampaignMode === 'single') {
+            source = contacts.filter(c => String(c.id) === String(tmplContactId));
+        } else {
+            try {
+                const r = await apiFetch(`/api/groups/${tmplGroupId}/contacts`);
+                const rows = await r.json();
+                if (!Array.isArray(rows)) throw new Error(rows?.error || 'Could not load the group');
+                source = rows.map((c: any) => ({ id: c.id, name: c.name, phone: c.number, city: c.city, companyName: c.company_name, address: c.address, email: c.email, lastPurchase: c.last_purchase }));
+            } catch (err: any) {
+                alert('Could not load the group members: ' + err.message);
+                return;
+            }
+        }
+        const targets = source.map((c: any) => ({ id: c.id, name: c.name, phone: c.phone, city: c.city, companyName: c.companyName, address: c.address, email: c.email, lastPurchase: c.lastPurchase }));
+        if (targets.length === 0) {
+            alert(`No recipients found for the selected ${tmplCampaignMode === 'single' ? 'contact' : 'group'}.`);
+            return;
+        }
+
+        let templateContent = selectedTemplate.content;
+        if (!templateContent) {
+            try {
+                const res = await apiFetch(`/api/templates/${selectedTemplate.id}`);
+                const data = await res.json();
+                if (data.success) templateContent = data.template.content;
+                else throw new Error(data.error || 'Template not found');
+            } catch (err: any) {
+                alert("Failed to fetch template content: " + err.message);
+                return;
+            }
+        }
+
+        const { delayMin, delayMax } = buildDelays();
+        const attachments = buildFinalAttachments();
+
+        setIsTemplateSending(true);
+        setTmplProgress({ current: 0, total: targets.length });
+        try {
+            const res = await apiFetch('/api/campaigns/ab', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: tmplCampaignName.trim() || `A/B: ${selectedTemplate.title}`,
+                    targets,
+                    variants: [editableContent || templateContent, variantB.trim()],
+                    delayMin,
+                    delayMax,
+                    executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
+                    respectExecutionWindows,
+                    attachments: attachments && attachments.length > 0 ? attachments : undefined,
+                    policy: campaignPolicy || undefined,
+                    followupSequenceId: followupSequenceId || undefined,
+                }),
+            });
+            const resData = await res.json();
+            if (!resData.success) throw new Error(resData.error || 'Failed to start the A/B campaign');
+
+            setTemplateSendSuccess(true);
+            setTimeout(() => {
+                setTemplateSendSuccess(false);
+                setShowTemplateCampaign(false);
+            }, 2000);
+            setTmplContactId('');
+            setTmplGroupId('');
+            setTmplCampaignName('');
+        } catch (err: any) {
+            console.error('Failed to start the A/B campaign:', err);
+            alert("Error: " + (err.message || "Failed to start the A/B campaign. Check backend logs."));
+        } finally {
+            setIsTemplateSending(false);
+        }
+    };
+
     const handleTemplateSendNow = async () => {
         if (!isConnected || !selectedTemplate) {
             alert(!isConnected ? "WhatsApp not connected!" : "Please select a template.");
@@ -179,41 +321,16 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         }
 
         try {
-            let finalAttachments: any[] | undefined = undefined;
-            if (selectedTemplate) {
-                const originalFirstMediaUrl = selectedTemplate.media_path
-                    ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `${selectedTemplate.media_path}`)
-                    : '';
-                if (!editableMediaUrl) {
-                    finalAttachments = [];
-                } else if (editableMediaUrl !== originalFirstMediaUrl) {
-                    finalAttachments = [{ url: editableMediaUrl }];
-                } else {
-                    finalAttachments = selectedTemplate.attachments || (selectedTemplate.media_path ? [{ url: selectedTemplate.media_path }] : []);
-                }
-            }
-
-            // --- Delay Calculation ---
-            let finalDelayMin: number | undefined = undefined;
-            let finalDelayMax: number | undefined = undefined;
-
-            if (showJitterOverrides) {
-                if (advancedSpeedMode) {
-                    finalDelayMin = customMinDelay ? parseInt(customMinDelay) * 1000 : undefined;
-                    finalDelayMax = customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined;
-                } else {
-                    finalDelayMin = Math.max(1000, (tmplWaitSeconds - 5) * 1000);
-                    finalDelayMax = (tmplWaitSeconds + 5) * 1000;
-                }
-            }
+            const finalAttachments = buildFinalAttachments();
+            const { delayMin, delayMax } = buildDelays();
 
             const bodyPayload = {
                 name: tmplCampaignName.trim() || `Template: ${selectedTemplate.title}`,
                 targets,
                 text: editableContent || templateContent,
                 templateId: selectedTemplate.id,
-                delayMin: finalDelayMin,
-                delayMax: finalDelayMax,
+                delayMin,
+                delayMax,
                 executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
                 respectExecutionWindows,
                 attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined,
@@ -311,33 +428,8 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
 
         const name = tmplCampaignName.trim() || `Template: ${selectedTemplate.title}`;
 
-        let finalAttachments: any[] | undefined = undefined;
-        if (selectedTemplate) {
-            const originalFirstMediaUrl = selectedTemplate.media_path
-                ? (selectedTemplate.media_path.startsWith('http') ? selectedTemplate.media_path : `${selectedTemplate.media_path}`)
-                : '';
-            if (!editableMediaUrl) {
-                finalAttachments = [];
-            } else if (editableMediaUrl !== originalFirstMediaUrl) {
-                finalAttachments = [{ url: editableMediaUrl }];
-            } else {
-                finalAttachments = selectedTemplate.attachments || (selectedTemplate.media_path ? [{ url: selectedTemplate.media_path }] : []);
-            }
-        }
-
-        // --- Delay Calculation ---
-        let finalDelayMin: number | undefined = undefined;
-        let finalDelayMax: number | undefined = undefined;
-
-        if (showJitterOverrides) {
-            if (advancedSpeedMode) {
-                finalDelayMin = customMinDelay ? parseInt(customMinDelay) * 1000 : undefined;
-                finalDelayMax = customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined;
-            } else {
-                finalDelayMin = Math.max(1000, (tmplWaitSeconds - 5) * 1000);
-                finalDelayMax = (tmplWaitSeconds + 5) * 1000;
-            }
-        }
+        const finalAttachments = buildFinalAttachments();
+        const { delayMin, delayMax } = buildDelays();
 
         setIsTemplateScheduling(true);
         try {
@@ -353,8 +445,8 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                     scheduled_at: scheduledDate.toISOString(),
                     total_recipients: targetType === 'group' ? (targetObj as any).contactCount || 0 : 1,
                     template_id: selectedTemplate.id,
-                    delayMin: finalDelayMin,
-                    delayMax: finalDelayMax,
+                    delayMin,
+                    delayMax,
                     respect_execution_windows: 0, // Direct Launch overrides windows
                     attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined,
                     policy: campaignPolicy || undefined,
@@ -421,7 +513,9 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             : advancedSpeedMode ? `${customMinDelay || '?'}–${customMaxDelay || '?'}s between messages`
                 : `~${tmplWaitSeconds}s between messages`;
     const hasTarget = tmplCampaignMode === 'single' ? !!tmplContactId : !!tmplGroupId;
-    const canLaunch = !!selectedTemplate && hasTarget && !isTemplateSending && !isTemplateScheduling && (tmplSendMode !== 'schedule' || !!tmplScheduledAt) && (tmplSendMode !== 'now' || isConnected);
+    const abLaunch = abEnabled && !!variantB.trim();
+    const canLaunch = !!selectedTemplate && hasTarget && !isTemplateSending && !isTemplateScheduling
+        && (abLaunch ? isConnected : (tmplSendMode !== 'schedule' || !!tmplScheduledAt) && (tmplSendMode !== 'now' || isConnected));
     const steps = [
         { n: 1, label: 'Message', done: !!selectedTemplate && !!editableContent.trim() },
         { n: 2, label: 'Audience', done: hasTarget },
@@ -653,6 +747,60 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                         </div>
                                     )}
                                 </div>
+
+                                {/* Smart time */}
+                                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-2">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-sm font-bold text-gray-800">Smart send time</p>
+                                            <p className="text-xs text-gray-500">
+                                                {bestHour != null
+                                                    ? `Best so far: ${bestHour % 12 || 12}:00 — when most people open your messages.`
+                                                    : 'Suggest the hour your audience actually opens messages.'}
+                                            </p>
+                                        </div>
+                                        <button type="button" onClick={useSmartTime} disabled={smartTimeLoading}
+                                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold disabled:opacity-50">
+                                            {smartTimeLoading ? <Loader2 size={13} className="animate-spin" /> : <Clock size={13} />} Suggest
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* A/B split */}
+                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-sm font-bold text-gray-800">A / B split test</p>
+                                            <p className="text-xs text-gray-500">Send two versions to half the audience each; compare which works.</p>
+                                        </div>
+                                        <Switch on={abEnabled} onChange={() => { setAbEnabled((v) => !v); if (abEnabled) setVariantB(''); }} label="A / B" />
+                                    </div>
+                                    {abEnabled && (
+                                        <div className="space-y-2">
+                                            <label className="block space-y-1">
+                                                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Variant B (Variant A is the template text above)</span>
+                                                <textarea value={variantB} onChange={(e) => setVariantB(e.target.value)} rows={3} aria-label="Variant B message"
+                                                    placeholder="A second version to test against the one above."
+                                                    className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm leading-relaxed focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 resize-y" />
+                                            </label>
+                                            <p className="text-[11px] text-gray-400">Each person gets exactly one variant (stable split); the split overrides “Send now / Schedule” — both start right away.</p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Test send */}
+                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                    <p className="text-sm font-bold text-gray-800">Test to one number</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <input type="tel" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="8801XXXXXXXXX" maxLength={15}
+                                            aria-label="Test number" className="flex-1 min-w-[12rem] px-3 py-2.5 rounded-xl border border-gray-200 text-sm tabular-nums focus:outline-none focus:border-wa-teal" />
+                                        <button type="button" onClick={doTestSend} disabled={testSending || !testPhone.trim()}
+                                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-wa-teal text-white text-xs font-bold disabled:opacity-50">
+                                            {testSending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} {testSending ? 'Sending…' : 'Send test'}
+                                        </button>
+                                    </div>
+                                    {testResult && <p role="status" className={`text-xs ${testResult.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{testResult.text}</p>}
+                                </div>
                             </StepCard>
 
                             {/* 4. Rules */}
@@ -739,20 +887,26 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                         <motion.button key={tmplSendMode + String(templateSendSuccess || templateScheduleSuccess)}
                                             initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                                             whileHover={canLaunch ? { y: -2 } : undefined} whileTap={canLaunch ? { scale: 0.98 } : undefined}
-                                            onClick={tmplSendMode === 'now' ? handleTemplateSendNow : handleTemplateSchedule}
+                                            onClick={abLaunch ? handleTemplateAB : (tmplSendMode === 'now' ? handleTemplateSendNow : handleTemplateSchedule)}
                                             disabled={!canLaunch}
                                             className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed ${(templateSendSuccess || templateScheduleSuccess) ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : canLaunch ? 'bg-wa-teal text-white hover:bg-emerald-600 shadow-lg shadow-wa-teal/30' : 'bg-gray-200 text-gray-400'}`}>
                                             {templateSendSuccess ? <><CheckCircle size={18} /> Campaign started</>
                                                 : templateScheduleSuccess ? <><CheckCircle size={18} /> Campaign scheduled</>
                                                     : isTemplateScheduling ? <><Loader2 size={18} className="animate-spin" /> Scheduling…</>
-                                                        : tmplSendMode === 'now' ? <><Rocket size={18} /> {audienceCount ? `Send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'Send now'}</>
-                                                            : <><Calendar size={18} /> Schedule campaign</>}
+                                                        : abLaunch ? <><Rocket size={18} /> A/B split · {audienceCount ? `send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'two variants'}</>
+                                                            : tmplSendMode === 'now' ? <><Rocket size={18} /> {audienceCount ? `Send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'Send now'}</>
+                                                                : <><Calendar size={18} /> Schedule campaign</>}
                                         </motion.button>
                                     )}
                                 </AnimatePresence>
                                 {!canLaunch && !isTemplateSending && (
                                     <p className="text-xs text-gray-400 text-center">
-                                        {!selectedTemplate ? 'Pick a template to continue.' : !hasTarget ? 'Choose who gets it.' : tmplSendMode === 'schedule' && !tmplScheduledAt ? 'Choose when it starts.' : tmplSendMode === 'now' && !isConnected ? 'WhatsApp is offline: connect first, or schedule it.' : ''}
+                                        {!selectedTemplate ? 'Pick a template to continue.'
+                                            : !hasTarget ? 'Choose who gets it.'
+                                                : abLaunch ? (tmplSendMode === 'now' && !isConnected ? 'WhatsApp is offline: connect first, or turn off the split to schedule it.' : 'Write variant B to start the split.')
+                                                    : tmplSendMode === 'schedule' && !tmplScheduledAt ? 'Choose when it starts.'
+                                                        : tmplSendMode === 'now' && !isConnected ? 'WhatsApp is offline: connect first, or schedule it.'
+                                                            : ''}
                                     </p>
                                 )}
                                 <p className="flex items-start gap-1.5 text-[11px] text-gray-400"><ShieldCheck size={13} className="shrink-0 mt-px text-wa-teal" /> STOP replies, the blocklist, the daily limit and Campaign Rules apply to every message.</p>
