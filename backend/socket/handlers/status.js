@@ -62,14 +62,16 @@ module.exports = function register(socket, ctx) {
             console.log(`[Hub] Service Status Update: ${data.state}`);
             hub.lastLoggedServiceState = data.state;
         }
-        
+
         // Preserve accountInfo if not provided in the update
         const currentAccount = hub.waStatus.accountInfo;
         hubState.setWaStatus({ ...data });
         if (!hub.waStatus.accountInfo) hub.waStatus.accountInfo = currentAccount;
 
-        if (data.state === 'error') {
-            hub.waStatus.error = data.data || 'Unknown Service Error';
+        if (data.state === 'error' || data.state === 'auth_failure') {
+            // 'auth_failure' = the stored session was rejected (expired/invalid): carry the reason
+            // so the UI can explain it and offer "clear session + re-link" instead of a generic error.
+            hub.waStatus.error = data.data || (data.state === 'auth_failure' ? 'Session no longer valid' : 'Unknown Service Error');
         } else {
             hub.waStatus.error = null;
         }
@@ -90,14 +92,10 @@ module.exports = function register(socket, ctx) {
     socket.on('disconnect', () => {
         console.log('Socket Client disconnected:', socket.id);
         if (socket.isWaService) {
+            // The worker reconnects on its own (socket.io auto-reconnect + state queue). We intentionally
+            // do NOT flip the hub to 'disconnected' here: that would flicker the UI every hub restart,
+            // and the worker's next service_status_update is the source of truth.
             console.log('[Hub] WA-Service socket closed. Waiting for heartbeat/reconnect...');
-            // Don't immediately reset to initial, wait a bit for potential reconnection
-            setTimeout(() => {
-                if (hub.waStatus.state !== 'ready' && hub.waStatus.state !== 'authenticated') {
-                    // Check if it's still disconnected after 5s
-                    // This prevents UI flicker during service restarts
-                }
-            }, 5000);
         }
     });
 };

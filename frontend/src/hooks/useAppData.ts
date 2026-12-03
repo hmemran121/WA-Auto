@@ -138,10 +138,13 @@ export const useAppData = () => {
             socketInstance.emit('get_status');
         });
 
+        // Keep the "connected" flag honest: true only while WhatsApp is actually ready. Every
+        // other state (a drop, an error, a re-link, a new link) must flip it back to false, or the
+        // whole app keeps believing the bridge is live after WhatsApp has gone away.
         socketInstance.on('status_update', (status: any) => {
-            if (status.state === 'ready') {
+            if (status.state === 'ready' || status.state === 'authenticated') {
                 setIsConnected(true);
-            } else if (status.state === 'qr' || status.state === 'auth_failure' || status.state === 'initial') {
+            } else if (['qr', 'auth_failure', 'initial', 'error', 'disconnected', 'loading'].includes(status.state)) {
                 setIsConnected(false);
             }
         });

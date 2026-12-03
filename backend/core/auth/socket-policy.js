@@ -36,6 +36,7 @@ const BROWSER_EVENTS = Object.freeze({
     'chat-typing': 'chat.send', // "X is typing…" shown to other staff (no contents)
     'restart-service': 'whatsapp.manage',
     'sync-contacts': 'whatsapp.manage',
+    'wa-logout': 'whatsapp.manage',
     update_campaign_content: 'campaign.run',
     update_execution_delays: 'campaign.run',
     direct_inspect_chat: SUPERADMIN_ONLY, // debug relay into WhatsApp Web

@@ -17,6 +17,17 @@ module.exports = function register(socket, ctx) {
         emitToService(io, 'service_restart', data);
     });
 
+    // "Log out of WhatsApp on the device": the worker unlinks the session and clears its auth data.
+    // Forgetting the DB account mirrors clearSession, so the next link starts from a clean slate.
+    socket.on('wa-logout', async () => {
+        console.log('[Hub] Requesting WhatsApp device logout.');
+        try { await db.clearConnectedAccount(); } catch (e) { }
+        hub.waStatus.accountInfo = null;
+        hub.waStatus.state = 'initial';
+        io.emit('status_update', hub.waStatus);
+        emitToService(io, 'service_wa_logout', {});
+    });
+
     // --- SYNC HUB ---
     socket.on('sync-contacts', (data) => {
         const mode = data?.mode || 'all';

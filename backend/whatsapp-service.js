@@ -572,6 +572,9 @@ require('./core/process/fatal-handlers').installFatalHandlers('whatsapp-service.
 let lastState = { state: 'initial', data: null };
 let initAttempts = 0;
 let isInitializing = false;
+// A manual device logout is running: skip the 'ready' guard that would otherwise reject the request
+// while the browser is being torn down mid-restart.
+let logoutInProgress = false;
 const MAX_INIT_ATTEMPTS = 3;
 
 const updateState = (state, data = null) => {
@@ -796,7 +799,9 @@ client.on('authenticated', () => {
 
 client.on('auth_failure', (msg) => {
     console.error('[WA-Service] AUTH FAILURE', msg);
-    updateState('error', `Authentication Failed: ${msg}`);
+    // Distinct state (not 'error') so the UI can say WHY (session expired / invalid session)
+    // and offer the two real remedies: retry the link, or clear + re-link.
+    updateState('auth_failure', msg);
 });
 
 client.on('message', async (msg) => {
@@ -982,6 +987,9 @@ client.on('message_ack', (msg, ack) => {
 
 client.on('disconnected', (reason) => {
     console.log('[WA-Service] Disconnected:', reason);
+    // During a manual device logout this disconnect is expected - the state was already set to
+    // 'initial', and re-initialization is under way. Skip the spurious 'error'.
+    if (logoutInProgress) return;
     updateState('error', `Disconnected: ${reason}`);
 });
 
@@ -1034,9 +1042,50 @@ socket.on('service_restart', async (data = {}) => {
     
     // Safety delay before re-init
     await new Promise(r => setTimeout(r, 2000));
-    
+
     console.log('[WA-Service] Reinitializing client...');
     robustInitialize().catch(err => console.error('[WA-Service] Init error:', err));
+});
+
+// "Log out of WhatsApp on the device": unlinks the paired session for good (client.logout()
+// triggers WhatsApp's own logout + LocalAuth.clearSession()). The hub forgets the account
+// (wa-logout handler). If the browser is already gone (state not 'ready'), fall back to the
+// destructive path: clear the session folder and restart, so the UI never gets stranded.
+socket.on('service_wa_logout', async () => {
+    if (logoutInProgress) {
+        console.log('[WA-Service] Logout already in progress, ignoring duplicate request.');
+        return;
+    }
+    console.log('[WA-Service] Unlinking WhatsApp device (wa_logout)...');
+    logoutInProgress = true;
+    const wasReady = lastState.state === 'ready' && !!client.pupPage; // capture BEFORE the state flips below
+    updateState('initial');
+    try {
+        if (!wasReady) {
+            console.log('[WA-Service] Browser not ready for a graceful logout - clearing session files and restarting instead.');
+            deleteFolderRecursive(path.join(__dirname, '.wwebjs_auth', 'session-wa-auto-client'));
+            isInitializing = false;
+            initAttempts = 0;
+            try { await client.destroy(); } catch (e) { /* already gone */ }
+            await new Promise(r => setTimeout(r, 2000));
+            robustInitialize().catch(err => console.error('[WA-Service] Init error:', err.message));
+            return;
+        }
+        await client.logout();
+        console.log('[WA-Service] Device unlinked. Reinitializing the client for a fresh QR...');
+        await new Promise(r => setTimeout(r, 2000));
+        robustInitialize().catch(err => console.error('[WA-Service] Init error:', err.message));
+    } catch (err) {
+        console.error('[WA-Service] Graceful logout failed, falling back to session clear + restart:', err.message);
+        deleteFolderRecursive(path.join(__dirname, '.wwebjs_auth', 'session-wa-auto-client'));
+        isInitializing = false;
+        initAttempts = 0;
+        try { await client.destroy(); } catch (e) { /* already gone */ }
+        await new Promise(r => setTimeout(r, 2000));
+        robustInitialize().catch(err => console.error('[WA-Service] Init error:', err.message));
+    } finally {
+        logoutInProgress = false;
+    }
 });
 
 // --- REAL PHONE NUMBER RESOLUTION (LID -> Phone) ---

@@ -207,6 +207,15 @@ describe('browser commands relayed to the worker', () => {
         expect(hubState.state.waStatus.accountInfo).toEqual({ name: 'Kept account' });
     });
 
+    test('wa-logout relays to the worker and forgets the account', async () => {
+        hubState.state.waStatus.accountInfo = { name: 'Old account' };
+        const logout = next(worker, 'service_wa_logout', 1500);
+        manager.emit('wa-logout');
+        expect(await logout).toEqual({});
+        expect(hubState.state.waStatus.accountInfo).toBeNull();
+        expect(hubState.state.waStatus.state).toBe('initial');
+    });
+
     test('direct_inspect_chat: superadmin only; the result goes back to superadmins only', async () => {
         const blocked = next(worker, 'service_direct_inspect_chat', 500, (p) => p && p.chatId === 'op-try');
         operator.emit('direct_inspect_chat', { chatId: 'op-try' });
