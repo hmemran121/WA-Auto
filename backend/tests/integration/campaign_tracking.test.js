@@ -432,3 +432,27 @@ describe('5,000 recipients', () => {
         expect(page.every((r) => r.status === 'read' && r.replied_at === null)).toBe(true);
     }, 60000);
 });
+
+describe('campaign name (instant campaigns)', () => {
+    test('run-instant passes the name; the service stores it, trimmed, or falls back to a dated name', async () => {
+        const run = jest.spyOn(CampaignService.prototype, 'runInstantCampaign').mockResolvedValue(undefined);
+        const api = await authedRequest(app, 'superadmin');
+        await api.post('/api/campaigns/run-instant')
+            .send({ name: 'Winter offer – Dhaka', targets: [{ phone: P(70), name: 'A' }], text: 'name test' }).expect(200);
+        expect(run.mock.calls[0][1]).toMatchObject({ name: 'Winter offer – Dhaka' });
+        run.mockRestore();
+
+        const created = [];
+        const mdb = makeDb({
+            getAllSettings: jest.fn().mockResolvedValue({ enable_batching: 'false', enable_jitter: 'false', enable_windows: 'false' }),
+            createScheduledCampaign: jest.fn(async (c) => { created.push(c.name); return { id: 779 }; }),
+            isNumberBlocked: jest.fn().mockResolvedValue(null),
+        });
+        sendGuard.setWhatsAppStateProvider(null);
+        const svc = new CampaignService(ackingIo(), mdb, new Map(), new Map());
+        await svc.runInstantCampaign('trk-name-1', { name: '  Eid sale  ', targets: [{ phone: P(71), name: 'B' }], text: 'x', delayMin: 1, delayMax: 2 });
+        await svc.runInstantCampaign('trk-name-2', { targets: [{ phone: P(72), name: 'C' }], text: 'y', delayMin: 1, delayMax: 2 });
+        expect(created[0]).toBe('Eid sale');
+        expect(created[1]).toMatch(/^Instant Campaign /);
+    }, 60000);
+});

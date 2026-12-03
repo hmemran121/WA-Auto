@@ -38,25 +38,27 @@ const CampaignView: React.FC<CampaignViewProps> = ({
   const [showDeletePanel, setShowDeletePanel] = useState(false);
   const [showScheduleQueue, setShowScheduleQueue] = useState(false);
 
-  if (!isConnected) {
-    return (
-      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="max-w-2xl mx-auto mt-20 p-12 glass-card bg-white/80 backdrop-blur-xl rounded-[2.5rem] border border-amber-100 text-center shadow-2xl">
-        <div className="relative inline-block mb-8">
-          <motion.div animate={{ scale: [1, 1.2, 1], opacity: [0.4, 0.2, 0.4] }} transition={{ repeat: Infinity, duration: 2 }} className="absolute inset-0 bg-amber-200 blur-3xl rounded-full" />
-          <div className="relative w-24 h-24 bg-amber-500 rounded-full flex items-center justify-center text-white shadow-xl"><AlertTriangle size={48} /></div>
-        </div>
-        <h3 className="text-3xl font-black text-gray-800 mb-4">WhatsApp Not Connected</h3>
-        <p className="text-gray-500 font-medium leading-relaxed">Please scan your WhatsApp QR code from the 'Connect' menu before sending messages.</p>
-      </motion.div>
-    );
-  }
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className="space-y-10 max-w-7xl mx-auto pb-24"
     >
+      {/* Offline: sending is blocked, but reports, the queue and running campaigns stay visible
+          (a 5,000-number campaign runs for days; a short disconnect must not hide its report) */}
+      {!isConnected ? (
+        <div role="status" className="flex items-start gap-4 p-5 rounded-2xl border border-amber-200 bg-amber-50">
+          <div className="w-10 h-10 shrink-0 bg-amber-500 rounded-full flex items-center justify-center text-white"><AlertTriangle size={20} /></div>
+          <div>
+            <h3 className="font-black text-gray-800">WhatsApp Not Connected</h3>
+            <p className="text-sm text-gray-600">
+              New campaigns can't be sent until you scan the QR code from the 'Connect' menu. Reports and the queue below still work;
+              a running campaign pauses by itself — resume it here after reconnecting.
+            </p>
+          </div>
+        </div>
+      ) : (
+      <>
       <AIGenerator
         showAiPanel={showAiPanel}
         setShowAiPanel={setShowAiPanel}
@@ -79,6 +81,8 @@ const CampaignView: React.FC<CampaignViewProps> = ({
         showDeletePanel={showDeletePanel}
         setShowDeletePanel={setShowDeletePanel}
       />
+      </>
+      )}
 
       <UnifiedCampaignTracker
         socket={socket}

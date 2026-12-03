@@ -79,12 +79,12 @@ module.exports = function register(app, ctx) {
     /**
      * POST /api/campaigns/run-instant
      * Starts a server-side mass campaign.
-     * Body: { targets: Contact[], text: string, attachments: [], templateId: number }
+     * Body: { name?: string, targets: Contact[], text: string, attachments: [], templateId: number }
      */
     const idempotencyCache = new Map();
 
     app.post('/api/campaigns/run-instant', (req, res) => {
-        const { targets, text, attachments, templateId, delayMin, delayMax, executionWindows, respectExecutionWindows } = req.body;
+        const { name, targets, text, attachments, templateId, delayMin, delayMax, executionWindows, respectExecutionWindows } = req.body;
 
         // Quick Hash for Request Lock (Prevents double-clicks)
         const reqHash = `launch_${req.ip}_${targets?.length}_${text?.substring(0, 20)}`;
@@ -101,6 +101,7 @@ module.exports = function register(app, ctx) {
 
         // Start background process
         campaignService.runInstantCampaign(processId, {
+            name, // shown in the tracker and report; the service trims it and falls back to a dated name
             targets,
             text,
             attachments,

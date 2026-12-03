@@ -191,6 +191,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             }
 
             const bodyPayload = {
+                name: tmplCampaignName.trim() || `Template: ${selectedTemplate.title}`,
                 targets,
                 text: editableContent || templateContent,
                 templateId: selectedTemplate.id,
@@ -216,6 +217,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             }, 2000);
             setTmplContactId('');
             setTmplGroupId('');
+            setTmplCampaignName('');
         } catch (err: any) {
             console.error('Failed to start server-side campaign:', err);
             alert("Error: " + (err.message || "Failed to start server-side execution. Check backend logs."));
@@ -977,17 +979,20 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                             </div>
 
                                             <div className="mt-8 pt-8 border-t border-emerald-100/50 space-y-6">
+                                                {/* Name shown in the campaign tracker and report (both send modes) */}
+                                                <div className="space-y-2">
+                                                    <label htmlFor="tmpl-campaign-name" className="text-[9px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Campaign Label</label>
+                                                    <input
+                                                        id="tmpl-campaign-name"
+                                                        type="text"
+                                                        maxLength={150}
+                                                        placeholder={selectedTemplate ? `Template: ${selectedTemplate.title}` : 'e.g. Winter offer – Dhaka'}
+                                                        className="w-full px-5 py-3 bg-white border border-emerald-100 focus:border-emerald-400 rounded-2xl text-xs font-black text-gray-800 outline-none shadow-sm transition-all"
+                                                        value={tmplCampaignName} onChange={e => setTmplCampaignName(e.target.value)}
+                                                    />
+                                                </div>
                                                 {tmplSendMode === 'schedule' && (
                                                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-                                                        <div className="space-y-2">
-                                                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Campaign Label</label>
-                                                            <input
-                                                                type="text"
-                                                                placeholder="e.g. Bulk Promo A"
-                                                                className="w-full px-5 py-3 bg-white border border-emerald-100 focus:border-emerald-400 rounded-2xl text-xs font-black text-gray-800 outline-none shadow-sm transition-all"
-                                                                value={tmplCampaignName} onChange={e => setTmplCampaignName(e.target.value)}
-                                                            />
-                                                        </div>
                                                         <div className="bg-gradient-to-br from-white to-emerald-50/50 p-6 rounded-3xl border border-emerald-100/80 shadow-xl shadow-emerald-900/5 space-y-4 relative group">
                                                             <div className="flex items-center justify-between relative z-10">
                                                                 <div className="flex items-center gap-4">

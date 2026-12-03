@@ -16,8 +16,7 @@ When one is done, replace its row with `✅ Sx — <commit>`.
 | S10 | `socket/handlers/incoming.js` calls `db.getCustomerByPhone`, which does not exist (error swallowed), so a stored real name is never preferred over the WhatsApp notifyName | call `db.getCustomerByNumber(cleanFrom)` (behaviour change: own commit + test) |
 | S11 | `IntelligenceHubView.tsx` calls `GET /api/contacts`: no such route and no permission rule, so the access gate denies it (403 in the log) | point it at the real list route (`/api/customers`?) or add route + rule |
 | ✅ S12 — `1e310d5` | Settings › Campaign Blocklist panel | |
-| S13 | Campaigns page (and so the campaign report) is hidden while WhatsApp is disconnected | show the tracker/report even when offline; only block sending |
-| S14 | Instant campaigns are named automatically; `run-instant` ignores a `name` (campaign-service already accepts `data.name`) | name field in TemplateCampaign + pass `name` in the route |
+| ✅ S13, S14 — next commit | Campaigns page usable offline (tracker, report, queue; sending hidden); instant campaigns get a name | |
 
 Accepted, no work: Playwright DNS-rebinding window (superadmin/manager-only scraper); nginx static-asset
 headers are Phase C-2.
