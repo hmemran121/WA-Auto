@@ -4,6 +4,8 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const outboxRepo = require('./core/repositories/outbox');
+const aiQueueRepo = require('./core/repositories/ai-queue');
 const customersRepo = require('./core/repositories/customers');
 const groupsRepo = require('./core/repositories/groups');
 const templatesRepo = require('./core/repositories/templates');
@@ -2147,98 +2149,15 @@ const dbUtils = {
     },
 
     // Outbox Persistence Layer
-    addOutgoingQueue: (chatId, text, mediaPayload = null, options = {}, metadata = {}) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`
-                INSERT INTO outgoing_queue (chat_id, text, media_payload, options, metadata) 
-                VALUES (?, ?, ?, ?, ?)
-            `);
-            stmt.run(
-                chatId, 
-                text, 
-                mediaPayload ? JSON.stringify(mediaPayload) : null, 
-                JSON.stringify(options), 
-                JSON.stringify(metadata), 
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ id: this.lastID });
-                }
-            );
-            stmt.finalize();
-        });
-    },
+    addOutgoingQueue: outboxRepo.addOutgoingQueue,
 
-    getPendingFromOutbox: (limit = 10) => {
-        return new Promise((resolve, reject) => {
-            // Select 'pending' OR 'failed' messages whose backoff interval has passed
-            // retry 1: wait >= 30 seconds
-            // retry 2: wait >= 90 seconds
-            // retry >= 3: no further automatic retry (marked as permanent failure)
-            db.all(`
-                SELECT * FROM outgoing_queue 
-                WHERE (
-                    status = 'pending' 
-                    OR (
-                        status = 'failed' 
-                        AND retry_count < 3 
-                        AND (
-                            (retry_count = 1 AND updated_at <= datetime('now', '-30 seconds'))
-                            OR (retry_count = 2 AND updated_at <= datetime('now', '-90 seconds'))
-                        )
-                    )
-                )
-                ORDER BY id ASC LIMIT ?
-            `, [limit], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows || []);
-            });
-        });
-    },
+    getPendingFromOutbox: outboxRepo.getPendingFromOutbox,
 
-    updateOutboxStatus: (id, status, error = null, isPermanent = false) => {
-        return new Promise((resolve, reject) => {
-            let query;
-            let params;
-            if (status === 'failed') {
-                const retryInc = isPermanent ? 5 : 1; // If permanent error (e.g. invalid phone number), skip retries
-                query = 'UPDATE outgoing_queue SET status = ?, last_error = ?, retry_count = retry_count + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
-                params = [status, error, retryInc, id];
-            } else {
-                query = 'UPDATE outgoing_queue SET status = ?, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
-                params = [status, error, id];
-            }
-            
-            db.run(query, params, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    updateOutboxStatus: outboxRepo.updateOutboxStatus,
 
-    deleteFromOutbox: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM outgoing_queue WHERE id = ?', [id], function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    deleteFromOutbox: outboxRepo.deleteFromOutbox,
 
-    resetStaleOutbox: (timeoutMinutes = 0) => {
-        return new Promise((resolve, reject) => {
-            // Reset stalled 'sending' messages back to 'pending'
-            let query;
-            if (timeoutMinutes > 0) {
-                query = `UPDATE outgoing_queue SET status = 'pending' WHERE status = 'sending' AND updated_at <= datetime('now', '-${timeoutMinutes} minutes')`;
-            } else {
-                query = `UPDATE outgoing_queue SET status = 'pending' WHERE status = 'sending'`;
-            }
-            db.run(query, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    resetStaleOutbox: outboxRepo.resetStaleOutbox,
 
     resetStaleAIConfigs: () => {
         return new Promise((resolve, reject) => {
@@ -2252,78 +2171,17 @@ const dbUtils = {
     },
 
     // AI Generation Queue Helpers
-    addAIRetryTask: (chatId, userMessage, payload) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`
-                INSERT INTO ai_generation_queue (chat_id, user_message, payload) 
-                VALUES (?, ?, ?)
-            `);
-            stmt.run(chatId, userMessage, JSON.stringify(payload), function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
+    addAIRetryTask: aiQueueRepo.addAIRetryTask,
 
-    getPendingAIRetryTasks: (limit = 5) => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT * FROM ai_generation_queue 
-                WHERE status = 'pending' AND retry_count < 5
-                ORDER BY id ASC LIMIT ?
-            `, [limit], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getPendingAIRetryTasks: aiQueueRepo.getPendingAIRetryTasks,
 
-    updateAIRetryStatus: (id, status, error = null) => {
-        return new Promise((resolve, reject) => {
-            const query = status === 'failed'
-                ? 'UPDATE ai_generation_queue SET status = ?, last_error = ?, retry_count = retry_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-                : 'UPDATE ai_generation_queue SET status = ?, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
-            db.run(query, [status, error, id], function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    updateAIRetryStatus: aiQueueRepo.updateAIRetryStatus,
 
-    deleteAIRetryTask: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM ai_generation_queue WHERE id = ?', [id], function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    deleteAIRetryTask: aiQueueRepo.deleteAIRetryTask,
 
-    hasRepliedSince: (number, sinceTimestamp) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            // Check if any 'sent' message exists for this number since the reference timestamp
-            // sinceTimestamp is expected in ISO format or valid SQLite date format
-            db.get(`
-                SELECT id FROM messages 
-                WHERE number = ? AND type = 'sent' AND timestamp > ?
-                LIMIT 1
-            `, [cleanNumber, sinceTimestamp], (err, row) => {
-                if (err) reject(err);
-                else resolve(!!row);
-            });
-        });
-    },
+    hasRepliedSince: aiQueueRepo.hasRepliedSince,
 
-    resetStaleAIRetryTasks: () => {
-        return new Promise((resolve, reject) => {
-            db.run(`UPDATE ai_generation_queue SET status = 'pending' WHERE status = 'processing'`, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    resetStaleAIRetryTasks: aiQueueRepo.resetStaleAIRetryTasks,
 
     // ── Smart Finance & Procurement Logic ──────────────────────────────────────────
 
@@ -3092,51 +2950,9 @@ const dbUtils = {
         });
     },
 
-    getUnrepliedIncomingMessages: (hours = 24) => {
-        const timeThreshold = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT m1.id, m1.number, m1.text, m1.timestamp, m1.metadata, c.name as contact_name
-                FROM messages m1
-                LEFT JOIN customers c ON c.number = m1.number
-                WHERE m1.type = 'received' 
-                  AND m1.timestamp >= ?
-                  AND (c.ai_paused IS NULL OR c.ai_paused = 0)
-                  AND (c.handover_requested IS NULL OR c.handover_requested = 0)
-                  AND NOT EXISTS (
-                      SELECT 1 FROM messages m2 
-                      WHERE m2.number = m1.number 
-                        AND (m2.type = 'sent' OR m2.type = 'outbox' OR m2.type LIKE 'error%' OR m2.type = 'failed') 
-                        AND m2.timestamp >= m1.timestamp
-                  )
-                  AND NOT EXISTS (
-                      SELECT 1 FROM outgoing_queue oq
-                      WHERE oq.chat_id LIKE '%' || m1.number || '%'
-                  )
-                  AND NOT EXISTS (
-                      SELECT 1 FROM ai_generation_queue agq
-                      WHERE (agq.chat_id LIKE '%' || m1.number || '%' OR agq.payload::text LIKE '%' || m1.number || '%') -- payload is jsonb
-                  )
-                ORDER BY m1.id ASC
-            `, [timeThreshold], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows || []);
-            });
-        });
-    },
+    getUnrepliedIncomingMessages: aiQueueRepo.getUnrepliedIncomingMessages,
 
-    isAIRetryQueuedForNumber: (number) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.get(`
-                SELECT id FROM ai_generation_queue 
-                WHERE (chat_id = ? OR payload::text LIKE ?) AND status IN ('pending', 'processing') -- payload is jsonb
-            `, [cleanNumber, `%${cleanNumber}%`], (err, row) => {
-                if (err) reject(err);
-                else resolve(!!row);
-            });
-        });
-    },
+    isAIRetryQueuedForNumber: aiQueueRepo.isAIRetryQueuedForNumber,
 
     db: db
 };
