@@ -205,8 +205,13 @@ describe('owner API', () => {
 
         await owner.post('/api/ai-brain/configs').send({ provider: 'groq' }).expect(400);
         await owner.post('/api/ai-brain/configs').send({ provider: 'custom', api_key: 'k' }).expect(400);
+        // several keys pasted into one field, or a Google key with the wrong shape: refused with a reason
+        const merged = (await owner.post('/api/ai-brain/configs').send({ provider: 'google', api_key: 'AIzaSECRETSECRETxxxxxxxxxxxxxxxxxxx1234,AIzaSECRETSECRETxxxxxxxxxxxxxxxxxxx5678' }).expect(400)).body;
+        expect(merged.error).toContain('একাধিক key');
+        expect((await owner.post('/api/ai-brain/configs').send({ provider: 'google', api_key: 'AIzaTooShort' }).expect(400)).body.error).toContain('৩৯ অক্ষর');
+        await owner.post('/api/ai-brain/configs').send({ provider: 'groq', api_key: 'gsk_a gsk_b' }).expect(400);
         const groq = (await owner.post('/api/ai-brain/configs').send({ provider: 'groq', api_key: 'gsk_SECRETSECRET9876' }).expect(200)).body.id;
-        const gem = (await owner.post('/api/ai-brain/configs').send({ provider: 'google', name: 'Gemini 1', api_key: 'AIzaSECRETSECRET1234', capabilities: ['text', 'image', 'bogus'] }).expect(200)).body.id;
+        const gem = (await owner.post('/api/ai-brain/configs').send({ provider: 'google', name: 'Gemini 1', api_key: 'AIzaSECRETSECRETxxxxxxxxxxxxxxxxxxx1234', capabilities: ['text', 'image', 'bogus'] }).expect(200)).body.id;
         expect(await row(groq)).toMatchObject({ name: 'Groq gsk_••••9876', base_url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', capabilities: ['text'] });
         expect(await row(gem)).toMatchObject({ base_url: null, capabilities: ['text', 'image'] });
 
@@ -216,7 +221,9 @@ describe('owner API', () => {
         expect(list).toMatchObject({ rotation_mode: 'failover', env: null });
 
         await owner.put(`/api/ai-brain/configs/${gem}`).send({ api_key: 'AIza••••1234', model: 'gemma-4-31b-it', capabilities: ['zzz'] }).expect(200);
-        expect(await row(gem)).toMatchObject({ api_key: 'AIzaSECRETSECRET1234', model: 'gemma-4-31b-it', capabilities: ['text'] });
+        expect(await row(gem)).toMatchObject({ api_key: 'AIzaSECRETSECRETxxxxxxxxxxxxxxxxxxx1234', model: 'gemma-4-31b-it', capabilities: ['text'] });
+        await owner.put(`/api/ai-brain/configs/${gem}`).send({ api_key: 'AIzaA,AIzaB' }).expect(400);
+        expect((await row(gem)).api_key).toBe('AIzaSECRETSECRETxxxxxxxxxxxxxxxxxxx1234'); // unchanged
         await owner.put('/api/ai-brain/configs/reorder').send({ ids: [gem, groq] }).expect(200);
         expect((await owner.get('/api/ai-brain/configs').expect(200)).body.configs.map((c) => c.id)).toEqual([gem, groq]);
         expect((await owner.put('/api/ai-brain/configs/rotation').send({ mode: 'round_robin' }).expect(200)).body.rotation_mode).toBe('round_robin');

@@ -34,6 +34,19 @@ module.exports = function register(app, ctx) {
     };
     const fail = (res, err, status = 500) => res.status(status).json({ success: false, error: err.message || String(err) });
 
+    /**
+     * One key per field. Several keys pasted together (comma / space / newline between them) used to be stored
+     * as one long "key" that Google rejected as invalid. Google AI Studio keys look like AIza + 35 characters.
+     * Resolves an error message, or null when the key is acceptable.
+     */
+    const keyProblem = (apiKey, provider) => {
+        if (/[\s,;]/.test(apiKey)) return 'একটা ঘরে একাধিক key দেওয়া যাবে না (কমা বা space পাওয়া গেছে)। প্রতিটা key আলাদা লাইনে দিন।';
+        if (provider === 'google' && !/^AIza[0-9A-Za-z_-]{35}$/.test(apiKey)) {
+            return 'এটা Google AI Studio-র key-এর মতো দেখাচ্ছে না (AIza দিয়ে শুরু, মোট ৩৯ অক্ষর)। key-টা পুরোটা কপি হয়েছে কিনা দেখুন।';
+        }
+        return null;
+    };
+
     app.get('/api/ai-brain/configs', async (req, res) => {
         try {
             const configs = (await aiConfigs.getAIConfigs()).map(publicConfig);
@@ -53,6 +66,8 @@ module.exports = function register(app, ctx) {
             const preset = PROVIDERS[provider];
             const apiKey = String(body.api_key || '').trim();
             if (!apiKey) return fail(res, new Error('API key is required'), 400);
+            const problem = keyProblem(apiKey, provider);
+            if (problem) return fail(res, new Error(problem), 400);
             const baseUrl = String(body.base_url || preset.baseUrl || '').trim() || null;
             if (preset.kind === 'openai' && !baseUrl) return fail(res, new Error('An API address (base URL) is required for this provider'), 400);
             const result = await aiConfigs.addAIConfig({
@@ -88,6 +103,12 @@ module.exports = function register(app, ctx) {
         try {
             const body = { ...(req.body || {}) };
             if (body.capabilities !== undefined) body.capabilities = cleanCaps(body.capabilities) || ['text'];
+            if (body.api_key !== undefined && body.api_key !== null && String(body.api_key).trim() && !String(body.api_key).includes('•')) {
+                body.api_key = String(body.api_key).trim();
+                const current = await aiConfigs.getAIConfigById(req.params.id);
+                const problem = keyProblem(body.api_key, body.provider || (current && current.provider) || 'google');
+                if (problem) return fail(res, new Error(problem), 400);
+            }
             await aiConfigs.updateAIConfig(req.params.id, body);
             res.json({ success: true });
         } catch (err) { fail(res, err); }

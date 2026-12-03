@@ -70,6 +70,11 @@ const emptyForm = (p?: Provider): FormState => ({
     is_primary: false,
 });
 
+/** Keys pasted one per line or separated by commas / semicolons / spaces; quotes removed, no repeats. */
+const splitKeys = (text: string): string[] => [...new Set(
+    text.split(/[\s,;]+/).map((k) => k.trim().replace(/^['"`]+|['"`]+$/g, '')).filter(Boolean),
+)];
+
 const untilText = (iso: string | null): string => {
     if (!iso) return '';
     const ms = new Date(iso).getTime() - Date.now();
@@ -189,14 +194,25 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
         const base = { provider: form.provider, model: form.model.trim(), base_url: form.base_url.trim() || null, capabilities: form.capabilities, is_primary: form.is_primary };
         try {
             if (form.id) {
-                await call('save', `/api/ai-brain/configs/${form.id}`, json('PUT', { ...base, name: form.name.trim(), ...(form.api_key.trim() ? { api_key: form.api_key.trim() } : {}) }));
+                const newKey = splitKeys(form.api_key);
+                if (newKey.length > 1) throw new Error('বদলানোর সময় একটাই key দিন। একাধিক key যোগ করতে "নতুন key" ব্যবহার করুন।');
+                await call('save', `/api/ai-brain/configs/${form.id}`, json('PUT', { ...base, name: form.name.trim(), ...(newKey[0] ? { api_key: newKey[0] } : {}) }));
             } else {
-                const many = form.bulk_keys.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-                const list = many.length ? many : [form.api_key.trim()];
-                if (!list[0]) throw new Error('API key দিন');
+                // Both boxes may hold several keys: one per line, or separated by commas / semicolons / spaces
+                const list = splitKeys(`${form.api_key}\n${form.bulk_keys}`);
+                if (!list.length) throw new Error('API key দিন');
+                const failed: string[] = [];
                 for (const [i, apiKey] of list.entries()) {
                     const name = form.name.trim() ? (list.length > 1 ? `${form.name.trim()} ${i + 1}` : form.name.trim()) : '';
-                    await call('save', '/api/ai-brain/configs', json('POST', { ...base, name, api_key: apiKey, is_primary: form.is_primary && i === 0 }));
+                    try {
+                        await call('save', '/api/ai-brain/configs', json('POST', { ...base, name, api_key: apiKey, is_primary: form.is_primary && i === 0 }));
+                    } catch (e) {
+                        failed.push(`${apiKey.slice(0, 4)}…${apiKey.slice(-4)}: ${e instanceof Error ? e.message : String(e)}`);
+                    }
+                }
+                if (failed.length) {
+                    await changed();
+                    throw new Error(`${list.length - failed.length}টা key যোগ হয়েছে, ${failed.length}টা হয়নি — ${failed.join(' | ')}`);
                 }
             }
             setForm(null);
@@ -338,7 +354,7 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
                         </label>
 
                         {!form.id && (
-                            <label className="block text-xs font-bold text-gray-600">একসাথে অনেক key (ঐচ্ছিক, প্রতি লাইনে একটা)
+                            <label className="block text-xs font-bold text-gray-600">একসাথে অনেক key (ঐচ্ছিক: প্রতি লাইনে একটা, বা কমা দিয়ে আলাদা)
                                 <textarea rows={3} value={form.bulk_keys} onChange={(e) => setForm({ ...form, bulk_keys: e.target.value })} placeholder="একই provider আর model-এর একাধিক key" className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-xs font-mono" />
                             </label>
                         )}
