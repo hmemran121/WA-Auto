@@ -6,9 +6,13 @@
 
 const { state: hub } = require('../socket/hub-state');
 
+const crypto = require('crypto');
+const phoneFormatter = require('../utils/phoneFormatter');
 const { campaignAttachments } = require('../core/messaging/campaign-media');
 const recipients = require('../core/repositories/campaign-recipients');
 const { sanitizeOverride } = require('../core/messaging/campaign-policy');
+const { many } = require('../core/repositories/base');
+const { isWhatsAppReady } = require('../core/messaging/send-guard');
 
 module.exports = function register(app, ctx) {
     const { campaignService, cancelledProcesses, db, io, parseJson, pausedProcesses, setCampaignCancelled,
@@ -174,6 +178,200 @@ module.exports = function register(app, ctx) {
                 funnel: { total: Number(campaign.total_recipients) || 0, ...funnel },
                 items,
             });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * A/B split: run two variants of a message at the same audience, 50/50 by a stable hash of the
+     * phone so the same number always lands in the same variant. Each variant is its own campaign
+     * (its own campaign_recipients funnel) sharing one ab_group_id, compared via GET /:id/ab.
+     * Body: { name, targets, variants:[textA,textB], delayMin, delayMax, executionWindows,
+     *         respectExecutionWindows, policy, followupSequenceId }
+     */
+    app.post('/api/campaigns/ab', async (req, res) => {
+        try {
+            const { name, targets, variants, delayMin, delayMax, executionWindows, respectExecutionWindows, policy, followupSequenceId } = req.body || {};
+            if (!Array.isArray(targets) || targets.length === 0) return res.status(400).json({ success: false, error: 'targets array is required' });
+            if (!Array.isArray(variants) || variants.length !== 2 || !String(variants[0]).trim() || !String(variants[1]).trim()) {
+                return res.status(400).json({ success: false, error: 'exactly two non-empty variant messages are required' });
+            }
+            const hash = (p) => { let h = 0; for (let i = 0; i < p.length; i++) h = (h * 31 + p.charCodeAt(i)) >>> 0; return h; };
+            const [targetsA, targetsB] = [[], []];
+            for (const t of targets) {
+                (hash(String(t.phone || t.number)) % 2 === 0 ? targetsA : targetsB).push(t);
+            }
+
+            const base = {
+                type: 'instant', target_type: 'contact', target_id: 'bulk', scheduled_at: null,
+                delayMin, delayMax, execution_windows: executionWindows, respect_execution_windows: respectExecutionWindows ? 1 : 0,
+            };
+            const rowA = await db.createScheduledCampaign({ ...base, name: `${String(name || '').trim() || 'A/B'} · A`, message: variants[0], target_name: 'A/B · A', total_recipients: targetsA.length });
+            const rowB = await db.createScheduledCampaign({ ...base, name: `${String(name || '').trim() || 'A/B'} · B`, message: variants[1], target_name: 'A/B · B', total_recipients: targetsB.length });
+
+            const abGroupId = crypto.randomUUID();
+            const extras = { abGroupId, policy: sanitizeOverride(policy), followupSequenceId: parseInt(followupSequenceId, 10) || null };
+            await db.setCampaignExtras(rowA.id, { ...extras, variantLabel: 'A' });
+            await db.setCampaignExtras(rowB.id, { ...extras, variantLabel: 'B' });
+
+            const ts = Date.now();
+            campaignService.runInstantCampaign(`ab_${ts}_A`, {
+                name: rowA.name, targets: targetsA, text: variants[0], delayMin, delayMax, executionWindows, respectExecutionWindows,
+                policy: sanitizeOverride(policy), followupSequenceId: parseInt(followupSequenceId, 10) || null,
+                resyncCampaignId: rowA.id, abGroupId, variantLabel: 'A',
+            });
+            campaignService.runInstantCampaign(`ab_${ts}_B`, {
+                name: rowB.name, targets: targetsB, text: variants[1], delayMin, delayMax, executionWindows, respectExecutionWindows,
+                policy: sanitizeOverride(policy), followupSequenceId: parseInt(followupSequenceId, 10) || null,
+                resyncCampaignId: rowB.id, abGroupId, variantLabel: 'B',
+            });
+
+            io.emit('scheduled_campaigns_changed');
+            res.json({ success: true, abGroupId, aCount: targetsA.length, bCount: targetsB.length, campaignA: rowA.id, campaignB: rowB.id,
+                processIds: [`ab_${ts}_A`, `ab_${ts}_B`] });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * A/B compare: the other variant(s) of this campaign, side by side on their funnels.
+     */
+    app.get('/api/campaigns/:id/ab', async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!Number.isInteger(id)) return res.status(400).json({ success: false, error: 'Invalid campaign id' });
+            const campaign = await db.getScheduledCampaignById(id);
+            if (!campaign) return res.status(404).json({ success: false, error: 'Campaign not found' });
+            if (!campaign.ab_group_id) return res.json({ success: true, abGroupId: null, variants: [] });
+
+            const siblings = await many(
+                `SELECT id, name, variant_label, total_recipients FROM campaigns WHERE ab_group_id = $1 ORDER BY variant_label`,
+                [campaign.ab_group_id],
+            );
+            const variants = [];
+            for (const sib of siblings) {
+                const s = await recipients.summary(sib.id);
+                variants.push({
+                    label: sib.variant_label || '?', campaignId: sib.id, name: sib.name,
+                    sent: s.sent, read: s.read, replied: s.replied, total: Number(sib.total_recipients) || 0,
+                });
+            }
+            // winner: most replies, tie on most reads
+            variants.sort((a, b) => (b.replied - a.replied) || (b.read - a.read));
+            const winner = variants.length > 1 && variants[0].replied > 0 ? variants[0].label : null;
+            res.json({ success: true, abGroupId: campaign.ab_group_id, winner, variants });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * Test send: deliver one message to a single number right now (no campaign row, no recipient
+     * tracking) so the user can preview before launching a real campaign. Refused when WhatsApp is
+     * not ready. Body: { phone, text, attachments? }
+     */
+    app.post('/api/campaigns/test-send', async (req, res) => {
+        try {
+            const { phone, text, attachments } = req.body || {};
+            const clean = phoneFormatter.formatNumber(String(phone || ''));
+            if (!clean || !/^\d{8,15}$/.test(clean)) return res.status(400).json({ success: false, error: 'a valid phone number is required' });
+            if (!String(text || '').trim() && !(Array.isArray(attachments) && attachments.length)) {
+                return res.status(400).json({ success: false, error: 'there is nothing to send' });
+            }
+            if (!isWhatsAppReady()) return res.status(503).json({ success: false, error: 'WhatsApp is not connected. Connect it, then try the test send.' });
+
+            const result = await campaignService.sendWithAck({
+                chatId: `${clean}@c.us`, to: clean, text: String(text || ''), contactName: 'Test',
+                attachments: Array.isArray(attachments) ? attachments : [], campaignId: null,
+            }, 30000);
+
+            res.json({
+                success: !!result.success,
+                unconfirmed: !!result.unconfirmed,
+                notOnWhatsApp: !!result.notOnWhatsApp,
+                error: result.success ? null : (result.reason || 'Send failed'),
+            });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * Best time to send: the hours of day when recipients actually open campaign messages (last 60
+     * days), in the Settings timezone. No data yet → a sensible default. ?days= is capped at 60.
+     */
+    app.get('/api/campaigns/best-send-time', async (req, res) => {
+        try {
+            const days = Math.max(1, Math.min(parseInt(req.query.days, 10) || 60, 60));
+            const settings = await db.getAllSettings().catch(() => ({}));
+            const offset = parseInt(settings.timezone_offset, 10) || 0;
+            const rows = await many(
+                `SELECT EXTRACT(HOUR FROM coalesce(r.read_at, r.delivered_at) AT TIME ZONE ($2 || ' hours')::interval)::int AS hour,
+                        count(*)::int AS count
+                   FROM campaign_recipients r
+                  WHERE coalesce(r.read_at, r.delivered_at) IS NOT NULL
+                    AND coalesce(r.read_at, r.delivered_at) > now() - ($1 || ' days')::interval
+                  GROUP BY 1 ORDER BY count DESC, hour ASC`,
+                [String(days), String(offset)],
+            );
+            const top = rows.slice(0, 3).map((r) => ({ hour: r.hour, count: Number(r.count) }));
+            res.json({ success: true, bestHour: top.length ? top[0].hour : 11, top, sampleSize: rows.reduce((s, r) => s + r.count, 0), days });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * The campaign's hottest leads (top 25): recent order > active reply > highest engagement.
+     */
+    app.get('/api/campaigns/:id/hot-leads', async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!Number.isInteger(id)) return res.status(400).json({ success: false, error: 'Invalid campaign id' });
+            const campaign = await db.getScheduledCampaignById(id);
+            if (!campaign) return res.status(404).json({ success: false, error: 'Campaign not found' });
+            const leads = await recipients.hotLeads(id);
+            res.json({ success: true, leads });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * Revenue attributed to a campaign: orders placed by its recipients in the days after they were
+     * messaged. ?window_days= (1–30, default 7).
+     */
+    app.get('/api/campaigns/:id/revenue', async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!Number.isInteger(id)) return res.status(400).json({ success: false, error: 'Invalid campaign id' });
+            const campaign = await db.getScheduledCampaignById(id);
+            if (!campaign) return res.status(404).json({ success: false, error: 'Campaign not found' });
+            const data = await recipients.revenue(id, req.query.window_days);
+            res.json({ success: true, ...data });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    /**
+     * Campaign report as a CSV download. ?filter= is the same key the JSON report uses; the response
+     * streams as an attachment so the browser can save it straight away.
+     */
+    app.get('/api/campaigns/:id/recipients.csv', async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!Number.isInteger(id)) return res.status(400).json({ success: false, error: 'Invalid campaign id' });
+            const campaign = await db.getScheduledCampaignById(id);
+            if (!campaign) return res.status(404).json({ success: false, error: 'Campaign not found' });
+            const filter = req.query.filter && recipients.FILTERS[req.query.filter] ? req.query.filter : null;
+            const body = await recipients.csv(id, filter);
+            const safeName = String(campaign.name || `campaign_${id}`).replace(/[^\w-]+/g, '_').slice(0, 60);
+            res.set('Content-Type', 'text/csv; charset=utf-8');
+            res.set('Content-Disposition', `attachment; filename="${safeName}_recipients.csv"`);
+            res.send(body);
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }

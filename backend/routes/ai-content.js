@@ -24,6 +24,22 @@ module.exports = function register(app, ctx) {
         }
     });
 
+    /**
+     * Offer brief: turn a rough campaign idea into a short, structured brief (hook / offer / price /
+     * urgency / CTA) the user pastes into the AI campaign form. Guarded by the ai.brain wildcard.
+     */
+    app.post('/api/ai/offer-brief', async (req, res) => {
+        const { brief, product, audience } = req.body || {};
+        if (!brief || !String(brief).trim()) return res.status(400).json({ success: false, error: 'brief is required' });
+        try {
+            const content = await aiService.generateOfferBrief({ brief, product, audience });
+            res.json({ success: true, content });
+        } catch (err) {
+            console.error('[Hub] AI offer brief error:', err);
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
     app.post('/api/ai-brain/knowledge/tune', async (req, res) => {
         const { text } = req.body;
         if (!text) return res.status(400).json({ error: 'Text is required' });

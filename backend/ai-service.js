@@ -607,11 +607,49 @@ const tuneKnowledge = async (rawText) => {
     });
 };
 
-module.exports = { 
-    generateTemplate, 
-    generateAutoReply: generateSmartReply, 
-    summarizeHistory, 
-    generateIntelligenceBrief, 
+/**
+ * A short, structured "offer brief" to seed a campaign draft: hook, the offer itself, price /
+ * delivery details, urgency and the call to action — WhatsApp-ready, in the business's language.
+ * The user edits it into the brief box before generating the actual message.
+ */
+const generateOfferBrief = async ({ brief = '', product = '', audience = '' }) => {
+    if (!brief.trim()) return '';
+    return executeAITask('offer_brief', async (model, config) => {
+        const systemPrompt = `You write short, punchy WhatsApp marketing briefs for a small business (a fish shop).
+        Turn the rough idea below into a structured offer brief with these exact short labels, one line each, no extra text:
+        HOOK: one line that makes them stop scrolling
+        OFFER: what is being offered, in one line
+        PRICE: price / deal / free-delivery detail (write "not specified" if not given)
+        URGENCY: why now (deadline, limited stock) — write "none" if not given
+        CTA: the one thing they should reply or do, in one line
+        Language: the language of the idea below. Keep the whole thing under 80 words.
+
+        IDEA: ${String(brief).trim()}
+        ${product ? `PRODUCT: ${product}` : ''}
+        ${audience ? `AUDIENCE: ${audience}` : ''}
+
+        Respond ONLY with the brief (the labels and lines), nothing else.`;
+
+        const inputTokens = await model.countTokens(systemPrompt);
+        const result = await model.generateContent(systemPrompt);
+        const response = await result.response;
+        const text = response.text().trim();
+        const outputTokens = await model.countTokens(text);
+        return {
+            finalOutput: text,
+            inputTokens: inputTokens.totalTokens,
+            outputTokens: outputTokens.totalTokens,
+            metadata: { query: brief.slice(0, 200) }
+        };
+    });
+};
+
+module.exports = {
+    generateTemplate,
+    generateAutoReply: generateSmartReply,
+    summarizeHistory,
+    generateIntelligenceBrief,
+    generateOfferBrief,
     tuneProfileOverview,
     tuneKnowledge,
     withRetry,

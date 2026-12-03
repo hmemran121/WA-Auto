@@ -188,12 +188,14 @@ class CampaignService {
                 unifiedCampaignId = cmp.id;
                 // The campaign's own rules / follow-up sequence / parent (a follow-up run), stored separately
                 if (unifiedCampaignId && typeof this.db.setCampaignExtras === 'function'
-                    && (data.policy || data.followupSequenceId || data.parentCampaignId)) {
+                    && (data.policy || data.followupSequenceId || data.parentCampaignId || data.abGroupId)) {
                     await this.db.setCampaignExtras(unifiedCampaignId, {
                         policy: data.policy || undefined,
                         followupSequenceId: data.followupSequenceId || undefined,
                         parentCampaignId: data.parentCampaignId || undefined,
                         followupStep: data.followupStep || undefined,
+                        abGroupId: data.abGroupId || undefined,
+                        variantLabel: data.variantLabel || undefined,
                     }).catch((e) => console.warn('[CampaignService] campaign rules not stored:', e.message));
                 }
                 this.io.emit('scheduled_campaigns_changed');

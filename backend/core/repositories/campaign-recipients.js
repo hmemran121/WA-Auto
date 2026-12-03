@@ -141,6 +141,7 @@ const FILTERS = {
     unconfirmed: "r.status = 'unconfirmed'",
     skipped: "r.status = 'skipped'",
     opted_out: 'r.opted_out_at IS NOT NULL',
+    hot_leads: "r.replied_at IS NOT NULL OR r.status IN ('sent','delivered','read') AND EXISTS (SELECT 1 FROM orders o WHERE o.customer_number = r.phone AND o.created_at >= r.sent_at AND o.created_at <= r.sent_at + interval '14 days')",
 };
 
 /** Recipients of a campaign: replies first (newest), then by latest activity; filter is one of FILTERS' keys. */
@@ -162,4 +163,108 @@ const list = async (campaignId, { filter = null, limit = 500, offset = 0 } = {},
     );
 };
 
-module.exports = { recordOutcome, markAck, recordReply, markOptOut, summary, list, FILTERS, REPLY_WINDOW_DAYS, STATUSES };
+/**
+ * Every recipient of a campaign as a CSV document (same columns as `list`), honouring the same
+ * FILTERS. Pages at 5000 so a huge campaign is never one query. Returns the full text.
+ */
+const csv = async (campaignId, filter = null, ctx) => {
+    const header = ['name', 'phone', 'status', 'skip_reason', 'error', 'sent_at', 'delivered_at', 'read_at', 'replied_at', 'reply_count', 'first_reply', 'opted_out_at', 'tags'];
+    const esc = (v) => {
+        if (v === null || v === undefined) return '';
+        const s = Array.isArray(v) ? v.join('; ') : String(v);
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [header.join(',')];
+    for (let offset = 0; offset < 200000; offset += 5000) {
+        const page = await list(campaignId, { filter: filter || null, limit: 5000, offset }, ctx);
+        for (const r of page) {
+            lines.push([r.name, r.phone, r.status, r.skip_reason, r.error, r.sent_at, r.delivered_at, r.read_at, r.replied_at, r.reply_count, r.first_reply, r.opted_out_at, r.tags].map(esc).join(','));
+        }
+        if (page.length < 5000) break;
+    }
+    return lines.join('\r\n') + '\r\n';
+};
+
+/**
+ * Orders attributed to a campaign: every order from a recipient whose number placed it inside the
+ * window after the campaign's first send. `windowDays` is capped at 30. Returns the totals and the
+ * top 50 recipients by order value.
+ */
+const revenue = async (campaignId, windowDays = 7, ctx) => {
+    const days = Math.max(1, Math.min(parseInt(windowDays, 10) || 7, 30));
+    const rows = await many(
+        `WITH base AS (
+            SELECT r.id, r.phone, coalesce(c.name, r.name) AS name, r.sent_at
+               FROM campaign_recipients r
+               LEFT JOIN LATERAL (SELECT name FROM customers WHERE number = r.phone LIMIT 1) c ON true
+              WHERE r.campaign_id = $1 AND r.status IN ('sent', 'delivered', 'read')
+        )
+        SELECT base.phone, base.name,
+               count(o.id)::int AS orders_count,
+               coalesce(sum(o.amount_paid), 0) AS amount_paid,
+               coalesce(sum(o.total_amount::numeric), 0) AS order_total
+           FROM base
+           LEFT JOIN orders o
+                 ON o.customer_number = base.phone
+                AND o.status <> 'cancelled'
+                AND o.created_at >= base.sent_at
+                AND o.created_at <= base.sent_at + ( ($2 || ' days')::interval )
+          GROUP BY base.id, base.phone, base.name
+          ORDER BY amount_paid DESC
+          LIMIT 50`,
+        [parseInt(campaignId, 10), String(days)],
+        ctx,
+    );
+
+    const byRecipient = rows.map((r) => ({
+        phone: r.phone,
+        name: r.name,
+        ordersCount: Number(r.orders_count) || 0,
+        amount: Number(r.amount_paid || 0),
+        orderTotal: Number(r.order_total || 0),
+    }));
+    const revenueTotal = byRecipient.reduce((s, r) => s + r.amount, 0);
+    const ordersCount = byRecipient.reduce((s, r) => s + r.ordersCount, 0);
+    return { revenueTotal: revenueTotal.toFixed(2), ordersCount, windowDays: days, byRecipient };
+};
+
+/**
+ * The campaign's hottest leads, top 25: recipients who ordered after the message beat those who
+ * just replied, and within a tier we rank by engagement score then reply count. `hot` is
+ * 'ordered', 'replied' or 'engaged'.
+ */
+const hotLeads = async (campaignId, ctx) => {
+    const rows = await many(
+        `SELECT r.phone, coalesce(c.name, r.name) AS name, c.engagement_score,
+                CASE WHEN o.ordered THEN 'ordered' ELSE CASE WHEN r.replied_at IS NOT NULL THEN 'replied' ELSE 'engaged' END END AS hot,
+                o.ordered_amount
+           FROM campaign_recipients r
+           LEFT JOIN LATERAL (
+               SELECT name, engagement_score FROM customers WHERE number = r.phone LIMIT 1
+           ) c ON true
+           LEFT JOIN LATERAL (
+               SELECT (count(*) > 0) AS ordered, coalesce(sum(amount_paid), 0) AS ordered_amount
+                 FROM orders
+                WHERE customer_number = r.phone
+                  AND status <> 'cancelled'
+                  AND created_at >= r.sent_at
+                  AND created_at <= r.sent_at + interval '14 days'
+           ) o ON r.sent_at IS NOT NULL
+          WHERE r.campaign_id = $1
+            AND (o.ordered OR r.replied_at IS NOT NULL OR r.status IN ('sent', 'delivered', 'read'))
+          ORDER BY o.ordered DESC NULLS LAST, o.ordered_amount DESC NULLS LAST, r.replied_at DESC NULLS LAST,
+                   c.engagement_score DESC NULLS LAST, r.reply_count DESC
+          LIMIT 25`,
+        [parseInt(campaignId, 10)],
+        ctx,
+    );
+    return rows.map((r) => ({
+        phone: r.phone,
+        name: r.name,
+        hot: r.hot,
+        engagement: r.engagement_score,
+        orderAmount: Number(r.ordered_amount) || null,
+    }));
+};
+
+module.exports = { recordOutcome, markAck, recordReply, markOptOut, summary, list, csv, revenue, hotLeads, FILTERS, REPLY_WINDOW_DAYS, STATUSES };

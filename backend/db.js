@@ -1209,13 +1209,15 @@ const dbUtils = {
      * Campaign extras stored after the campaign row exists (policy override, follow-up sequence, parent
      * campaign of a follow-up run). A separate UPDATE so campaign creation never depends on these columns.
      */
-    setCampaignExtras: async (id, { policy, followupSequenceId, parentCampaignId, followupStep } = {}) => {
+    setCampaignExtras: async (id, { policy, followupSequenceId, parentCampaignId, followupStep, abGroupId, variantLabel } = {}) => {
         const sets = []; const params = [];
         const add = (col, v) => { params.push(v); sets.push(`${col} = $${params.length}`); };
         if (policy !== undefined) add('policy', policy ? JSON.stringify(policy) : null);
         if (followupSequenceId !== undefined) add('followup_sequence_id', followupSequenceId || null);
         if (parentCampaignId !== undefined) add('parent_campaign_id', parentCampaignId || null);
         if (followupStep !== undefined) add('followup_step', followupStep || null);
+        if (abGroupId !== undefined) add('ab_group_id', abGroupId || null);
+        if (variantLabel !== undefined) add('variant_label', variantLabel || null);
         if (!sets.length) return 0;
         params.push(id);
         return require('./core/repositories/base').changes(`UPDATE campaigns SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
