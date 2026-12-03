@@ -4,6 +4,7 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const messagesRepo = require('./core/repositories/messages');
 const outboxRepo = require('./core/repositories/outbox');
 const aiQueueRepo = require('./core/repositories/ai-queue');
 const customersRepo = require('./core/repositories/customers');
@@ -59,271 +60,11 @@ const commitThen = (onCommitted, onFailed) => db.run('COMMIT', (err) => (err ? o
 
 const dbUtils = {
     // Messages
-    addMessage: async (number, text, timestamp, status, type = 'sent', whatsappId = null, mediaPath = null, mediaType = null, reaction = null, quotedMsg = null, metadata = null, campaignId = null) => {
-        const cleanNumber = formatNumber(number);
-
-        // Discard phantom empty messages with no content and no media to prevent blank bubbles
-        const hasText = text && String(text).trim() !== '';
-        const hasMedia = mediaPath && String(mediaPath).trim() !== '';
-        if (!hasText && !hasMedia) {
-            return { id: null, skipped: true };
-        }
-        // A WhatsApp group id is never a customer (group chats go through core/messaging/sources.js),
-        // and neither is something that is not a phone number at all ('0', '')
-        if (require('./core/messaging/source-policy').looksLikeGroupKey(cleanNumber) || !/^\d{6,}$/.test(String(cleanNumber || ''))) {
-            return { id: null, skipped: true };
-        }
-
-        try { await dbUtils.syncCustomer(null, cleanNumber); } catch (e) { }
-
-        // Prevent duplicates but update status if it has advanced (e.g. from sent to read/delivered)
-        if (whatsappId) {
-            const existing = await new Promise((resolve) => {
-                db.get('SELECT id, status FROM messages WHERE whatsapp_id = ?', [whatsappId], (err, row) => resolve(row));
-            });
-            if (existing) {
-                if (status && status !== existing.status && (status === 'read' || status === 'delivered')) {
-                    await new Promise((res) => {
-                        db.run('UPDATE messages SET status = ? WHERE id = ?', [status, existing.id], () => res());
-                    });
-                }
-                return existing;
-            }
-
-            // Link temporary offline sent messages (WA_SENT_...) to their real WhatsApp ID
-            if (!whatsappId.startsWith('WA_SENT_') && type === 'sent' && hasText) {
-                const tempMatch = await new Promise((resolve) => {
-                    db.get(`
-                        SELECT id, status FROM messages 
-                        WHERE number = ? AND type = 'sent' AND text = ? AND (whatsapp_id LIKE 'WA_SENT_%' OR whatsapp_id IS NULL)
-                        ORDER BY id DESC LIMIT 1
-                    `, [cleanNumber, text], (err, row) => resolve(row));
-                });
-                if (tempMatch) {
-                    await new Promise((res) => {
-                        db.run('UPDATE messages SET whatsapp_id = ?, status = ? WHERE id = ?', [whatsappId, status || tempMatch.status, tempMatch.id], () => res());
-                    });
-                    return { id: tempMatch.id, status: status || tempMatch.status };
-                }
-            }
-        }
-
-        try {
-            const fs = require('fs');
-            fs.appendFileSync(require('path').join(__dirname, 'debug.log'), `[${new Date().toISOString()}][DB] addMessage: number = ${number}, campaignId = ${campaignId} \n`);
-        } catch (e) { }
-
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('INSERT OR IGNORE INTO messages (number, text, timestamp, status, type, whatsapp_id, media_path, media_type, reaction, quoted_msg_body, metadata, campaign_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-            stmt.run(cleanNumber, text, timestamp, status, type, whatsappId, mediaPath, mediaType, reaction, quotedMsg, metadata, campaignId, async function (err) {
-                if (err) return reject(err);
-                if (this && this.lastID) {
-                    return resolve({ id: this.lastID });
-                }
-                try {
-                    const row = await new Promise(r => db.get('SELECT id FROM messages WHERE whatsapp_id = ? OR (number = ? AND timestamp = ?) ORDER BY id DESC LIMIT 1', [whatsappId, cleanNumber, timestamp], (e, res) => r(res)));
-                    resolve({ id: row?.id || null });
-                } catch (findErr) {
-                    resolve({ id: null });
-                }
-            });
-            stmt.finalize();
-        });
-    },
-    getMessages: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT m.*, m.quoted_msg_body as quotedMsg, COALESCE(c.name, ws.name) as "contactName", -- quoted: PostgreSQL lowercases bare aliases
-                       sc.name as sender_customer_name
-                FROM messages m 
-                LEFT JOIN customers c ON m.number = c.number AND m.chat_kind = 'direct'
-                LEFT JOIN wa_sources ws ON ws.chat_key = m.number AND m.chat_kind <> 'direct'
-                LEFT JOIN customers sc ON sc.number = m.sender_number
-                WHERE wa_source_visible(m.chat_kind, m.number)
-                ORDER BY m.id DESC LIMIT 500
-        `, (err, rows) => {
-                if (err) reject(err);
-                else {
-                    const mapped = rows.map(row => {
-                        let ack = 1;
-                        if (row.status === 'played') ack = 4;
-                        else if (row.status === 'read') ack = 3;
-                        else if (row.status === 'delivered') ack = 2;
-                        else if (row.status === 'failed' || String(row.status || '').startsWith('error')) ack = -1;
-                        const sendError = ack === -1 ? ((row.metadata && row.metadata.error) || String(row.status || '').replace(/^error:\s*/, '') || null) : null;
-                        return {
-                            ...row,
-                            ack,
-                            sendError,
-                            whatsappId: row.whatsapp_id
-                        };
-                    });
-                    resolve(mapped);
-                }
-            });
-        });
-    },
-    getMessagesPaginated: ({ page = 1, limit = 50, status, dateFrom, dateTo, search, campaignId, templateId, mediaType }) => {
-        return new Promise((resolve, reject) => {
-            let query = `
-                SELECT m.*, m.quoted_msg_body as quotedMsg, c.name as contactName 
-                FROM messages m 
-                LEFT JOIN customers c ON m.number = c.number 
-                ${templateId ? 'INNER JOIN campaigns cp ON m.campaign_id = cp.id' : ''}
-                WHERE 1 = 1
-        `;
-            const params = [];
-
-            if (status) {
-                if (status === 'replied') {
-                    query += ` AND m.type = 'received'`;
-                } else {
-                    query += ` AND m.status = ? `;
-                    params.push(status);
-                }
-            }
-            if (dateFrom) {
-                query += ` AND m.timestamp >= ? `;
-                params.push(dateFrom);
-            }
-            if (dateTo) {
-                query += ` AND m.timestamp <= ? `;
-                params.push(dateTo);
-            }
-            if (campaignId) {
-                query += ` AND m.campaign_id = ? `;
-                params.push(campaignId);
-            }
-            if (templateId) {
-                query += ` AND cp.template_id = ? `;
-                params.push(templateId);
-            }
-            if (mediaType) {
-                if (mediaType === 'text') {
-                    query += ` AND(m.media_type IS NULL OR m.media_type = 'chat' OR m.media_type = '')`;
-                } else {
-                    query += ` AND m.media_type = ? `;
-                    params.push(mediaType);
-                }
-            }
-            if (search) {
-                query += ` AND(m.number LIKE ? OR m.text LIKE ? OR c.name LIKE ?)`;
-                const searchParam = `% ${search}% `;
-                params.push(searchParam, searchParam, searchParam);
-            }
-
-            const countQuery = query.replace('SELECT m.*, m.quoted_msg_body as quotedMsg, c.name as contactName', 'SELECT COUNT(m.id) as total');
-
-            query += ` ORDER BY m.id DESC LIMIT ? OFFSET ? `;
-            const offset = (page - 1) * limit;
-
-            db.get(countQuery, params, (err, countRow) => {
-                if (err) return reject(err);
-                const total = countRow.total;
-
-                db.all(query, [...params, limit, offset], (err, rows) => {
-                    if (err) reject(err);
-                    else resolve({ data: rows, total, page: Number(page), limit: Number(limit) });
-                });
-            });
-        });
-    },
-    getChatHistory: (number, lastMsgId = null, limit = 30) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise(async (resolve, reject) => {
-            try {
-                let anchorRow = null;
-                if (lastMsgId) {
-                    const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
-                    if (isNumeric) {
-                        anchorRow = await new Promise(r => {
-                            db.get('SELECT id, timestamp FROM messages WHERE id = ? OR whatsapp_id = ? LIMIT 1', [Number(lastMsgId), String(lastMsgId)], (e, row) => r(row));
-                        });
-                    } else {
-                        anchorRow = await new Promise(r => {
-                            db.get('SELECT id, timestamp FROM messages WHERE whatsapp_id = ? LIMIT 1', [String(lastMsgId)], (e, row) => r(row));
-                        });
-                    }
-                }
-
-                let query = `
-                    SELECT m.*, m.quoted_msg_body as quotedMsg, COALESCE(c.name, ws.name) as "contactName", -- quoted: PostgreSQL lowercases bare aliases
-                           sc.name as sender_customer_name
-                    FROM messages m 
-                    LEFT JOIN customers c ON m.number = c.number AND m.chat_kind = 'direct'
-                    LEFT JOIN wa_sources ws ON ws.chat_key = m.number AND m.chat_kind <> 'direct'
-                    LEFT JOIN customers sc ON sc.number = m.sender_number
-                    WHERE m.number = ?
-                      AND wa_source_visible(m.chat_kind, m.number)
-                      AND ((m.text IS NOT NULL AND TRIM(m.text) != '') OR (m.media_path IS NOT NULL AND TRIM(m.media_path) != ''))
-                `;
-                const params = [cleanNumber];
-
-                if (anchorRow && anchorRow.timestamp) {
-                    // Strict chronological pagination: fetch messages before the anchor message
-                    query += ` AND (m.timestamp < ? OR (m.timestamp = ? AND m.id < ?)) `;
-                    params.push(anchorRow.timestamp, anchorRow.timestamp, anchorRow.id);
-                } else if (lastMsgId) {
-                    const isNumeric = !isNaN(Number(lastMsgId)) && /^\d+$/.test(String(lastMsgId).trim());
-                    if (isNumeric) {
-                        query += ` AND m.id < ? `;
-                        params.push(Number(lastMsgId));
-                    }
-                }
-
-                query += ` ORDER BY m.timestamp DESC, m.id DESC LIMIT ? `;
-                params.push(limit);
-
-                db.all(query, params, (err, rows) => {
-                    if (err) return reject(err);
-                    // Map database results and ensure they are Old-to-New (ASC)
-                    const mapped = (rows || []).map(row => {
-                        let ack = 1;
-                        if (row.status === 'played') ack = 4;
-                        else if (row.status === 'read') ack = 3;
-                        else if (row.status === 'delivered') ack = 2;
-                        else if (row.status === 'failed' || String(row.status || '').startsWith('error')) ack = -1;
-                        const sendError = ack === -1 ? ((row.metadata && row.metadata.error) || String(row.status || '').replace(/^error:\s*/, '') || null) : null;
-                        return {
-                            ...row,
-                            ack,
-                            sendError,
-                            whatsappId: row.whatsapp_id,
-                            media_path: row.media_path,
-                            media_type: row.media_type
-                        };
-                    }).reverse();
-
-                    // In-memory deduplication guard: ensure no phantom duplicate bubbles
-                    const seen = new Set();
-                    const deduped = [];
-                    for (const m of mapped) {
-                        const timeSec = m.timestamp ? Math.floor(new Date(m.timestamp).getTime() / 3000) : m.id;
-                        const key = m.whatsappId && !m.whatsappId.startsWith('WA_SENT_') 
-                            ? m.whatsappId 
-                            : `${m.number}_${m.type}_${m.text}_${timeSec}`;
-                        if (!seen.has(key)) {
-                            seen.add(key);
-                            deduped.push(m);
-                        }
-                    }
-                    resolve(deduped);
-                });
-            } catch (err) {
-                reject(err);
-            }
-        });
-    },
-    updateMessageReaction: (whatsappId, reaction) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare('UPDATE messages SET reaction = ? WHERE whatsapp_id = ?');
-            stmt.run(reaction, whatsappId, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-            stmt.finalize();
-        });
-    },
+    addMessage: messagesRepo.addMessage,
+    getMessages: messagesRepo.getMessages,
+    getMessagesPaginated: messagesRepo.getMessagesPaginated,
+    getChatHistory: messagesRepo.getChatHistory,
+    updateMessageReaction: messagesRepo.updateMessageReaction,
 
     // Customers
     addCustomer: customersRepo.addCustomer,
@@ -337,54 +78,9 @@ const dbUtils = {
     syncCustomer: customersRepo.syncCustomer,
     updateCustomerIntel: customersRepo.updateCustomerIntel,
 
-    getConversationContext: (number, limit = 10) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT type, text FROM messages 
-                WHERE number = ? 
-                ORDER BY id DESC LIMIT ?
-            `, [cleanNumber, limit], (err, rows) => {
-                if (err) reject(err);
-                else {
-                    // Return Oldest to Newest for LLM context, condensing AI responses to keep token footprint lean
-                    const history = rows.reverse().map(m => {
-                        const cleanText = (m.text || '').replace(/\[INTEL:[\s\S]*$/gi, '').replace(/\s+/g, ' ').trim();
-                        const truncated = m.type === 'sent' && cleanText.length > 140 ? cleanText.slice(0, 137) + '...' : cleanText;
-                        return `${m.type === 'received' ? 'Customer' : 'AI'}: ${truncated}`;
-                    }).join('\n');
-                    resolve(history);
-                }
-            });
-        });
-    },
+    getConversationContext: messagesRepo.getConversationContext,
 
-    getEnhancedConversationContext: (number, messageLimit = 10) => {
-        const cleanNumber = formatNumber(number);
-        return new Promise((resolve, reject) => {
-            // 1. Fetch Summary + Last Messages in one flow
-            db.get(`SELECT ai_memory_summary FROM customers WHERE number = ?`, [cleanNumber], (err, customer) => {
-                if (err) return reject(err);
-                
-                db.all(`
-                    SELECT type, text FROM messages 
-                    WHERE number = ? 
-                    ORDER BY id DESC LIMIT ?
-                `, [cleanNumber, messageLimit], (msgErr, rows) => {
-                    if (msgErr) return reject(msgErr);
-                    
-                    const rawHistory = rows.reverse().map(m => `${m.type === 'received' ? 'Customer' : 'AI'}: ${m.text}`).join('\n');
-                    const summary = customer?.ai_memory_summary ? `[PREVIOUS SUMMARY: ${customer.ai_memory_summary}]\n---\n` : "";
-                    
-                    resolve({
-                        fullContext: `${summary}${rawHistory}`,
-                        currentSummary: customer?.ai_memory_summary || "",
-                        rawCount: rows.length
-                    });
-                });
-            });
-        });
-    },
+    getEnhancedConversationContext: messagesRepo.getEnhancedConversationContext,
 
     getCustomerAIStatus: customersRepo.getCustomerAIStatus,
 
@@ -457,14 +153,7 @@ const dbUtils = {
     getTemplateInteractionDetails: templatesRepo.getTemplateInteractionDetails,
 
     // Messages - Single record lookup and hard delete
-    getMessageById: (id) => {
-        return new Promise((resolve, reject) => {
-            db.get('SELECT * FROM messages WHERE id = ?', [id], (err, row) => {
-                if (err) reject(err);
-                else resolve(row || null);
-            });
-        });
-    },
+    getMessageById: messagesRepo.getMessageById,
 
     /**
      * getDeleteCandidates — Smart Bulk Delete query
