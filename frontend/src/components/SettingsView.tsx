@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import PremiumDateTimePicker from './common/PremiumDateTimePicker';
 import { apiFetch } from '../services/apiClient';
 import WhatsAppSourcesSettings from './settings/WhatsAppSourcesSettings';
+import SendBlocklistSettings from './settings/SendBlocklistSettings';
 
 interface Window {
     start: string;
@@ -593,6 +594,11 @@ const SettingsView: React.FC = () => {
                         </div>
                     </div>
                 </section>
+
+                {/* Campaign blocklist: STOP replies, numbers not on WhatsApp, staff-added */}
+                <div className="xl:col-span-2">
+                    <SendBlocklistSettings />
+                </div>
 
                 {/* WhatsApp sources: groups / status / channels / broadcast (hybrid on/off) */}
                 <div className="xl:col-span-2">

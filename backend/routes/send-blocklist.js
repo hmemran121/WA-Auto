@@ -20,7 +20,7 @@ module.exports = function register(app, ctx) {
         try {
             const phone = phoneFormatter.formatNumber((req.body || {}).phone);
             if (!phone) return res.status(400).json({ success: false, error: 'A valid phone number is required' });
-            const note = (req.body || {}).note || `Added by ${req.user?.username || 'staff'}`;
+            const note = (req.body || {}).note || `Added by ${req.user?.name || req.user?.email || 'staff'}`;
             res.json({ success: true, item: await blocklist.add(phone, 'manual', note) });
         } catch (e) { res.status(500).json({ success: false, error: e.message }); }
     });

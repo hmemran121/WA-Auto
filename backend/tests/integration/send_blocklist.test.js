@@ -93,7 +93,7 @@ describe('API', () => {
     test('list, manual add, remove', async () => {
         const api = await authedRequest(app, 'superadmin');
         const added = await api.post('/api/send-blocklist').send({ phone: '01799000020' }).expect(200);
-        expect(added.body.item).toMatchObject({ phone: P(20), reason: 'manual' });
+        expect(added.body.item).toMatchObject({ phone: P(20), reason: 'manual', note: expect.stringMatching(/^Added by (?!staff$)\S/) }); // the user's name
         const listed = await api.get('/api/send-blocklist?reason=manual').expect(200);
         expect(listed.body.items.map((r) => r.phone)).toContain(P(20));
         expect(listed.body.counts.manual).toBeGreaterThanOrEqual(1);
