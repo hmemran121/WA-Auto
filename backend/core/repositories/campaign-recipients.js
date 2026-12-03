@@ -79,7 +79,7 @@ const latestSentTo = `
  * A customer message: counts as a reply to the newest campaign message they got in the last 7 days.
  * Returns { campaign_id, first } (first = their first reply to it), or null when it is not a campaign reply.
  */
-const recordReply = async (phone, text, ctx) => {
+const recordReply = async (phone, text, ctx, windowDays = REPLY_WINDOW_DAYS) => {
     const p = cleanPhone(phone);
     if (!p) return null;
     const row = await one(
@@ -93,20 +93,20 @@ const recordReply = async (phone, text, ctx) => {
              updated_at = now()
          WHERE r.id = (${latestSentTo})
          RETURNING campaign_id, reply_count`,
-        [p, String(REPLY_WINDOW_DAYS), clip(text, 500)],
+        [p, String(parseInt(windowDays, 10) || REPLY_WINDOW_DAYS), clip(text, 500)],
         ctx,
     );
     return row ? { campaign_id: row.campaign_id, first: row.reply_count === 1 } : null;
 };
 
 /** The customer replied STOP: marks the newest campaign message of the last 7 days. */
-const markOptOut = async (phone, ctx) => {
+const markOptOut = async (phone, ctx, windowDays = REPLY_WINDOW_DAYS) => {
     const p = cleanPhone(phone);
     if (!p) return null;
     return one(
         `UPDATE campaign_recipients AS r SET opted_out_at = coalesce(r.opted_out_at, now()), updated_at = now()
           WHERE r.id = (${latestSentTo}) RETURNING campaign_id`,
-        [p, String(REPLY_WINDOW_DAYS)],
+        [p, String(parseInt(windowDays, 10) || REPLY_WINDOW_DAYS)],
         ctx,
     );
 };

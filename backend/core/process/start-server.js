@@ -32,6 +32,8 @@ module.exports = function startHubServer(ctx) {
                     console.log(`API Server running on port ${PORT}`);
                     retryAttempts = 0; // Reset counter on clean bind
                     initScheduler(io, db);
+                    // Follow-up sequences: sends due follow-up steps (Settings › Campaign Rules interval)
+                    require('../messaging/followup-runner').start({ db, campaignService });
                     require('../../crawler-service').start();
 
                     // Recover stuck campaigns

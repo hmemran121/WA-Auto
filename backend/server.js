@@ -248,6 +248,9 @@ require('./routes/ai-orders')(app, { db, handleOrderPayment, io, orderService, s
 // Template management and the legacy send API. -> routes/templates.js (B-5)
 require('./routes/templates')(app, { db, emitToService, io, phoneFormatter });
 
+// Campaign rules: policy, pre-launch estimate, report → group, follow-up sequences, rule-based groups. -> routes/campaign-rules.js
+require('./routes/campaign-rules')(app, { db, io, phoneFormatter });
+
 // Group and contact management. -> routes/contacts.js (B-5)
 require('./routes/contacts')(app, { db, getFinancialDNA, getFinancialTimeline, getLedgerDueMap });
 

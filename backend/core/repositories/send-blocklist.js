@@ -32,15 +32,15 @@ const add = async (phone, reason, note = null, ctx) => {
     );
 };
 
-/** { reason } when campaigns must skip this number, otherwise null. */
-const isBlocked = async (phone, ctx) => {
+/** { reason } when campaigns must skip this number, otherwise null. recheckDays: Settings › Campaign Rules. */
+const isBlocked = async (phone, ctx, recheckDays = NOT_ON_WA_DAYS) => {
     const p = cleanPhone(phone);
     if (!p) return null;
     return one(
         `SELECT reason FROM send_blocklist
           WHERE phone = $1
             AND (reason <> 'not_on_whatsapp' OR updated_at > now() - ($2 || ' days')::interval)`,
-        [p, String(NOT_ON_WA_DAYS)],
+        [p, String(parseInt(recheckDays, 10) || NOT_ON_WA_DAYS)],
         ctx,
     );
 };

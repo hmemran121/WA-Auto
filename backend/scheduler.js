@@ -12,7 +12,7 @@ const path = require('path');
 const phoneFormatter = require('./utils/phoneFormatter');
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
-const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient } = require('./core/messaging/send-guard');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient, campaignRules, audienceExclusions, safetyCheck, skipLabel } = require('./core/messaging/send-guard');
 const { getWindowStatus } = require('./utils/windowHelper');
 
 const debugLog = (msg) => {
@@ -429,7 +429,8 @@ async function runCampaign(io, campaign, db, deps = {}) {
                 template_id: campaign.template_id || null,
                 media_path: campaign.media_path || null,
                 media_type: campaign.media_type || null,
-                attachments: campaign.attachments || []
+                attachments: campaign.attachments || [],
+                policy: campaign.policy || null,
             }
         });
     } catch (e) {
@@ -452,6 +453,15 @@ async function runCampaign(io, campaign, db, deps = {}) {
     } catch (e) {
         console.error(`[Scheduler] Failed to fetch existing messages for #${id}:`, e.message);
     }
+
+    // Campaign rules (Settings › Campaign Rules + this campaign's overrides): who is left out, safety
+    const rules = await campaignRules(campaign.policy);
+    const excluded = await audienceExclusions(db, {
+        campaignId: campaign.parent_campaign_id || id,
+        phones: targets.map((t) => phoneFormatter.formatNumber(t.phone || t.number)),
+        policy: rules,
+    });
+    const safetyState = { since: new Date(), count: 0 };
 
     // ── Send loop ──────────────────────────────────────────────────────────────
     const campaignIdString = String(id);
@@ -594,6 +604,20 @@ async function runCampaign(io, campaign, db, deps = {}) {
             continue;
         }
 
+        // Campaign rules: got a campaign recently / ordered recently / chatting right now -> skip
+        const ruleSkip = excluded.get(cleanPhone);
+        if (ruleSkip) {
+            skippedCount++;
+            trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: ruleSkip });
+            io.emit('process_update', {
+                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
+                message: `⏭ Skipped ${displayName}: ${skipLabel(ruleSkip)}`,
+                contactName: displayName, phone: cleanPhone,
+            });
+            db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
+            continue;
+        }
+
         // Daily quota used up: wait for tomorrow (the campaign carries on by itself)
         const quotaOk = await waitForDailyQuota({
             db,
@@ -642,6 +666,10 @@ async function runCampaign(io, campaign, db, deps = {}) {
         });
 
         const state = campaignState.get(campaignIdString);
+
+        // Safety rules (failed / not on WhatsApp / STOP shares): pause before the next send
+        const unsafe = await safetyCheck(db, { campaignId: id, policy: rules, state: safetyState });
+        if (unsafe) pauseScheduledForSafety(io, db, id, unsafe.message);
 
         // WhatsApp has no account for this number: remember it, skip it (no retry, not a failure streak)
         if (!result.success && result.notOnWhatsApp) {
@@ -1087,6 +1115,7 @@ module.exports = {
             media_path: exe.payload.media_path || null,
             media_type: exe.payload.media_type || null,
             attachments: exe.payload.attachments || [],
+            policy: exe.payload.policy || null,
             // A-7: skip a recipient that was in flight during the crash (never re-send)
             startIndex: recoveryStartIndex(exe),
             sentCount: exe.current_index, // Approximating based on index

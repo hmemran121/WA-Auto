@@ -18,6 +18,8 @@ const waAccountRepo = require('./core/repositories/whatsapp-account');
 const sendBlocklistRepo = require('./core/repositories/send-blocklist');
 const campaignRecipientsRepo = require('./core/repositories/campaign-recipients');
 const { campaignAttachments } = require('./core/messaging/campaign-media');
+const campaignPolicy = require('./core/messaging/campaign-policy');
+const audienceGuard = require('./core/messaging/audience-guard');
 
 // PostgreSQL only (Phase B-4 removed the SQLite driver). The adapter keeps the callback-style
 // db.run/get/all API that the functions below still use.
@@ -634,17 +636,26 @@ const dbUtils = {
         });
     },
 
+    /**
+     * Daily campaign quota: the lower of Settings › daily limit and today's warm-up limit
+     * (Settings › Campaign Rules). { reached, sent, limit, warmup: { day, limit } | null }
+     */
     isDailyLimitReached: async () => {
         const settings = await dbUtils.getAllSettings();
-        if (settings.enable_daily_limit === 'false') return { reached: false };
+        const warm = campaignPolicy.warmupToday(await campaignPolicy.getPolicy());
+        const limits = [];
+        if (settings.enable_daily_limit !== 'false') limits.push(parseInt(settings.daily_limit || 600, 10) || 600);
+        if (warm) limits.push(warm.limit);
+        if (limits.length === 0) return { reached: false, warmup: null };
 
-        const limit = parseInt(settings.daily_limit || 600, 10);
+        const limit = Math.min(...limits);
         const sentToday = await dbUtils.getDailySentCount();
 
         return {
             reached: sentToday >= limit,
             sent: sentToday,
-            limit: limit
+            limit: limit,
+            warmup: warm,
         };
     },
 
@@ -1185,13 +1196,31 @@ const dbUtils = {
     // --- AI Brain Command Center Methods ---
     logAIInteraction: aiUsageRepo.logAIInteraction,
     // --- Send blocklist (opt-out / not on WhatsApp): campaigns skip these numbers ---
-    isNumberBlocked: sendBlocklistRepo.isBlocked,
+    isNumberBlocked: async (phone) => sendBlocklistRepo.isBlocked(phone, undefined, (await campaignPolicy.getPolicy()).tracking.not_on_whatsapp_recheck_days),
     addToSendBlocklist: sendBlocklistRepo.add,
     // --- Campaign recipients (per-number tracking: sent / delivered / read / replied / failed / skipped) ---
     recordCampaignRecipient: campaignRecipientsRepo.recordOutcome,
     markCampaignRecipientAck: campaignRecipientsRepo.markAck,
-    recordCampaignReply: campaignRecipientsRepo.recordReply,
-    markCampaignOptOut: campaignRecipientsRepo.markOptOut,
+    recordCampaignReply: async (phone, text) => campaignRecipientsRepo.recordReply(phone, text, undefined, (await campaignPolicy.getPolicy()).tracking.reply_window_days),
+    campaignAudienceExclusions: audienceGuard.exclusions,
+    campaignHealth: audienceGuard.health,
+    lowerDailyLimitForSafety: audienceGuard.lowerDailyLimit,
+    /**
+     * Campaign extras stored after the campaign row exists (policy override, follow-up sequence, parent
+     * campaign of a follow-up run). A separate UPDATE so campaign creation never depends on these columns.
+     */
+    setCampaignExtras: async (id, { policy, followupSequenceId, parentCampaignId, followupStep } = {}) => {
+        const sets = []; const params = [];
+        const add = (col, v) => { params.push(v); sets.push(`${col} = $${params.length}`); };
+        if (policy !== undefined) add('policy', policy ? JSON.stringify(policy) : null);
+        if (followupSequenceId !== undefined) add('followup_sequence_id', followupSequenceId || null);
+        if (parentCampaignId !== undefined) add('parent_campaign_id', parentCampaignId || null);
+        if (followupStep !== undefined) add('followup_step', followupStep || null);
+        if (!sets.length) return 0;
+        params.push(id);
+        return require('./core/repositories/base').changes(`UPDATE campaigns SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
+    },
+    markCampaignOptOut: async (phone) => campaignRecipientsRepo.markOptOut(phone, undefined, (await campaignPolicy.getPolicy()).tracking.reply_window_days),
     addCustomerTags: customersRepo.addCustomerTags,
     getAIIntentAnalytics: () => {
         return new Promise((resolve, reject) => {

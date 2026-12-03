@@ -144,26 +144,30 @@ const syncCustomer = async (name, number, ctx) => {
  * with an address becomes a 'prospect' unless the AI gives a stage. The tag merge now finishes before the
  * promise resolves (the adapter version fired it in the background); its errors are still ignored.
  */
-/** Tags are short snake_case words; at most MAX_TAGS per customer (the AI used to add free text forever). */
+/** Tags are short snake_case words; at most Settings › Campaign Rules › max tags (default MAX_TAGS) per customer. */
 const MAX_TAGS = 20;
 const normalizeTag = (t) => String(t || '').trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/[^\p{L}\p{M}\p{N}_]/gu, '').slice(0, 30);
-const mergeTags = (current, added) => {
+const mergeTags = (current, added, max = MAX_TAGS) => {
     const out = [];
     for (const t of [...(current || []), ...(added || [])]) {
         const n = normalizeTag(t);
         if (n && !out.includes(n)) out.push(n);
     }
-    return out.slice(-MAX_TAGS); // the newest win
+    return out.slice(-(parseInt(max, 10) || MAX_TAGS)); // the newest win
 };
 
 /** Adds tags to a customer (by number); unknown numbers are ignored. */
+const tagLimit = async () => {
+    try { return (await require('../messaging/campaign-policy').getPolicy()).tracking.max_tags_per_customer; } catch (e) { return MAX_TAGS; }
+};
+
 const addCustomerTags = async (number, tags, ctx) => {
     const cleanNumber = formatNumber(number);
     const row = await one('SELECT tags FROM customers WHERE number = $1', [cleanNumber], ctx);
     if (!row) return false;
     let currentTags = [];
     try { currentTags = parseJson(row.tags, []); } catch (e) { /* invalid JSON: start empty */ }
-    const newTags = mergeTags(Array.isArray(currentTags) ? currentTags : [], tags);
+    const newTags = mergeTags(Array.isArray(currentTags) ? currentTags : [], tags, await tagLimit());
     await query('UPDATE customers SET tags = $1 WHERE number = $2', [JSON.stringify(newTags), cleanNumber], ctx);
     return true;
 };
@@ -183,7 +187,7 @@ const updateCustomerIntel = async (number, data, ctx) => {
             if (row) {
                 let currentTags = [];
                 try { currentTags = parseJson(row.tags, []); } catch (e) { /* invalid JSON: start empty */ }
-                const newTags = mergeTags(Array.isArray(currentTags) ? currentTags : [], merged.tags);
+                const newTags = mergeTags(Array.isArray(currentTags) ? currentTags : [], merged.tags, await tagLimit());
                 await query('UPDATE customers SET tags = $1 WHERE number = $2', [JSON.stringify(newTags), cleanNumber], ctx);
             }
         } catch (e) {

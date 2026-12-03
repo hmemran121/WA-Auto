@@ -4,6 +4,8 @@
  */
 'use strict';
 
+const { sanitizeOverride } = require('../core/messaging/campaign-policy');
+
 module.exports = function register(app, ctx) {
     const { CampaignService, db, getActiveExecutionState, io, pausedProcesses,
         setCampaignPaused, } = ctx;
@@ -53,6 +55,12 @@ module.exports = function register(app, ctx) {
                 // media edited on the campaign screen (used to be dropped; the template's media was sent)
                 attachments: Array.isArray(req.body.attachments) ? req.body.attachments.filter((a) => a && typeof a.url === 'string').slice(0, 10) : null
             });
+            // This campaign's own rules and follow-up sequence (stored separately: see db.setCampaignExtras)
+            const policy = sanitizeOverride(req.body.policy);
+            const followupSequenceId = parseInt(req.body.followupSequenceId, 10) || null;
+            if (policy || followupSequenceId) {
+                await db.setCampaignExtras(result.id, { policy: policy || undefined, followupSequenceId: followupSequenceId || undefined });
+            }
             io.emit('scheduled_campaigns_changed');
             res.json({ success: true, id: result.id });
         } catch (err) {

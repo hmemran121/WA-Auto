@@ -8,6 +8,7 @@ const { state: hub } = require('../socket/hub-state');
 
 const { campaignAttachments } = require('../core/messaging/campaign-media');
 const recipients = require('../core/repositories/campaign-recipients');
+const { sanitizeOverride } = require('../core/messaging/campaign-policy');
 
 module.exports = function register(app, ctx) {
     const { campaignService, cancelledProcesses, db, io, parseJson, pausedProcesses, setCampaignCancelled,
@@ -84,7 +85,7 @@ module.exports = function register(app, ctx) {
     const idempotencyCache = new Map();
 
     app.post('/api/campaigns/run-instant', (req, res) => {
-        const { name, targets, text, attachments, templateId, delayMin, delayMax, executionWindows, respectExecutionWindows } = req.body;
+        const { name, targets, text, attachments, templateId, delayMin, delayMax, executionWindows, respectExecutionWindows, policy, followupSequenceId } = req.body;
 
         // Quick Hash for Request Lock (Prevents double-clicks)
         const reqHash = `launch_${req.ip}_${targets?.length}_${text?.substring(0, 20)}`;
@@ -102,6 +103,8 @@ module.exports = function register(app, ctx) {
         // Start background process
         campaignService.runInstantCampaign(processId, {
             name, // shown in the tracker and report; the service trims it and falls back to a dated name
+            policy: sanitizeOverride(policy), // this campaign's own rules (frequency cap, safety)
+            followupSequenceId: parseInt(followupSequenceId, 10) || null,
             targets,
             text,
             attachments,

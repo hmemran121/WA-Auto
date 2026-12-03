@@ -8,7 +8,7 @@
 
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
-const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient } = require('./core/messaging/send-guard');
+const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient, campaignRules, audienceExclusions, safetyCheck, skipLabel } = require('./core/messaging/send-guard');
 const phoneFormatter = require('./utils/phoneFormatter');
 const windowHelper = require('./utils/windowHelper');
 
@@ -186,8 +186,27 @@ class CampaignService {
                     attachments: Array.isArray(attachments) ? attachments : null
                 });
                 unifiedCampaignId = cmp.id;
+                // The campaign's own rules / follow-up sequence / parent (a follow-up run), stored separately
+                if (unifiedCampaignId && typeof this.db.setCampaignExtras === 'function'
+                    && (data.policy || data.followupSequenceId || data.parentCampaignId)) {
+                    await this.db.setCampaignExtras(unifiedCampaignId, {
+                        policy: data.policy || undefined,
+                        followupSequenceId: data.followupSequenceId || undefined,
+                        parentCampaignId: data.parentCampaignId || undefined,
+                        followupStep: data.followupStep || undefined,
+                    }).catch((e) => console.warn('[CampaignService] campaign rules not stored:', e.message));
+                }
                 this.io.emit('scheduled_campaigns_changed');
             }
+
+            // Campaign rules (Settings › Campaign Rules + this campaign's overrides): who is left out, safety
+            const rules = await campaignRules(data.policy);
+            const excluded = await audienceExclusions(this.db, {
+                campaignId: data.parentCampaignId || unifiedCampaignId,
+                phones: targets.map((t) => phoneFormatter.formatNumber(t.phone || t.number)),
+                policy: rules,
+            });
+            const safetyState = { since: new Date(), count: 0 };
 
             // Update status immediately to running. If resyncing, don't overwrite total_recipients with the smaller resend batch size.
             if (unifiedCampaignId && typeof this.db.updateScheduledCampaignStatus === 'function') await this.db.updateScheduledCampaignStatus(unifiedCampaignId, 'running', sent, failed, resyncCampaignId ? null : targets.length);
@@ -200,7 +219,7 @@ class CampaignService {
                 total_count: targets.length,
                 status: 'running',
                 target_data: targets,
-                payload: { text, attachments, templateId, delayMin, delayMax, executionWindows: windows, respectExecutionWindows: data.respectExecutionWindows, resyncCampaignId: unifiedCampaignId },
+                payload: { name: data.name, text, attachments, templateId, delayMin, delayMax, executionWindows: windows, respectExecutionWindows: data.respectExecutionWindows, resyncCampaignId: unifiedCampaignId, policy: data.policy || null, parentCampaignId: data.parentCampaignId || null },
                 respect_execution_windows: data.respectExecutionWindows ? 1 : 0
             });
 
@@ -476,6 +495,21 @@ class CampaignService {
                     continue;
                 }
 
+                // Campaign rules: got a campaign recently / ordered recently / chatting right now -> skip
+                const ruleSkip = excluded.get(cleanPhone);
+                if (ruleSkip) {
+                    skipped++;
+                    localProcessedCount++;
+                    trackRecipient(this.db, { campaignId: unifiedCampaignId, phone: cleanPhone, name: contact.name, status: 'skipped', skipReason: ruleSkip });
+                    await this.db.updateActiveExecutionProgress(processId, i + 1, 'running');
+                    this.io.emit('process_update', {
+                        id: processId, type: 'warning', current: i + 1,
+                        message: `⏭ Skipped ${contact.name || cleanPhone}: ${skipLabel(ruleSkip)}`,
+                        contactName: contact.name || cleanPhone || 'Unknown', phone: cleanPhone || 'Unknown',
+                    });
+                    continue;
+                }
+
                 // Resolve variables and then Spintax in text
                 const currentText = (this.contentOverrides && this.contentOverrides.has(processId))
                     ? this.contentOverrides.get(processId)
@@ -510,6 +544,10 @@ class CampaignService {
 
                     // Send via pipeline with true ACK verification
                     const sendResult = await this.sendWithAck({ ...payload, campaignId: unifiedCampaignId });
+
+                    // Safety rules (failed / not on WhatsApp / STOP shares): pause before the next send
+                    const unsafe = await safetyCheck(this.db, { campaignId: unifiedCampaignId, policy: rules, state: safetyState });
+                    if (unsafe) this.pauseForSafety(processId, unsafe.message);
 
                     // WhatsApp has no account for this number: remember it, skip it (not a failure)
                     if (!sendResult.success && sendResult.notOnWhatsApp) {

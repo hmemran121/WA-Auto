@@ -20,8 +20,18 @@ const deleteGroup = async (id, ctx) => {
     return { success: true };
 };
 
-/** Members of a group, each with all of its groups (groupnames / groupids, comma separated). */
-const getContactsByGroup = async (groupId, ctx) => many(
+/**
+ * Members of a group, each with all of its groups (groupnames / groupids, comma separated).
+ * A rule-based group (groups.rules) gets its members from the rules (core/repositories/segments.js).
+ */
+const getContactsByGroup = async (groupId, ctx) => {
+    const segments = require('./segments');
+    const rules = await segments.rulesOf(groupId, ctx);
+    if (rules) return segments.members(rules, {}, ctx);
+    return savedMembers(groupId, ctx);
+};
+
+const savedMembers = async (groupId, ctx) => many(
     `SELECT c.*, GROUP_CONCAT(g2.name) AS groupNames, GROUP_CONCAT(g2.id) AS groupIds
      FROM customers c
      JOIN contact_groups cg ON c.id = cg.contact_id

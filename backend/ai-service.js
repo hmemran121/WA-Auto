@@ -358,7 +358,14 @@ ${aiCustomInstructions}
             ? '4. ALWAYS append: [INTEL: {"tags": [...], "lifecycle_stage": "lead|prospect|customer", "sentiment": 0-100, "extract": {"name": "...", "address": "...", "phone": "...", "items": [{"product_id": null, "name": "product name as in the catalog", "qty": 1, "unit": "kg|pcs", "variant": null}]}}] (items, quantities and address ONLY: no prices, totals or discounts)'
             : '4. ALWAYS append: [INTEL: {"tags": ["product_inquiry"], "lifecycle_stage": "lead", "sentiment": 50, "extract": {"name": null, "address": null, "phone": null, "items": []}}]';
         // Tags: a small shared vocabulary so customers can be filtered (stored lower-case snake_case, max 20)
-        const tagVocabulary = '   Tags: 1-3 short snake_case words; prefer interested, price_asked, product_inquiry, bargaining, ordered, delivery_question, complaint, not_interested, repeat_buyer.';
+        // The words come from Settings › Campaign Rules › Tags (they add to the AI Tagging Instructions)
+        let tagVocabulary = '';
+        try {
+            const tagPolicy = (await require('./core/messaging/campaign-policy').getPolicy()).tags;
+            if (tagPolicy.hint_enabled && tagPolicy.vocabulary.length) {
+                tagVocabulary = `   Tags: 1-3 short snake_case words; follow the tagging rules above, otherwise prefer ${tagPolicy.vocabulary.join(', ')}.`;
+            }
+        } catch (e) { /* policy unavailable: no hint */ }
 
         // ── Assembled System Prompt (100% Dynamic & Ultra-Lean) ──────────────
         const systemPrompt = `${aiPersona}

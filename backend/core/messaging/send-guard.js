@@ -158,7 +158,54 @@ const trackRecipient = (db, data) => {
     db.recordCampaignRecipient(data).catch((e) => console.warn('[SendGuard] recipient tracking:', e.message));
 };
 
+// ── Campaign rules (Settings › Campaign Rules, core/messaging/campaign-policy.js) ─────────────────
+const campaignPolicy = require('./campaign-policy');
+const { SKIP_LABELS } = require('./audience-guard');
+
+/** The policy for one campaign: the global rules with the campaign's own overrides. */
+const campaignRules = async (override) => {
+    try { return campaignPolicy.mergeForCampaign(await campaignPolicy.getPolicy(), override); } catch (e) { return campaignPolicy.normalize({}); }
+};
+
+/** Map phone → reason for numbers the frequency rules leave out (empty when unavailable). */
+const audienceExclusions = async (db, { campaignId, phones, policy }) => {
+    if (!db || typeof db.campaignAudienceExclusions !== 'function') return new Map();
+    try { return await db.campaignAudienceExclusions({ campaignId, phones, policy }); } catch (e) {
+        console.warn('[SendGuard] audience rules not applied:', e.message);
+        return new Map();
+    }
+};
+
+/**
+ * Safety check, called by the engines after each send. Every `check_every` sends it looks at the campaign's
+ * outcomes since `state.since`; on a passed limit it returns the finding (and lowers the daily limit when
+ * the policy says so) and restarts the window, so a resumed campaign is judged on its new sends.
+ * state: { since: Date, count: number } (kept by the engine).
+ */
+const safetyCheck = async (db, { campaignId, policy, state }) => {
+    if (!policy || !policy.safety.enabled || !campaignId || !db || typeof db.campaignHealth !== 'function') return null;
+    state.count = (state.count || 0) + 1;
+    if (state.count < policy.safety.check_every) return null;
+    state.count = 0;
+    let hit = null;
+    try { hit = await db.campaignHealth({ campaignId, policy, since: state.since }); } catch (e) { return null; }
+    if (!hit) return null;
+    state.since = new Date();
+    if (typeof db.lowerDailyLimitForSafety === 'function') {
+        const lowered = await db.lowerDailyLimitForSafety({ policy, campaignId, reason: hit.message }).catch(() => null);
+        if (lowered) hit.message += ` Daily limit lowered to ${lowered}.`;
+    }
+    return hit;
+};
+
+/** Label for a skip reason (blocklist or campaign rules). */
+const skipLabel = (reason) => BLOCK_LABEL[reason] || SKIP_LABELS[reason] || reason;
+
 module.exports = {
+    campaignRules,
+    audienceExclusions,
+    safetyCheck,
+    skipLabel,
     TEXT_TIMEOUT_MS,
     BLOCK_LABEL,
     waitForDailyQuota,
