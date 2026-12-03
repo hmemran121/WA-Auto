@@ -1,23 +1,14 @@
 
 import React, { useState, useEffect } from 'react';
-import { 
-    Plus, Cpu, Activity, ArrowRight, Trash2, Globe, X,
-    Settings, ShieldCheck, History, Clock, Zap, Search,
-    LayoutGrid, List
-} from 'lucide-react';
+import { Activity, X, ShieldCheck, History, Clock, Zap, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '../services/apiClient';
+import AIKeyPool from './ai/AIKeyPool';
 
 export default function AIFailoverView() {
     const [loading, setLoading] = useState(false);
-    const [apiConfigs, setApiConfigs] = useState<any[]>([]);
     const [apiUsage, setApiUsage] = useState<any>({ stats: [], configStats: [] });
-    const [isAdding, setIsAdding] = useState(false);
-    const [formData, setFormData] = useState({ name: '', provider: 'google', api_key: '', model: 'gemini-2.5-flash-lite', is_primary: false });
     
-    // View States
-    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-
     // Logs States
     const [selectedConfigForLogs, setSelectedConfigForLogs] = useState<any>(null);
     const [configLogs, setConfigLogs] = useState<any[]>([]);
@@ -25,17 +16,8 @@ export default function AIFailoverView() {
     const [isLogsLoading, setIsLogsLoading] = useState(false);
 
     useEffect(() => {
-        fetchAIConfigs();
         fetchAIUsage();
     }, []);
-
-    const fetchAIConfigs = async () => {
-        try {
-            const res = await apiFetch('/api/ai-brain/configs');
-            const data = await res.json();
-            if (data.success) setApiConfigs(data.configs);
-        } catch (e) { console.error(e); }
-    };
 
     const fetchAIUsage = async () => {
         try {
@@ -61,40 +43,6 @@ export default function AIFailoverView() {
         setIsLogsLoading(false);
     };
 
-    const saveConfig = async () => {
-        try {
-            const res = await apiFetch('/api/ai-brain/configs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(formData)
-            });
-            if (res.ok) {
-                fetchAIConfigs();
-                setIsAdding(false);
-                setFormData({ name: '', provider: 'google', api_key: '', model: 'gemini-2.5-flash-lite', is_primary: false });
-            }
-        } catch (e) { alert('Failed to save API config'); }
-    };
-
-    const togglePrimary = async (id: number) => {
-        try {
-            await apiFetch(`/api/ai-brain/configs/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ is_primary: true })
-            });
-            fetchAIConfigs();
-        } catch (e) { }
-    };
-
-    const deleteConfig = async (id: number) => {
-        if (!confirm('Remove this API key?')) return;
-        try {
-            await apiFetch(`/api/ai-brain/configs/${id}`, { method: 'DELETE' });
-            fetchAIConfigs();
-        } catch (e) { }
-    };
-
     return (
         <div className="space-y-10 pb-20 p-6 overflow-y-auto custom-scrollbar h-full">
             {/* Professional Header */}
@@ -109,102 +57,21 @@ export default function AIFailoverView() {
                     <p className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] pl-1">Multi-API Rotation & Network Health Control</p>
                 </div>
 
-                <div className="flex items-center gap-6">
-                    {/* View Toggle */}
-                    <div className="flex items-center bg-gray-100/50 p-1 rounded-2xl border border-gray-100">
-                        <button 
-                            onClick={() => setViewMode('grid')}
-                            className={`p-2.5 rounded-xl transition-all ${viewMode === 'grid' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-                        >
-                            <LayoutGrid size={18} />
-                        </button>
-                        <button 
-                            onClick={() => setViewMode('list')}
-                            className={`p-2.5 rounded-xl transition-all ${viewMode === 'list' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-                        >
-                            <List size={18} />
-                        </button>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <button 
-                            onClick={() => { fetchAIConfigs(); fetchAIUsage(); }}
-                            className="p-3 bg-white border border-gray-100 rounded-2xl hover:bg-gray-50 transition-all text-gray-400 hover:text-purple-600 shadow-sm"
-                        >
-                            <Activity size={20} />
-                        </button>
-                        <button 
-                            onClick={() => setIsAdding(true)}
-                            className="bg-gray-900 text-white px-8 py-3.5 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-black transition-all shadow-xl active:scale-95 flex items-center gap-2"
-                        >
-                            <Plus size={16} />
-                            Deploy Cluster
-                        </button>
-                    </div>
-                </div>
+                <button
+                    onClick={() => fetchAIUsage()}
+                    className="p-3 bg-white border border-gray-100 rounded-2xl hover:bg-gray-50 transition-all text-gray-400 hover:text-purple-600 shadow-sm"
+                    title="Refresh usage"
+                >
+                    <Activity size={20} />
+                </button>
             </div>
 
             {/* Layout Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-2 space-y-6">
                     
-                    {/* Items Logic */}
-                    <AnimatePresence mode="wait">
-                        {apiConfigs.length > 0 ? (
-                            viewMode === 'grid' ? (
-                                <motion.div 
-                                    key="grid"
-                                    initial={{ opacity: 0, y: 20 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -20 }}
-                                    className="grid grid-cols-1 md:grid-cols-2 gap-6"
-                                >
-                                    {apiConfigs.map(config => (
-                                        <ConfigCard 
-                                            key={config.id} 
-                                            config={config} 
-                                            onSetPrimary={() => togglePrimary(config.id)} 
-                                            onDelete={() => deleteConfig(config.id)} 
-                                            onViewLogs={() => fetchLogsForConfig(config)}
-                                        />
-                                    ))}
-                                </motion.div>
-                            ) : (
-                                <motion.div 
-                                    key="list"
-                                    initial={{ opacity: 0, x: -20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    exit={{ opacity: 0, x: 20 }}
-                                    className="space-y-4"
-                                >
-                                    {/* List Headers */}
-                                    <div className="px-8 flex items-center text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
-                                        <div className="w-[45%]">Cluster Identity</div>
-                                        <div className="w-[20%]">Status</div>
-                                        <div className="w-[15%] text-right pr-10">Lifetime</div>
-                                        <div className="w-[20%] text-right">Actions</div>
-                                    </div>
-                                    {apiConfigs.map(config => (
-                                        <ConfigListRow 
-                                            key={config.id} 
-                                            config={config} 
-                                            onSetPrimary={() => togglePrimary(config.id)} 
-                                            onDelete={() => deleteConfig(config.id)} 
-                                            onViewLogs={() => fetchLogsForConfig(config)}
-                                        />
-                                    ))}
-                                </motion.div>
-                            )
-                        ) : (
-                            <div className="py-32 bg-gray-50/50 rounded-[4rem] border-2 border-dashed border-gray-200 flex flex-col items-center justify-center text-center">
-                                <div className="w-20 h-20 bg-white rounded-[2rem] flex items-center justify-center mb-6 shadow-sm">
-                                    <Cpu size={40} className="text-gray-200" />
-                                </div>
-                                <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">No API Intelligence Found</p>
-                                <p className="text-xs text-gray-400 mt-2 font-medium">Connect external API clusters to enable failover redundancy.</p>
-                            </div>
-                        )}
-                    </AnimatePresence>
+                    {/* AI key pool: add keys from several providers, automatic rotation when a quota ends */}
+                    <AIKeyPool onViewLogs={(k) => fetchLogsForConfig(k)} onChanged={fetchAIUsage} />
                 </div>
 
                 {/* Right Rail: Usage Analytics */}
@@ -227,93 +94,6 @@ export default function AIFailoverView() {
                     </div>
                 </div>
             </div>
-
-            {/* Addition Modal */}
-            <AnimatePresence>
-                {isAdding && (
-                    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-6 bg-gray-900/60 backdrop-blur-sm">
-                        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="bg-white w-full max-w-xl rounded-[3rem] shadow-2xl overflow-hidden">
-                            <div className="p-10 pb-0 flex justify-between items-center">
-                                <div>
-                                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Deploy AI Cluster</h2>
-                                    <p className="text-sm text-gray-500 font-medium">Connect a new API endpoint to the rotation engine.</p>
-                                </div>
-                                <button onClick={() => setIsAdding(false)} className="p-3 hover:bg-gray-50 rounded-2xl transition-all">
-                                    <X size={24} className="text-gray-300" />
-                                </button>
-                            </div>
-                            
-                            <div className="p-10 space-y-6">
-                                <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block pl-1">Display Name</label>
-                                    <input 
-                                        type="text" 
-                                        placeholder="e.g. Gemini Premium Hub"
-                                        value={formData.name} 
-                                        onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                        className="w-full p-4 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 transition-all" 
-                                    />
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block pl-1">Provider</label>
-                                        <select 
-                                            value={formData.provider} 
-                                            onChange={e => setFormData({ ...formData, provider: e.target.value })}
-                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
-                                        >
-                                            <option value="google">Google Gemini</option>
-                                            <option value="openai">OpenAI (Coming Soon)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block pl-1">Model Arch</label>
-                                        <select 
-                                            value={formData.model} 
-                                            onChange={e => setFormData({ ...formData, model: e.target.value })}
-                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
-                                        >
-                                            <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
-                                            <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                                            <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
-                                            <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block pl-1">API Key</label>
-                                    <div className="relative">
-                                        <input 
-                                            type="password" 
-                                            placeholder="Enter key..."
-                                            value={formData.api_key} 
-                                            onChange={e => setFormData({ ...formData, api_key: e.target.value })}
-                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 transition-all pr-12" 
-                                        />
-                                        <Globe className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-300" size={20} />
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-3 p-4 bg-purple-50/50 rounded-[1.5rem] border border-purple-100">
-                                    <input 
-                                        type="checkbox" 
-                                        id="primary"
-                                        checked={formData.is_primary}
-                                        onChange={e => setFormData({ ...formData, is_primary: e.target.checked })}
-                                        className="w-5 h-5 rounded-lg border-purple-200 text-purple-600 focus:ring-purple-500"
-                                    />
-                                    <label htmlFor="primary" className="text-xs font-black text-purple-700 uppercase tracking-widest cursor-pointer select-none">Set as Primary Gateway</label>
-                                </div>
-                                <button 
-                                    onClick={saveConfig}
-                                    className="w-full bg-gray-900 text-white py-5 rounded-[2rem] font-black text-sm uppercase tracking-[0.2em] shadow-xl shadow-gray-200 hover:bg-black transition-all active:scale-95"
-                                >
-                                    Activate Cluster
-                                </button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
 
             {/* Logs Modal */}
             <AnimatePresence>
@@ -400,95 +180,6 @@ export default function AIFailoverView() {
                     </div>
                 )}
             </AnimatePresence>
-        </div>
-    );
-}
-
-function ConfigCard({ config, onSetPrimary, onDelete, onViewLogs }: { config: any, onSetPrimary: () => void, onDelete: () => void, onViewLogs: () => void }) {
-    return (
-        <div className={`group relative bg-white p-8 rounded-[3rem] border transition-all duration-500 hover:shadow-2xl hover:shadow-purple-500/5 ${config.is_primary ? 'border-purple-200 shadow-xl shadow-purple-500/5' : 'border-gray-100 shadow-sm'}`}>
-            {config.is_primary && (
-                <div className="absolute top-0 right-10 -translate-y-1/2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-5 py-1.5 rounded-full text-[8px] font-black uppercase tracking-[0.2em] shadow-lg">
-                    Primary Gateway
-                </div>
-            )}
-            
-            <div className="flex justify-between items-start mb-6">
-                <div className={`p-4 rounded-2xl transition-all duration-500 ${config.is_primary ? 'bg-purple-600 text-white shadow-lg shadow-purple-200' : 'bg-gray-50 text-gray-400 group-hover:bg-purple-50 group-hover:text-purple-400'}`}>
-                    <Cpu size={24} />
-                </div>
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                    <button onClick={onViewLogs} className="p-2.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all" title="View Audit Logs"><History size={18} /></button>
-                    {!config.is_primary && (
-                        <button onClick={onSetPrimary} className="p-2.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all" title="Promote to Primary"><ArrowRight size={18} /></button>
-                    )}
-                    <button onClick={onDelete} className="p-2.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"><Trash2 size={18} /></button>
-                </div>
-            </div>
-
-            <h4 className="text-lg font-black text-gray-900 mb-1 tracking-tight">{config.name}</h4>
-            <div className="flex items-center gap-2 mb-6">
-                <span className={`w-2 h-2 rounded-full ${config.status === 'active' ? 'bg-emerald-400 animate-pulse' : config.status === 'limit_exceeded' ? 'bg-orange-400' : 'bg-rose-400'}`} />
-                <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">
-                    {config.provider}: {config.model}
-                </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-100">
-                <div className="space-y-0.5">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Lifetime Hits</p>
-                    <p className="text-sm font-black text-gray-900">{config.usage_count || 0}</p>
-                </div>
-                <div className="space-y-0.5">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Current State</p>
-                    <p className={`text-sm font-black uppercase tracking-widest ${config.status === 'active' ? 'text-emerald-600' : 'text-rose-500'}`}>{config.status}</p>
-                </div>
-            </div>
-
-            {config.last_error && config.status !== 'active' && (
-                <div className="mt-4 p-3 bg-rose-50 rounded-xl border border-rose-100 text-[10px] text-rose-600 font-medium italic">
-                    ⚠️ {config.last_error.substring(0, 80)}...
-                </div>
-            )}
-        </div>
-    );
-}
-
-function ConfigListRow({ config, onSetPrimary, onDelete, onViewLogs }: { config: any, onSetPrimary: () => void, onDelete: () => void, onViewLogs: () => void }) {
-    return (
-        <div className={`group relative bg-white p-6 rounded-3xl border transition-all duration-500 flex items-center hover:shadow-xl hover:shadow-purple-500/5 ${config.is_primary ? 'border-purple-200' : 'border-gray-100 shadow-sm'}`}>
-            <div className="w-[45%] flex items-center gap-4">
-                <div className={`p-3 rounded-xl transition-all duration-500 ${config.is_primary ? 'bg-purple-600 text-white' : 'bg-gray-50 text-gray-400 group-hover:bg-purple-50 group-hover:text-purple-400'}`}>
-                    <Cpu size={20} />
-                </div>
-                 <div>
-                    <h4 className="text-sm font-black text-gray-900 tracking-tight flex items-center gap-2">
-                        {config.name}
-                        {config.is_primary && <span className="text-[7px] bg-purple-600 text-white px-2 py-0.5 rounded-full uppercase tracking-widest">Primary</span>}
-                    </h4>
-                    <p className="text-[9px] text-gray-400 font-black uppercase tracking-widest">{config.provider}: {config.model}</p>
-                </div>
-            </div>
-            
-            <div className="w-[20%]">
-                <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${config.status === 'active' ? 'bg-emerald-400 animate-pulse' : config.status === 'limit_exceeded' ? 'bg-orange-400' : 'bg-rose-400'}`} />
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${config.status === 'active' ? 'text-emerald-600' : 'text-rose-500'}`}>{config.status}</span>
-                </div>
-            </div>
-
-            <div className="w-[15%] text-right pr-10">
-                <p className="text-sm font-black text-gray-900">{config.usage_count || 0}</p>
-                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Total Hits</p>
-            </div>
-
-            <div className="w-[20%] flex justify-end gap-2 pr-2">
-                <button onClick={onViewLogs} className="p-2.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all" title="View Audit Logs"><History size={18} /></button>
-                {!config.is_primary && (
-                    <button onClick={onSetPrimary} className="p-2.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all" title="Promote to Primary"><ArrowRight size={18} /></button>
-                )}
-                <button onClick={onDelete} className="p-2.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"><Trash2 size={18} /></button>
-            </div>
         </div>
     );
 }

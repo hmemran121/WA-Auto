@@ -1,4 +1,4 @@
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+// Gemini and other providers are created by core/ai/providers.js (AI key pool)
 const db = require('./db');
 require('dotenv').config();
 
@@ -53,32 +53,9 @@ function extractIntelRobust(text) {
     return null;
 }
 
-/**
- * Intelligent Brain Manager
- * Fetches an active API key, handles failover if needed.
- */
-const getBrain = async () => {
-    try {
-        const configs = await db.getActiveAIConfigs();
-        if (!configs || configs.length === 0) {
-            console.warn("[Brain] No active configs in DB. Using .env fallback.");
-            if (process.env.GEMINI_API_KEY) {
-                return [{
-                    id: null,
-                    name: 'Environment Key',
-                    api_key: process.env.GEMINI_API_KEY,
-                    model: 'gemini-2.5-flash-lite',
-                    provider: 'google'
-                }];
-            }
-            throw new Error("No AI API configurations available.");
-        }
-        return configs;
-    } catch (e) {
-        console.error("[Brain] Error fetching configs:", e);
-        throw e;
-    }
-};
+// Key selection, rotation and quota rests: core/ai/pool.js (the AI key pool, 2026-12-03)
+const aiPool = require('./core/ai/pool');
+const { classifyError } = require('./core/ai/providers');
 
 /**
  * Logs detailed metrics after AI call
@@ -125,99 +102,59 @@ const handleLogging = async (config, purpose, result, latency) => {
 };
 
 /**
- * Utility for retrying transient network/API errors with exponential backoff
+ * Retries one key on a transient network / 503 error (short backoff). Quota and auth errors are not retried
+ * here: the pool moves on to the next key instead of burning more of the exhausted quota.
  */
-const withRetry = async (fn, maxRetries = 4, initialDelay = 1500) => {
+const withRetry = async (fn, maxRetries = 2, initialDelay = 1500) => {
     let lastError;
     for (let i = 0; i < maxRetries; i++) {
         try {
             return await fn();
         } catch (e) {
             lastError = e;
-            const msg = e.message || '';
-            const isRetryable = 
-                msg.includes('fetch failed') || 
-                msg.includes('ECONNRESET') || 
-                msg.includes('network') ||
-                msg.includes('503') || 
-                msg.includes('Service Unavailable') ||
-                msg.includes('429') || 
-                msg.includes('QUOTA');
-
-            if (!isRetryable) throw e; // Non-retryable errors are handled by Failover logic
-            
-            // For 503/Service Unavailable, we use a more aggressive backoff
-            const isHighDemand = msg.includes('503') || msg.includes('Service Unavailable');
-            const baseDelay = isHighDemand ? 3000 : initialDelay;
-            const delay = baseDelay * Math.pow(2, i);
-            
-            console.warn(`[AI-Retry] Transient error detected (${isHighDemand ? '503 High Demand' : 'Network/Quota'}). Retrying in ${delay}ms... (Attempt ${i + 1}/${maxRetries})`);
-            await new Promise(r => setTimeout(r, delay));
+            if (classifyError(e) !== 'transient' || i === maxRetries - 1) throw e;
+            const delay = initialDelay * Math.pow(2, i);
+            console.warn(`[AI-Retry] Transient error (${String(e.message || '').slice(0, 80)}). Retrying in ${delay}ms... (Attempt ${i + 1}/${maxRetries})`);
+            await new Promise((r) => setTimeout(r, delay));
         }
     }
     throw lastError;
 };
 
 /**
- * Execute AI Task with intelligent failover and network retries
+ * Runs an AI task on the key pool: the first usable key is tried; when its quota is used up it rests until
+ * the quota returns and the next key takes over (core/ai/pool.js). A key that cannot read the input (audio
+ * on a text-only model) is skipped. Resolves the task's finalOutput.
  */
 const executeAITask = async (taskName, logicFn) => {
-    const configs = await getBrain();
+    const configs = await aiPool.candidates();
+    if (!configs.length) throw new Error('No AI API configurations available (all keys are resting or disabled).');
     let lastError = null;
-    const startTime = Date.now();
+    const skipped = [];
 
     for (const config of configs) {
+        const startTime = Date.now();
         try {
-            const genAI = new GoogleGenerativeAI(config.api_key);
-            const model = genAI.getGenerativeModel({ model: config.model || "gemini-2.5-flash-lite" });
-            
-            // Wrap the logic in a specialized retry handler for each config
+            const model = aiPool.modelFor(config);
             const result = await withRetry(() => logicFn(model, config));
-            
-            const latency = Date.now() - startTime;
-
-            // Handle usage logging (Background)
-            handleLogging(config, taskName, result, latency).catch(e => console.error("[Logging Error]", e));
-
-            // If failover happened and was successful, make this the primary
-            if (config.id && configs[0].id !== config.id) {
-                console.log(`[Brain] Failover successful. Promoting ${config.name} to Primary.`);
-                await db.updateAIConfig(config.id, { is_primary: 1 });
-            }
-
+            // awaited: round-robin reads last_used_at for the very next task
+            await aiPool.onSuccess(config).catch((e) => console.error('[Brain] Could not record success:', e.message));
+            handleLogging(config, taskName, result, Date.now() - startTime).catch((e) => console.error('[Logging Error]', e));
             console.log(`[Brain] Task "${taskName}" completed successfully via ${config.name}.`);
             return result.finalOutput;
         } catch (e) {
             lastError = e;
-            const msg = e.message || '';
-            console.error(`[Brain] Task "${taskName}" failed with ${config.name}: ${msg}`);
-            
-            // Intelligent Status Management:
-            // Don't mark as 'error' if it's just a transient service issue
-            if (config.id) {
-                const isQuota = msg.includes('429') || msg.includes('QUOTA') || msg.includes('rate limit');
-                const isTransient = msg.includes('503') || msg.includes('Service Unavailable') || msg.includes('high demand');
-                const isAuth = msg.includes('401') || msg.includes('API_KEY_INVALID') || msg.includes('key not found');
-
-                if (isAuth) {
-                    console.error(`[Brain] ❌ Authentication failure for ${config.name}. Disabling key.`);
-                    db.setAIConfigStatus(config.id, 'error', `Auth Failure: ${msg}`);
-                } else if (isQuota) {
-                    console.warn(`[Brain] ⛔ Quota exceeded for ${config.name}. Marking as limit exceeded.`);
-                    db.setAIConfigStatus(config.id, 'limit_exceeded', `Quota hit: ${msg}`);
-                } else if (!isTransient) {
-                    // Only mark as general error if it's NOT a transient 503 issue
-                    console.error(`[Brain] ❌ Unexpected error for ${config.name}. Marking as error.`);
-                    db.setAIConfigStatus(config.id, 'error', msg);
-                } else {
-                    console.log(`[Brain] ⏳ Transient issue (503) for ${config.name}. Skipping without disabling.`);
-                }
-            }
-            
-            continue;
+            const kind = await aiPool.onFailure(config, e).catch(() => classifyError(e));
+            if (kind === 'unsupported') { skipped.push(config.name); continue; }
+            const msg = String(e.message || '').replace(/\s+/g, ' ').slice(0, 160);
+            const note = kind === 'quota' ? 'quota used up, resting it and switching key' : kind === 'auth' ? 'key rejected, disabled' : `${kind} error, switching key`;
+            console.warn(`[Brain] Task "${taskName}" failed with ${config.name} (${note}): ${msg}`);
         }
     }
 
+    if (!lastError || classifyError(lastError) === 'unsupported') {
+        throw new Error(`AI System Exhausted. No key can read this input (skipped: ${skipped.join(', ') || 'none'}).`);
+    }
     throw new Error(`AI System Exhausted. All retries failed. Last Error: ${lastError?.message}`);
 };
 

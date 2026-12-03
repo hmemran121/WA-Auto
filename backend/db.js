@@ -4,6 +4,7 @@ const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
 const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
+const aiConfigsRepo = require('./core/repositories/ai-configs');
 const messagesRepo = require('./core/repositories/messages');
 const outboxRepo = require('./core/repositories/outbox');
 const aiQueueRepo = require('./core/repositories/ai-queue');
@@ -1255,14 +1256,7 @@ const dbUtils = {
     },
 
     // --- New AI API Management Methods ---
-    getAIConfigs: () => {
-        return new Promise((resolve, reject) => {
-            db.all("SELECT * FROM ai_api_configs ORDER BY is_primary DESC, id ASC", (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getAIConfigs: aiConfigsRepo.getAIConfigs,
 
     getAIConfigLogs: (configId, limit = 50, offset = 0) => {
         return new Promise((resolve, reject) => {
@@ -1284,74 +1278,15 @@ const dbUtils = {
         });
     },
 
-    addAIConfig: (data) => {
-        return new Promise((resolve, reject) => {
-            const { name, provider, api_key, model, is_primary } = data;
-            db.run(`
-                INSERT INTO ai_api_configs (name, provider, api_key, model, is_primary)
-                VALUES (?, ?, ?, ?, ?)
-            `, [name, provider || 'google', api_key, model || 'gemini-2.5-flash-lite', is_primary ? 1 : 0], function(err) {
-                if (err) reject(err);
-                else {
-                    if (is_primary) {
-                        // Set others to not primary
-                        db.run("UPDATE ai_api_configs SET is_primary = 0 WHERE id != ?", [this.lastID]);
-                    }
-                    resolve({ id: this.lastID });
-                }
-            });
-        });
-    },
+    addAIConfig: aiConfigsRepo.addAIConfig,
 
-    updateAIConfig: (id, data) => {
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-            Object.entries(data).forEach(([key, val]) => {
-                if (['name', 'provider', 'api_key', 'model', 'status', 'is_primary', 'usage_count'].includes(key)) {
-                    fields.push(`${key} = ?`);
-                    params.push(key === 'is_primary' ? (val ? 1 : 0) : val);
-                }
-            });
-            params.push(id);
-            db.run(`UPDATE ai_api_configs SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, params, function(err) {
-                if (err) reject(err);
-                else {
-                    if (data.is_primary) {
-                        db.run("UPDATE ai_api_configs SET is_primary = 0 WHERE id != ?", [id]);
-                    }
-                    resolve({ success: true });
-                }
-            });
-        });
-    },
+    updateAIConfig: aiConfigsRepo.updateAIConfig,
 
-    deleteAIConfig: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run("DELETE FROM ai_api_configs WHERE id = ?", [id], function(err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
+    deleteAIConfig: aiConfigsRepo.deleteAIConfig,
 
-    getActiveAIConfigs: () => {
-        return new Promise((resolve, reject) => {
-            db.all("SELECT * FROM ai_api_configs WHERE status = 'active' ORDER BY is_primary DESC, id ASC", (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getActiveAIConfigs: aiConfigsRepo.getActiveAIConfigs,
 
-    setAIConfigStatus: (id, status, error = null) => {
-        return new Promise((resolve, reject) => {
-            db.run("UPDATE ai_api_configs SET status = ?, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [status, error, id], function(err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
+    setAIConfigStatus: aiConfigsRepo.setAIConfigStatus,
 
     getAIUsageStats: (days = 7) => {
         return new Promise((resolve, reject) => {
@@ -1848,16 +1783,7 @@ const dbUtils = {
 
     resetStaleOutbox: outboxRepo.resetStaleOutbox,
 
-    resetStaleAIConfigs: () => {
-        return new Promise((resolve, reject) => {
-            // Automatically re-enable 'error' or 'limit_exceeded' configs to try again
-            // We only do this for statuses that might be temporary
-            db.run(`UPDATE ai_api_configs SET status = 'active' WHERE status IN ('limit_exceeded', 'error')`, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    resetStaleAIConfigs: aiConfigsRepo.resetStaleAIConfigs,
 
     // AI Generation Queue Helpers
     addAIRetryTask: aiQueueRepo.addAIRetryTask,

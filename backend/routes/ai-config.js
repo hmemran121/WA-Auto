@@ -7,41 +7,115 @@
 module.exports = function register(app, ctx) {
     const { Server, aiService, db, execSync, vectorService, } = ctx;
 
-    // --- AI API Configuration Endpoints ---
+    // --- AI key pool (owner only: ai.config) -------------------------------------------------
+    // Keys from several providers; the hub uses one until its quota ends, rests it and moves on to the next
+    // (core/ai/pool.js). The full api_key never leaves the server: lists show "abcd••••wxyz".
+    const { PROVIDERS, CAPABILITIES, maskKey } = require('../core/ai/providers');
+    const aiPool = require('../core/ai/pool');
+    const aiConfigs = require('../core/repositories/ai-configs');
+    const settingsRepo = require('../core/repositories/settings');
+
+    const publicConfig = (c) => {
+        const now = Date.now();
+        const restingUntil = c.cooldown_until && new Date(c.cooldown_until).getTime() > now ? c.cooldown_until : null;
+        return {
+            id: c.id, name: c.name, provider: c.provider, model: c.model, base_url: c.base_url,
+            capabilities: c.capabilities || ['text'], priority: c.priority, is_primary: c.is_primary,
+            status: c.status, state: c.status !== 'active' ? 'disabled' : restingUntil ? 'resting' : 'ready',
+            resting_until: restingUntil, last_error: c.last_error, last_used_at: c.last_used_at, last_ok_at: c.last_ok_at,
+            usage_count: c.usage_count, success_count: c.success_count, failure_count: c.failure_count,
+            api_key_masked: maskKey(c.api_key), created_at: c.created_at,
+        };
+    };
+    /** Known capabilities only; null when none is left (the caller then uses the provider's defaults). */
+    const cleanCaps = (caps) => {
+        const list = Array.isArray(caps) ? [...new Set(caps.filter((x) => CAPABILITIES.includes(x)))] : [];
+        return list.length ? list : null;
+    };
+    const fail = (res, err, status = 500) => res.status(status).json({ success: false, error: err.message || String(err) });
+
     app.get('/api/ai-brain/configs', async (req, res) => {
         try {
-            const configs = await db.getAIConfigs();
-            res.json({ success: true, configs });
-        } catch (err) {
-            res.status(500).json({ success: false, error: err.message });
-        }
+            const configs = (await aiConfigs.getAIConfigs()).map(publicConfig);
+            const mode = (await settingsRepo.getSetting('ai_rotation_mode')) === 'round_robin' ? 'round_robin' : 'failover';
+            res.json({ success: true, configs, env: aiPool.envStatus(), rotation_mode: mode });
+        } catch (err) { fail(res, err); }
+    });
+
+    app.get('/api/ai-brain/configs/providers', (req, res) => {
+        res.json({ success: true, providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, ...p })), capabilities: CAPABILITIES });
     });
 
     app.post('/api/ai-brain/configs', async (req, res) => {
         try {
-            const result = await db.addAIConfig(req.body);
+            const body = req.body || {};
+            const provider = PROVIDERS[body.provider] ? body.provider : 'google';
+            const preset = PROVIDERS[provider];
+            const apiKey = String(body.api_key || '').trim();
+            if (!apiKey) return fail(res, new Error('API key is required'), 400);
+            const baseUrl = String(body.base_url || preset.baseUrl || '').trim() || null;
+            if (preset.kind === 'openai' && !baseUrl) return fail(res, new Error('An API address (base URL) is required for this provider'), 400);
+            const result = await aiConfigs.addAIConfig({
+                name: String(body.name || '').trim() || `${preset.label} ${maskKey(apiKey)}`,
+                provider, api_key: apiKey,
+                model: String(body.model || preset.defaultModel || '').trim(),
+                base_url: preset.kind === 'google' ? null : baseUrl,
+                capabilities: cleanCaps(body.capabilities) || preset.capabilities,
+                priority: Number.isFinite(Number(body.priority)) ? Number(body.priority) : 100,
+                is_primary: !!body.is_primary,
+            });
             res.json({ success: true, id: result.id });
-        } catch (err) {
-            res.status(500).json({ success: false, error: err.message });
-        }
+        } catch (err) { fail(res, err); }
+    });
+
+    app.put('/api/ai-brain/configs/rotation', async (req, res) => {
+        try {
+            const mode = req.body && req.body.mode === 'round_robin' ? 'round_robin' : 'failover';
+            await settingsRepo.setSetting('ai_rotation_mode', mode);
+            res.json({ success: true, rotation_mode: mode });
+        } catch (err) { fail(res, err); }
+    });
+
+    app.put('/api/ai-brain/configs/reorder', async (req, res) => {
+        try {
+            const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : [];
+            await aiConfigs.reorderAIConfigs(ids);
+            res.json({ success: true });
+        } catch (err) { fail(res, err); }
     });
 
     app.put('/api/ai-brain/configs/:id', async (req, res) => {
         try {
-            await db.updateAIConfig(req.params.id, req.body);
+            const body = { ...(req.body || {}) };
+            if (body.capabilities !== undefined) body.capabilities = cleanCaps(body.capabilities) || ['text'];
+            await aiConfigs.updateAIConfig(req.params.id, body);
             res.json({ success: true });
-        } catch (err) {
-            res.status(500).json({ success: false, error: err.message });
-        }
+        } catch (err) { fail(res, err); }
     });
 
     app.delete('/api/ai-brain/configs/:id', async (req, res) => {
         try {
-            await db.deleteAIConfig(req.params.id);
+            await aiConfigs.deleteAIConfig(req.params.id);
             res.json({ success: true });
-        } catch (err) {
-            res.status(500).json({ success: false, error: err.message });
-        }
+        } catch (err) { fail(res, err); }
+    });
+
+    /** One tiny call through this key only ("text" or "image"). */
+    app.post('/api/ai-brain/configs/:id/test', async (req, res) => {
+        try {
+            const config = await aiConfigs.getAIConfigById(req.params.id);
+            if (!config) return fail(res, new Error('Key not found'), 404);
+            const kind = req.body && req.body.kind === 'image' ? 'image' : 'text';
+            res.json({ success: true, kind, ...(await aiPool.testConfig(config, kind)) });
+        } catch (err) { fail(res, err); }
+    });
+
+    /** Active again now: no rest, no error. */
+    app.post('/api/ai-brain/configs/:id/reset', async (req, res) => {
+        try {
+            const out = await aiConfigs.resetAIConfig(req.params.id);
+            res.json({ success: true, changes: out.changes });
+        } catch (err) { fail(res, err); }
     });
 
     app.get('/api/ai-brain/configs/:id/logs', async (req, res) => {
