@@ -20,6 +20,7 @@ export interface TemplateOption {
     category?: string;
     media_path?: string;
     media_type?: string;
+    attachments?: { url: string; type?: string | null; name?: string | null }[];
 }
 
 export interface ScheduledCampaign {

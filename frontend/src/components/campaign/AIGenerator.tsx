@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, ChevronDown, Users, User, Wand2, MessageSquare, Send, Clock, Loader2, CheckCircle, Info, X, Settings2, Activity } from 'lucide-react';
+import {
+    Sparkles, ChevronDown, Users, User, Wand2, MessageSquare, Send, Clock, Loader2, CheckCircle, X, Settings2, Plus,
+    Calendar, Gauge, ShieldCheck, Rocket, Smartphone, Braces, RefreshCw, Copy,
+} from 'lucide-react';
 import { Contact, Group } from './types';
 import PremiumSelect from '../common/PremiumSelect';
 import PremiumDateTimePicker from '../common/PremiumDateTimePicker';
-import { Calendar } from 'lucide-react';
 import { generateDynamicMessage } from '../../services/aiService';
 import { Socket } from 'socket.io-client';
 import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
 import { apiFetch } from '../../services/apiClient';
+import CampaignAudienceOptions, { CampaignPolicyOverride } from './CampaignAudienceOptions';
+import { StepCard, Seg, Switch } from './CampaignFormUi';
 
 interface AIGeneratorProps {
     showAiPanel: boolean;
@@ -21,919 +25,571 @@ interface AIGeneratorProps {
     socket: Socket | null;
 }
 
+const TONES = ['Friendly', 'Professional', 'Exciting', 'Urgent'];
+const LANGUAGES = [{ id: 'Bengali', label: 'বাংলা' }, { id: 'English', label: 'English' }, { id: 'Banglish (Bengali in English letters)', label: 'Banglish' }];
+const LENGTHS = [{ id: 'short', label: 'Short', hint: 'at most 2 short sentences' }, { id: 'medium', label: 'Medium', hint: 'about 3–4 sentences' }, { id: 'long', label: 'Detailed', hint: 'up to 6 sentences with the key details' }];
+const IDEAS = [
+    { label: 'New offer', text: 'Announce a limited-time discount on fresh fish this week and invite them to reply to order.' },
+    { label: 'Back in stock', text: 'Tell them a popular item (e.g. hilsa) is back in stock and quantities are limited.' },
+    { label: 'Festival greeting', text: 'Send a warm festival greeting and mention pre-orders for home delivery are open.' },
+    { label: 'Win back', text: 'Reach out to a customer who has not ordered for a while, say we miss them and offer a small welcome-back discount.' },
+    { label: 'Thank you', text: 'Thank them for being a loyal customer and ask for quick feedback on their last order.' },
+];
+const VARS = ['name', 'first_name', 'city', 'company'];
+
+/**
+ * Campaign page › New campaign › AI-written: describe the goal, the AI drafts versions, you pick and edit one,
+ * then it is sent like any campaign — through the server campaign engine (blocklist, STOP, daily limit, campaign
+ * rules, tracking report; keeps going if the browser closes) — now or on a schedule.
+ */
 const AIGenerator: React.FC<AIGeneratorProps> = ({
-    showAiPanel, setShowAiPanel, contacts, groups, isConnected, socket, embedded = false
+    showAiPanel, setShowAiPanel, contacts, groups, isConnected, embedded = false,
 }) => {
-    const [selectedContactId, setSelectedContactId] = useState('');
-    const [selectedGroupId, setSelectedGroupId] = useState('');
-    const [campaignMode, setCampaignMode] = useState<'single' | 'group'>('single');
+    // brief + drafts
     const [context, setContext] = useState('');
     const [tone, setTone] = useState('Friendly');
-    const [language, setLanguage] = useState('English');
+    const [language, setLanguage] = useState('Bengali');
+    const [length, setLength] = useState('medium');
+    const [drafts, setDrafts] = useState<string[]>([]);
     const [message, setMessage] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
-    const [isSending, setIsSending] = useState(false);
-    const [progress, setProgress] = useState({ current: 0, total: 0 });
-    const [success, setSuccess] = useState(false);
+    // audience
+    const [campaignMode, setCampaignMode] = useState<'single' | 'group'>('group');
+    const [selectedContactId, setSelectedContactId] = useState('');
+    const [selectedGroupId, setSelectedGroupId] = useState('');
+    // timing / speed / windows
     const [sendMode, setSendMode] = useState<'now' | 'schedule'>('now');
     const [scheduledAt, setScheduledAt] = useState('');
-    const [campaignName, setCampaignName] = useState('');
-    const [isScheduling, setIsScheduling] = useState(false);
-    const [scheduleSuccess, setScheduleSuccess] = useState(false);
     const [showDatePicker, setShowDatePicker] = useState(false);
-    const [customMinDelay, setCustomMinDelay] = useState<string>('');
-    const [customMaxDelay, setCustomMaxDelay] = useState<string>('');
+    const [showJitterOverrides, setShowJitterOverrides] = useState(false);
     const [advancedSpeedMode, setAdvancedSpeedMode] = useState(false);
     const [aiWaitSeconds, setAiWaitSeconds] = useState(30);
-    const [showJitterOverrides, setShowJitterOverrides] = useState(false);
-    const [campaignWindows, setCampaignWindows] = useState<{ start: string, end: string }[]>([]);
-
-    const [globalSettings, setGlobalSettings] = useState<any>({});
-    const [pendingSafetyPopup, setPendingSafetyPopup] = useState<{ title: string, reason: string } | null>(null);
-    const [showWindowOverrides, setShowWindowOverrides] = useState(false);
+    const [customMinDelay, setCustomMinDelay] = useState('');
+    const [customMaxDelay, setCustomMaxDelay] = useState('');
+    const [campaignWindows, setCampaignWindows] = useState<{ start: string; end: string }[]>([]);
     const [respectExecutionWindows, setRespectExecutionWindows] = useState(true);
-    const [activeWindowPicker, setActiveWindowPicker] = useState<{ idx: number, field: 'start' | 'end' } | null>(null);
+    const [showWindowOverrides, setShowWindowOverrides] = useState(false);
+    const [activeWindowPicker, setActiveWindowPicker] = useState<{ idx: number; field: 'start' | 'end' } | null>(null);
+    const [globalSettings, setGlobalSettings] = useState<any>({});
+    // rules + launch
+    const [campaignPolicy, setCampaignPolicy] = useState<CampaignPolicyOverride | null>(null);
+    const [followupSequenceId, setFollowupSequenceId] = useState<number | null>(null);
+    const [campaignName, setCampaignName] = useState('');
+    const [isSending, setIsSending] = useState(false);
+    const [isScheduling, setIsScheduling] = useState(false);
+    const [done, setDone] = useState<'sent' | 'scheduled' | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const editorRef = useRef<HTMLTextAreaElement>(null);
 
-    // Initial sync of local speed states from global settings
-    React.useEffect(() => {
-        if (globalSettings.scheduler_delay_min_ms && globalSettings.scheduler_delay_max_ms) {
-            const minV = parseInt(globalSettings.scheduler_delay_min_ms) / 1000;
-            const maxV = parseInt(globalSettings.scheduler_delay_max_ms) / 1000;
-            const avgV = Math.round((minV + maxV) / 2);
-            setAiWaitSeconds(avgV);
-            if (!customMinDelay) setCustomMinDelay(minV.toString());
-            if (!customMaxDelay) setCustomMaxDelay(maxV.toString());
-        }
-    }, [globalSettings.scheduler_delay_min_ms, globalSettings.scheduler_delay_max_ms]);
-    const stopRef = React.useRef(false);
+    const open = embedded || showAiPanel;
+
+    useEffect(() => {
+        if (!open) return;
+        apiFetch('/api/settings').then((r) => r.json()).then((data) => {
+            if (!data.success) return;
+            const st = data.settings || {};
+            setGlobalSettings(st);
+            if (st.execution_windows) setCampaignWindows((w) => (w.length ? w : JSON.parse(st.execution_windows)));
+            if (st.scheduler_delay_min_ms && st.scheduler_delay_max_ms) {
+                const minV = parseInt(st.scheduler_delay_min_ms) / 1000;
+                const maxV = parseInt(st.scheduler_delay_max_ms) / 1000;
+                setAiWaitSeconds(Math.round((minV + maxV) / 2));
+                setCustomMinDelay((v) => v || String(minV));
+                setCustomMaxDelay((v) => v || String(maxV));
+            }
+        }).catch((err) => console.error('Failed to load settings:', err));
+    }, [open]);
+
     const isWindowsActive = respectExecutionWindows && globalSettings.enable_windows === 'true';
-    const isInsideActiveWindow = isWindowsActive ? isCurrentlyInsideActiveWindow(
-        campaignWindows,
-        globalSettings.enable_windows,
-        parseInt(globalSettings.timezone_offset || '0', 10)
-    ) : false;
-
+    const isInsideActiveWindow = isWindowsActive
+        ? isCurrentlyInsideActiveWindow(campaignWindows, globalSettings.enable_windows, parseInt(globalSettings.timezone_offset || '0', 10))
+        : false;
     const formatTime12h = (t: string) => {
         if (!t) return '--:--';
         const [h, m] = t.split(':');
         const hours = parseInt(h);
-        const ampm = hours >= 12 ? 'PM' : 'AM';
-        const h12 = hours % 12 || 12;
-        return `${h12}:${m} ${ampm}`;
+        return `${hours % 12 || 12}:${m} ${hours >= 12 ? 'PM' : 'AM'}`;
     };
 
-    React.useEffect(() => {
-        if (showAiPanel) {
-            apiFetch('/api/settings')
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        setGlobalSettings(data.settings || {});
-                        if (data.settings?.execution_windows && campaignWindows.length === 0) {
-                            setCampaignWindows(JSON.parse(data.settings.execution_windows));
-                        }
-                    }
-                })
-                .catch(err => console.error('Failed to load global settings:', err));
-        }
-    }, [showAiPanel]);
+    const targetGroup = groups.find((g: any) => String(g.id) === String(selectedGroupId)) as any;
+    const targetContact = contacts.find((c) => String(c.id) === String(selectedContactId));
+    const audienceCount = campaignMode === 'single' ? (targetContact ? 1 : 0) : (targetGroup?.contactCount || 0);
+    const hasTarget = campaignMode === 'single' ? !!targetContact : !!targetGroup;
 
-    const handleGenerate = async () => {
-        let targetName = 'Customer';
-        if (campaignMode === 'single') {
-            const contact = contacts.find(c => c.id === selectedContactId);
-            if (contact) targetName = contact.name;
-        } else {
-            targetName = 'Valued Customer';
-        }
-        if (!context) return;
-        setIsGenerating(true);
-        const generatedText = await generateDynamicMessage(targetName, context, { tone, language });
-        setMessage(generatedText);
+    // ── AI drafts ────────────────────────────────────────────────────────────────────────────
+    const generate = async () => {
+        if (!context.trim()) return;
+        setIsGenerating(true); setError(null);
+        const who = campaignMode === 'single' && targetContact
+            ? targetContact.name
+            : 'a customer (write {{name}} exactly where the customer\'s name goes, it is filled in for each person)';
+        const len = LENGTHS.find((l) => l.id === length)?.hint || '';
+        const versionHint = drafts.length ? ' Write a different version from before (other wording and opening).' : '';
+        const raw = await generateDynamicMessage(who, `${context.trim()} Length: ${len}.${versionHint}`, { tone, language });
+        // AI sometimes writes {{"name"}} or {{ Name }}: normalise to the exact {{name}} the backend fills in
+        const text = raw.replace(/\{\{\s*["'`]?\s*([a-zA-Z_]+)\s*["'`]?\s*\}\}/g, (_m, v: string) => `{{${v.toLowerCase()}}}`);
         setIsGenerating(false);
+        if (/^(Could not generate|Failed to generate|Error generating)/.test(text)) { setError(text); return; }
+        setDrafts((d) => [text, ...d].slice(0, 4));
+        setMessage(text);
     };
 
-    const handleSend = async () => {
-        if (!isConnected || !message) return;
+    const insertVariable = (v: string) => {
+        const el = editorRef.current;
+        const token = `{{${v}}}`;
+        if (!el) { setMessage((m) => m + token); return; }
+        const start = el.selectionStart ?? message.length;
+        const end = el.selectionEnd ?? message.length;
+        setMessage(message.slice(0, start) + token + message.slice(end));
+        requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + token.length, start + token.length); });
+    };
 
-        // 🛡️ Global Safety Check
-        if (globalSettings.enable_jitter === 'false' || globalSettings.enable_windows === 'false') {
-            const missing = [];
-            if (globalSettings.enable_jitter === 'false') missing.push("Human Jitter");
-            if (globalSettings.enable_windows === 'false') missing.push("Safety Windows");
-
-            if (!confirm(`Warning: The following safety features are disabled globally: ${missing.join(", ")}. Sending now is HIGH RISK. Do you want to proceed?`)) {
-                return;
-            }
+    // ── sending ──────────────────────────────────────────────────────────────────────────────
+    const delays = () => {
+        if (!showJitterOverrides) return { delayMin: undefined, delayMax: undefined };
+        if (advancedSpeedMode) {
+            return {
+                delayMin: customMinDelay ? parseInt(customMinDelay) * 1000 : undefined,
+                delayMax: customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined,
+            };
         }
+        return { delayMin: Math.max(1000, (aiWaitSeconds - 5) * 1000), delayMax: (aiWaitSeconds + 5) * 1000 };
+    };
 
-        let targets: Contact[] = [];
-        if (campaignMode === 'single') {
-            const contact = contacts.find(c => c.id === selectedContactId);
-            if (contact) targets = [contact];
-        } else if (selectedGroupId) {
-            try {
-                const res = await apiFetch(`/api/groups/${selectedGroupId}/contacts`);
-                const data = await res.json();
-                targets = data.map((c: any) => ({ id: c.id.toString(), name: c.name, phone: c.number }));
-            } catch (err) {
-                console.error('Failed to fetch group contacts:', err);
-                return;
-            }
-        }
+    const safetyConfirmed = (what: string) => {
+        if (globalSettings.enable_jitter !== 'false' && globalSettings.enable_windows !== 'false') return true;
+        const missing = [globalSettings.enable_jitter === 'false' && 'Human Jitter', globalSettings.enable_windows === 'false' && 'Safety Windows'].filter(Boolean);
+        return confirm(`Warning: these safety features are off in Settings: ${missing.join(', ')}. ${what} now is high risk. Continue?`);
+    };
 
-        if (targets.length === 0) return;
-        setIsSending(true);
-        setProgress({ current: 0, total: targets.length });
-        stopRef.current = false;
-
-        for (let i = 0; i < targets.length; i++) {
-            if (stopRef.current) break;
-            const contact = targets[i];
-            setProgress(p => ({ ...p, current: i + 1 }));
-            if (socket && socket.connected) {
-                socket.emit('send-message', { to: contact.phone, text: message, contactId: contact.id, contactName: contact.name });
-            }
-            if (i < targets.length - 1) {
-                let finalDelayMin: number | undefined = undefined;
-                let finalDelayMax: number | undefined = undefined;
-
-                if (showJitterOverrides) {
-                    if (advancedSpeedMode) {
-                        finalDelayMin = customMinDelay ? parseInt(customMinDelay) * 1000 : undefined;
-                        finalDelayMax = customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined;
-                    } else {
-                        finalDelayMin = Math.max(1000, (aiWaitSeconds - 5) * 1000);
-                        finalDelayMax = (aiWaitSeconds + 5) * 1000;
-                    }
-                }
-
-                const min = finalDelayMin ?? (parseInt(globalSettings.scheduler_delay_min_ms) || 15000);
-                const max = finalDelayMax ?? (parseInt(globalSettings.scheduler_delay_max_ms) || 25000);
-                const delay = min + Math.random() * (max - min);
-
-                const start = Date.now();
-                while (Date.now() - start < delay) {
-                    if (stopRef.current) break;
-                    await new Promise(r => setTimeout(r, 500));
-                }
-            }
-        }
-        setIsSending(false);
-        setSuccess(true);
+    const finish = (kind: 'sent' | 'scheduled') => {
+        setDone(kind);
         setTimeout(() => {
-            setSuccess(false);
-            setShowAiPanel(false);
-        }, 2000);
-        setMessage('');
-        setContext('');
-        setSelectedContactId('');
-        setSelectedGroupId('');
+            setDone(null);
+            if (!embedded) setShowAiPanel(false);
+        }, 2500);
+        setMessage(''); setDrafts([]); setContext(''); setCampaignName(''); setScheduledAt(''); setSendMode('now');
     };
 
-    const handleSchedule = async () => {
-        if (!message || !scheduledAt) return;
-
-        // 🛡️ Global Safety Check
-        if (globalSettings.enable_jitter === 'false' || globalSettings.enable_windows === 'false') {
-            const missing = [];
-            if (globalSettings.enable_jitter === 'false') missing.push("Human Jitter");
-            if (globalSettings.enable_windows === 'false') missing.push("Safety Windows");
-
-            if (!confirm(`Warning: The following safety features are disabled globally: ${missing.join(", ")}. Scheduling now is HIGH RISK. Do you want to proceed?`)) {
-                return;
-            }
-        }
-
-        const targetId = campaignMode === 'single' ? selectedContactId : selectedGroupId;
-        const targetType = campaignMode === 'single' ? 'contact' : 'group';
-        const targetObj = campaignMode === 'single'
-            ? contacts.find(c => c.id === selectedContactId)
-            : groups.find(g => String(g.id) === selectedGroupId);
-
-        if (!targetId || !targetObj) return;
-
-        let scheduledDate: Date;
-        if (isWindowsActive && !isInsideActiveWindow && /^\d{4}-\d{2}-\d{2}$/.test(scheduledAt)) {
-            const [y, m, d] = scheduledAt.split('-').map(Number);
-            scheduledDate = new Date(y, m - 1, d, 0, 0, 0); // Local start
-        } else {
-            scheduledDate = new Date(scheduledAt);
-        }
-
-        const now = new Date();
-
-        // 🧠 Smart Adjustment: if today and time is midnight or past, default to "now"
-        // so that the scheduler's next-window logic can take over correctly.
-        if (isWindowsActive && !isInsideActiveWindow && scheduledDate <= now) {
-            if (scheduledDate.toDateString() === now.toDateString()) {
-                scheduledDate = new Date(now.getTime() + 1000);
-            }
-        } else if (!isWindowsActive && scheduledDate.toDateString() === now.toDateString() && scheduledDate <= now) {
-            scheduledDate = new Date(now.getTime() + 120000); // +2 mins fallback for legacy
-        } else if (isWindowsActive && isInsideActiveWindow && scheduledDate <= now) {
-            scheduledDate = new Date(now.getTime() + 120000); // +2 mins buffer if manually picking a past time inside active window manually
-        }
-
-        if (isNaN(scheduledDate.getTime()) || scheduledDate <= now) {
-            alert("Scheduled time must be in the future.");
-            return;
-        }
-
-        const name = campaignName.trim() || `Campaign: ${targetObj.name}`;
-        // --- Delay Calculation ---
-        let finalDelayMin: number | undefined = undefined;
-        let finalDelayMax: number | undefined = undefined;
-
-        if (showJitterOverrides) {
-            if (advancedSpeedMode) {
-                finalDelayMin = customMinDelay ? parseInt(customMinDelay) * 1000 : undefined;
-                finalDelayMax = customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined;
-            } else {
-                finalDelayMin = Math.max(1000, (aiWaitSeconds - 5) * 1000);
-                finalDelayMax = (aiWaitSeconds + 5) * 1000;
-            }
-        }
-
-        setIsScheduling(true);
-
+    const sendNow = async () => {
+        if (!isConnected || !message.trim() || !hasTarget) return;
+        if (!safetyConfirmed('Sending')) return;
+        setIsSending(true); setError(null);
         try {
-            const res = await apiFetch('/api/campaigns/schedule', {
+            let targets: any[] = [];
+            if (campaignMode === 'single') {
+                const c: any = targetContact;
+                targets = [{ id: c.id, name: c.name, phone: c.phone, city: c.city, companyName: c.companyName, email: c.email }];
+            } else {
+                const res = await apiFetch(`/api/groups/${selectedGroupId}/contacts`);
+                const rows = await res.json();
+                if (!Array.isArray(rows)) throw new Error(rows?.error || 'Could not load the group');
+                targets = rows.map((c: any) => ({ id: c.id, name: c.name, phone: c.number, city: c.city, companyName: c.company_name, email: c.email }));
+            }
+            if (targets.length === 0) throw new Error('This group has no contacts.');
+            const res = await apiFetch('/api/campaigns/run-instant', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    name,
-                    message,
-                    target_type: targetType,
-                    target_id: targetId,
-                    target_name: targetObj.name,
-                    scheduled_at: scheduledDate.toISOString(),
-                    total_recipients: targetType === 'group' ? (targetObj as any).contactCount || 0 : 1,
-                    delayMin: finalDelayMin,
-                    delayMax: finalDelayMax,
-                    respect_execution_windows: respectExecutionWindows ? 1 : 0,
-                    execution_windows: campaignWindows.length > 0 ? JSON.stringify(campaignWindows) : undefined
+                    name: campaignName.trim() || `AI: ${context.trim().slice(0, 60) || 'campaign'}`,
+                    targets,
+                    text: message,
+                    ...delays(),
+                    executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
+                    respectExecutionWindows,
+                    policy: campaignPolicy || undefined,
+                    followupSequenceId: followupSequenceId || undefined,
                 }),
             });
             const data = await res.json();
-            if (data.success) {
-                setScheduleSuccess(true);
-                setMessage('');
-                setContext('');
-                setCampaignName('');
-                setScheduledAt('');
-                setSendMode('now');
-                setTimeout(() => {
-                    setScheduleSuccess(false);
-                    setShowAiPanel(false);
-                }, 2000);
-            }
-        } catch {
-            console.error('Schedule failed');
-        } finally {
-            setIsScheduling(false);
-        }
+            if (!data.success) throw new Error(data.error || 'Could not start the campaign');
+            finish('sent');
+        } catch (e: any) { setError(e.message); }
+        finally { setIsSending(false); }
     };
 
+    const schedule = async () => {
+        if (!message.trim() || !scheduledAt || !hasTarget) return;
+        if (!safetyConfirmed('Scheduling')) return;
+        const targetObj: any = campaignMode === 'single' ? targetContact : targetGroup;
+        let when: Date;
+        if (isWindowsActive && !isInsideActiveWindow && /^\d{4}-\d{2}-\d{2}$/.test(scheduledAt)) {
+            const [y, m, d] = scheduledAt.split('-').map(Number);
+            when = new Date(y, m - 1, d, 0, 0, 0);
+        } else when = new Date(scheduledAt);
+        const now = new Date();
+        // Same adjustment as before: today + past time → start now / in 2 minutes and let the windows decide
+        if (isWindowsActive && !isInsideActiveWindow && when <= now) {
+            if (when.toDateString() === now.toDateString()) when = new Date(now.getTime() + 1000);
+        } else if (when.toDateString() === now.toDateString() && when <= now) {
+            when = new Date(now.getTime() + 120000);
+        }
+        if (Number.isNaN(when.getTime()) || when <= now) { setError('The start time must be in the future.'); return; }
+
+        setIsScheduling(true); setError(null);
+        try {
+            const res = await apiFetch('/api/campaigns/schedule', {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: campaignName.trim() || `AI: ${context.trim().slice(0, 60) || targetObj.name}`,
+                    message,
+                    target_type: campaignMode === 'single' ? 'contact' : 'group',
+                    target_id: campaignMode === 'single' ? selectedContactId : selectedGroupId,
+                    target_name: targetObj.name,
+                    scheduled_at: when.toISOString(),
+                    total_recipients: campaignMode === 'group' ? targetObj.contactCount || 0 : 1,
+                    ...delays(),
+                    respect_execution_windows: respectExecutionWindows ? 1 : 0,
+                    execution_windows: campaignWindows.length > 0 ? JSON.stringify(campaignWindows) : undefined,
+                    policy: campaignPolicy || undefined,
+                    followupSequenceId: followupSequenceId || undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not schedule the campaign');
+            finish('scheduled');
+        } catch (e: any) { setError(e.message); }
+        finally { setIsScheduling(false); }
+    };
+
+    // ── view helpers ─────────────────────────────────────────────────────────────────────────
+    const sample: any = targetContact || contacts[0] || { name: 'Rahim Uddin', city: 'Dhaka' };
+    const previewText = message
+        .replace(/{{\s*(name|first_name|city|company|phone|email)\s*}}/gi, (_m, k: string) => ({
+            name: sample.name || '', first_name: (sample.name || '').split(' ')[0], city: sample.city || '',
+            company: sample.companyName || '', phone: sample.phone || '', email: sample.email || '',
+        } as Record<string, string>)[k.toLowerCase()] ?? '')
+        .replace(/{([^{}]+)}/g, (_m, opts: string) => opts.split('|')[0]);
+    const globalMin = parseInt(globalSettings.scheduler_delay_min_ms || '15000') / 1000;
+    const globalMax = parseInt(globalSettings.scheduler_delay_max_ms || '25000') / 1000;
+    const speedText = globalSettings.enable_jitter === 'false' ? 'Speed control off in Settings'
+        : !showJitterOverrides ? `${globalMin}–${globalMax}s between messages (Settings)`
+            : advancedSpeedMode ? `${customMinDelay || '?'}–${customMaxDelay || '?'}s between messages` : `~${aiWaitSeconds}s between messages`;
+    const scheduledLabel = scheduledAt
+        ? (isWindowsActive && !isInsideActiveWindow && /^\d{4}-\d{2}-\d{2}$/.test(scheduledAt)
+            ? new Date(scheduledAt).toLocaleDateString([], { dateStyle: 'long' })
+            : new Date(scheduledAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))
+        : '';
+    const busy = isSending || isScheduling;
+    const canLaunch = !!message.trim() && hasTarget && !busy && (sendMode === 'schedule' ? !!scheduledAt : isConnected);
+    const steps = [
+        { label: 'Brief', done: !!context.trim() },
+        { label: 'Message', done: !!message.trim() },
+        { label: 'Audience', done: hasTarget },
+        { label: 'Timing', done: sendMode === 'now' || !!scheduledAt },
+        { label: 'Rules', done: hasTarget },
+    ];
+    const chip = (on: boolean) => `px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${on ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`;
+
     return (
-        <>
-            <motion.div
-                className="glass-card bg-white/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white overflow-hidden"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-            >
-                {!embedded && (
-                <button
-                    onClick={() => setShowAiPanel(!showAiPanel)}
-                    className="w-full flex items-center justify-between p-8 hover:bg-purple-50/30 transition-colors group"
-                >
-                    <div className="flex items-center gap-5">
-                        <div className="p-4 bg-purple-100 rounded-2xl text-purple-600 group-hover:bg-purple-200 transition-colors">
-                            <Sparkles size={26} />
-                        </div>
-                        <div className="text-left">
-                            <h2 className="text-2xl font-black text-gray-800">AI Message Generator</h2>
-                            <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mt-0.5">
-                                Generate personalized messages on the fly
-                            </p>
-                        </div>
-                    </div>
-                    <motion.div animate={{ rotate: showAiPanel ? 180 : 0 }} transition={{ duration: 0.2 }}>
-                        <ChevronDown size={22} className="text-gray-400" />
-                    </motion.div>
+        <div className="relative">
+            {!embedded && (
+                <button onClick={() => setShowAiPanel(!showAiPanel)}
+                    className="w-full flex items-center justify-between p-6 mb-4 rounded-3xl bg-white border border-gray-100 shadow-sm">
+                    <span className="flex items-center gap-3 font-black text-gray-900"><Sparkles size={20} className="text-violet-500" /> AI-written campaign</span>
+                    <ChevronDown size={20} className={`text-gray-400 transition-transform ${showAiPanel ? 'rotate-180' : ''}`} />
                 </button>
-                )}
+            )}
 
-                <AnimatePresence>
-                    {showAiPanel && (
-                        <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            className="overflow-hidden"
-                        >
-                            <div className={embedded ? "p-8" : "p-8 pt-0"}>
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-                                    {/* Configuration Side */}
-                                    <div className="space-y-8 bg-gray-50/50 p-6 rounded-3xl border border-gray-100">
-                                        <div className="flex bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100">
-                                            <div className="flex items-center gap-4 p-4">
-                                                <div className="p-4 bg-purple-100 rounded-2xl text-purple-600">
-                                                    <Sparkles size={28} />
-                                                </div>
-                                                <div>
-                                                    <h2 className="text-2xl font-black text-gray-800">AI Setup</h2>
-                                                    <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mt-1">Create smart messages</p>
-                                                </div>
-                                            </div>
-                                        </div>
+            {open && (
+                <div className="space-y-5">
+                    <ol className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Campaign steps">
+                        {steps.map((s, i) => (
+                            <li key={s.label} className="flex items-center gap-2 shrink-0">
+                                <span className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border ${s.done ? 'bg-wa-teal/10 border-wa-teal/30 text-wa-teal' : 'bg-white border-gray-200 text-gray-500'}`}>
+                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${s.done ? 'bg-wa-teal text-white' : 'bg-gray-100'}`}>{s.done ? <CheckCircle size={11} /> : i + 1}</span>
+                                    {s.label}
+                                </span>
+                                {i < steps.length - 1 && <span className={`w-6 h-px ${s.done ? 'bg-wa-teal/40' : 'bg-gray-200'}`} />}
+                            </li>
+                        ))}
+                    </ol>
 
-                                        <div className="flex bg-gray-50 p-2 rounded-2xl mb-8">
-                                            <button
-                                                onClick={() => setCampaignMode('single')}
-                                                className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${campaignMode === 'single' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
-                                            >Single Contact</button>
-                                            <button
-                                                onClick={() => setCampaignMode('group')}
-                                                className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${campaignMode === 'group' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
-                                            >Group Campaign</button>
-                                        </div>
-
-                                        <div className="space-y-6">
-                                            <div className="group">
-                                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">
-                                                    {campaignMode === 'single' ? 'Select Contact' : 'Select Target Group'}
-                                                </label>
-                                                <div className="relative">
-                                                    <Users className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-purple-500 transition-colors" size={20} />
-                                                    {campaignMode === 'single' ? (
-                                                        <PremiumSelect
-                                                            label="Select Contact"
-                                                            icon={User}
-                                                            options={contacts.map(c => ({
-                                                                value: c.id,
-                                                                label: c.name,
-                                                                description: c.phone
-                                                            }))}
-                                                            value={selectedContactId}
-                                                            onChange={setSelectedContactId}
-                                                            variant="purple"
-                                                        />
-                                                    ) : (
-                                                        <PremiumSelect
-                                                            label="Select Group"
-                                                            icon={Users}
-                                                            options={groups.map(g => ({
-                                                                value: g.id,
-                                                                label: g.name,
-                                                                description: `${g.contactCount || 0} contacts`
-                                                            }))}
-                                                            value={selectedGroupId}
-                                                            onChange={setSelectedGroupId}
-                                                            variant="purple"
-                                                        />
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <div className="group">
-                                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">Message Purpose</label>
-                                                <textarea
-                                                    rows={4}
-                                                    placeholder="e.g. Informing about our new special offer..."
-                                                    className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-purple-500/20 focus:bg-white rounded-[1.5rem] outline-none transition-all font-bold text-gray-700 resize-none"
-                                                    value={context}
-                                                    onChange={(e) => setContext(e.target.value)}
-                                                />
-                                            </div>
-
-                                            <div className="grid grid-cols-2 gap-4">
-                                                <div className="group">
-                                                    <PremiumSelect
-                                                        label="Tone"
-                                                        options={[
-                                                            { value: 'Friendly', label: 'Friendly' },
-                                                            { value: 'Professional', label: 'Professional' },
-                                                            { value: 'Exciting', label: 'Exciting' },
-                                                            { value: 'Urgent', label: 'Urgent' }
-                                                        ]}
-                                                        value={tone}
-                                                        onChange={setTone}
-                                                        variant="purple"
-                                                        searchable={false}
-                                                    />
-                                                </div>
-                                                <div className="group">
-                                                    <PremiumSelect
-                                                        label="Language"
-                                                        options={[
-                                                            { value: 'English', label: 'English' },
-                                                            { value: 'Bengali', label: 'Bengali' }
-                                                        ]}
-                                                        value={language}
-                                                        onChange={setLanguage}
-                                                        variant="purple"
-                                                        searchable={false}
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            <motion.button
-                                                whileHover={{ scale: 1.02, y: -2 }}
-                                                whileTap={{ scale: 0.98 }}
-                                                onClick={handleGenerate}
-                                                disabled={(campaignMode === 'single' ? !selectedContactId : !selectedGroupId) || !context || isGenerating}
-                                                className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-5 rounded-2xl font-black flex items-center justify-center gap-3 shadow-xl shadow-purple-500/20 transition-all uppercase tracking-widest text-xs disabled:opacity-50"
-                                            >
-                                                {isGenerating ? <Loader2 className="animate-spin" size={20} /> : (
-                                                    <motion.div animate={{ rotate: [0, 15, -15, 0] }} transition={{ repeat: Infinity, duration: 2 }}>
-                                                        <Sparkles size={20} />
-                                                    </motion.div>
-                                                )}
-                                                Generate with AI
-                                            </motion.button>
-                                        </div>
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                        <div className="xl:col-span-7 space-y-5">
+                            {/* 1. Brief */}
+                            <StepCard n={1} title="Tell the AI what you want" desc="Describe the goal; the AI writes the message. You can ask for other versions and edit the one you like." done={steps[0].done}>
+                                <div className="flex flex-wrap gap-2" aria-label="Ideas">
+                                    {IDEAS.map((i) => (
+                                        <button key={i.label} type="button" onClick={() => setContext(i.text)} className={chip(context === i.text)}>{i.label}</button>
+                                    ))}
+                                </div>
+                                <textarea value={context} onChange={(e) => setContext(e.target.value)} rows={3} aria-label="Campaign goal"
+                                    placeholder="e.g. Fresh hilsa arrived today; 10% off for orders above 2 kg until Friday. Ask them to reply to order."
+                                    className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm leading-relaxed focus:outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 resize-y" />
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div className="space-y-1.5">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Language</span>
+                                        <div className="flex flex-wrap gap-1.5">{LANGUAGES.map((l) => <button key={l.id} type="button" onClick={() => setLanguage(l.id)} className={chip(language === l.id)}>{l.label}</button>)}</div>
                                     </div>
+                                    <div className="space-y-1.5">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Tone</span>
+                                        <div className="flex flex-wrap gap-1.5">{TONES.map((t) => <button key={t} type="button" onClick={() => setTone(t)} className={chip(tone === t)}>{t}</button>)}</div>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Length</span>
+                                        <div className="flex flex-wrap gap-1.5">{LENGTHS.map((l) => <button key={l.id} type="button" onClick={() => setLength(l.id)} className={chip(length === l.id)}>{l.label}</button>)}</div>
+                                    </div>
+                                </div>
+                                <button type="button" onClick={generate} disabled={isGenerating || !context.trim()}
+                                    className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-black shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none disabled:cursor-not-allowed transition-all">
+                                    {isGenerating ? <><Loader2 size={17} className="animate-spin" /> Writing…</> : drafts.length ? <><RefreshCw size={16} /> Write another version</> : <><Wand2 size={17} /> Write it with AI</>}
+                                </button>
+                                {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+                            </StepCard>
 
-                                    {/* Message Review side */}
-                                    <div className="glass-card bg-white/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white p-10 flex flex-col h-full space-y-8">
-                                        <div className="flex items-center gap-4">
-                                            <div className="p-4 bg-blue-100 rounded-2xl text-blue-600">
-                                                <Wand2 size={28} />
-                                            </div>
+                            {/* 2. Message */}
+                            <StepCard n={2} title="Message" desc="Pick a version and polish it. {{name}} is filled in for each person." done={steps[1].done}
+                                right={drafts.length > 1 ? <span className="text-[11px] font-bold text-gray-400">{drafts.length} versions</span> : undefined}>
+                                {drafts.length > 1 && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="listbox" aria-label="AI versions">
+                                        {drafts.map((d, i) => (
+                                            <button key={i} role="option" aria-selected={message === d} onClick={() => setMessage(d)}
+                                                className={`text-left p-3 rounded-2xl border text-xs leading-relaxed line-clamp-3 transition-all ${message === d ? 'border-violet-400 bg-violet-50/60 ring-2 ring-violet-100 text-gray-800' : 'border-gray-100 bg-gray-50/60 text-gray-600 hover:bg-white hover:border-gray-200'}`}>
+                                                <span className="block text-[10px] font-black uppercase tracking-wider text-violet-500 mb-1">Version {drafts.length - i}</span>
+                                                {d}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="rounded-2xl border border-gray-200 focus-within:border-wa-teal focus-within:ring-2 focus-within:ring-wa-teal/10 transition-all">
+                                    <textarea ref={editorRef} value={message} onChange={(e) => setMessage(e.target.value)} rows={6} aria-label="Message text"
+                                        placeholder="The AI's message appears here — or write your own."
+                                        className="w-full px-4 py-3 bg-transparent rounded-t-2xl text-sm leading-relaxed text-gray-800 outline-none resize-y" />
+                                    <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-gray-100 bg-gray-50/60 rounded-b-2xl">
+                                        <Braces size={13} className="text-gray-400" />
+                                        {VARS.map((v) => (
+                                            <button key={v} type="button" onClick={() => insertVariable(v)}
+                                                className="px-2 py-0.5 rounded-md bg-white border border-gray-200 text-[11px] font-semibold text-gray-600 hover:border-wa-teal hover:text-wa-teal">{v}</button>
+                                        ))}
+                                        {message && (
+                                            <button type="button" onClick={() => navigator.clipboard?.writeText(message)} className="ml-2 flex items-center gap-1 text-[11px] font-semibold text-gray-500 hover:text-wa-teal">
+                                                <Copy size={11} /> Copy
+                                            </button>
+                                        )}
+                                        <span className="ml-auto text-[11px] text-gray-400 tabular-nums">{message.length} chars</span>
+                                    </div>
+                                </div>
+                            </StepCard>
+
+                            {/* 3. Audience */}
+                            <StepCard n={3} title="Audience" desc="One person, or a group (dynamic groups update themselves)." done={steps[2].done}>
+                                <Seg label="Audience type" value={campaignMode} onChange={setCampaignMode}
+                                    options={[{ id: 'group', label: 'Group', icon: <Users size={15} /> }, { id: 'single', label: 'One contact', icon: <User size={15} /> }]} />
+                                {campaignMode === 'single' ? (
+                                    <PremiumSelect label="Contact" icon={User} variant="emerald" value={selectedContactId} onChange={setSelectedContactId}
+                                        options={contacts.map((c) => ({ value: c.id, label: c.name, description: c.phone }))} />
+                                ) : (
+                                    <PremiumSelect label="Group" icon={Users} variant="emerald" value={selectedGroupId} onChange={setSelectedGroupId}
+                                        options={groups.map((g: any) => ({ value: g.id, label: `${g.name}${g.rules ? ' · dynamic' : ''}`, description: `${g.contactCount || 0} contacts` }))} />
+                                )}
+                            </StepCard>
+
+                            {/* 4. Timing */}
+                            <StepCard n={4} title="Timing & speed" desc="Send now or later. Gaps between messages and sending hours protect the number." done={steps[3].done}>
+                                <Seg label="When to send" value={sendMode} onChange={setSendMode}
+                                    options={[{ id: 'now', label: 'Send now', icon: <Send size={15} /> }, { id: 'schedule', label: 'Schedule', icon: <Calendar size={15} /> }]} />
+                                {sendMode === 'schedule' && (
+                                    <button onClick={() => setShowDatePicker(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border border-gray-200 hover:border-wa-teal text-sm text-left">
+                                        <span className={scheduledLabel ? 'font-bold text-gray-800' : 'text-gray-400'}>{scheduledLabel || 'Choose the start date and time'}</span>
+                                        <Calendar size={17} className="text-gray-400" />
+                                    </button>
+                                )}
+                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-9 h-9 rounded-xl bg-wa-teal/10 text-wa-teal flex items-center justify-center"><Clock size={16} /></div>
                                             <div>
-                                                <h2 className="text-2xl font-black text-gray-800">Review and Send</h2>
-                                                <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mt-1">Edit as you like</p>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex-1 flex flex-col gap-6">
-                                            <div className="flex-1 bg-gray-50/50 rounded-[2rem] p-8 border-2 border-dashed border-gray-100 relative group focus-within:border-wa-teal/30 transition-all">
-                                                {!message ? (
-                                                    <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-4">
-                                                        <MessageSquare size={48} className="opacity-20" />
-                                                        <p className="font-bold italic">Generate a message from the left panel...</p>
-                                                    </div>
-                                                ) : (
-                                                    <textarea
-                                                        className="w-full h-full bg-transparent border-none outline-none resize-none text-gray-800 font-bold leading-relaxed text-lg"
-                                                        value={message}
-                                                        onChange={(e) => setMessage(e.target.value)}
-                                                    />
-                                                )}
-                                            </div>
-
-                                            <AnimatePresence>
-                                                {message && (
-                                                    <motion.div
-                                                        initial={{ opacity: 0, y: -10 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        exit={{ opacity: 0, y: -10 }}
-                                                        className="space-y-4 pt-4 border-t border-purple-100/50 mt-4"
-                                                    >
-                                                        {/* Unified Anti-Ban Speed Control */}
-                                                        <div className="bg-white p-6 rounded-[2rem] border border-purple-50 shadow-sm relative overflow-hidden group/safety">
-                                                            {/* Lock overlay if global is off */}
-                                                            {globalSettings.enable_jitter === 'false' && (
-                                                                <div className="absolute inset-0 z-20 bg-white/80 backdrop-blur-[2px] flex items-center justify-center p-6 text-center">
-                                                                    <p className="text-[10px] font-black uppercase tracking-widest text-rose-500 bg-rose-50 px-4 py-2 rounded-xl border border-rose-100 shadow-sm">Speed Control Restricted Disable In Settings</p>
-                                                                </div>
-                                                            )}
-
-                                                            <div className="flex items-center justify-between mb-2">
-                                                                <div className="flex items-center gap-3">
-                                                                    <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                                                                        <Activity size={18} className="animate-pulse" />
-                                                                    </div>
-                                                                    <div>
-                                                                        <p className="text-[10px] font-black text-gray-800 uppercase tracking-widest">Speed Control</p>
-                                                                        <p className="text-[9px] font-bold text-purple-600/60 uppercase tracking-wider">
-                                                                            {showJitterOverrides
-                                                                                ? (advancedSpeedMode ? 'Advanced Override Active' : 'Custom Slider Active')
-                                                                                : `Global Active (${parseInt(globalSettings.scheduler_delay_min_ms || "15000") / 1000}s - ${parseInt(globalSettings.scheduler_delay_max_ms || "25000") / 1000}s)`}
-                                                                        </p>
-                                                                    </div>
-                                                                </div>
-                                                                {globalSettings.enable_jitter !== 'false' && (
-                                                                    <div className="flex items-center gap-2">
-                                                                        {!showJitterOverrides && (
-                                                                            <p className="text-[8px] font-black text-gray-300 uppercase tracking-tight mr-1">Inherit Global</p>
-                                                                        )}
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setShowJitterOverrides(!showJitterOverrides)}
-                                                                            className={`relative w-8 h-4 rounded-full transition-colors duration-200 focus:outline-none ${showJitterOverrides ? 'bg-purple-500' : 'bg-gray-200'}`}
-                                                                        >
-                                                                            <motion.div
-                                                                                animate={{ x: showJitterOverrides ? 18 : 2 }}
-                                                                                className="absolute top-0.5 w-3 h-3 bg-white rounded-full shadow-sm"
-                                                                            />
-                                                                        </button>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-
-                                                            <AnimatePresence>
-                                                                {!showJitterOverrides && globalSettings.enable_jitter !== 'false' && (
-                                                                    <motion.div
-                                                                        initial={{ opacity: 0, height: 0 }}
-                                                                        animate={{ opacity: 1, height: 'auto' }}
-                                                                        exit={{ opacity: 0, height: 0 }}
-                                                                        className="mt-2 bg-gray-50/50 p-3 rounded-2xl border border-dashed border-gray-100"
-                                                                    >
-                                                                        <div className="flex justify-between items-center opacity-60 px-2">
-                                                                            <div className="flex flex-col">
-                                                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Min Delay</span>
-                                                                                <span className="text-[10px] font-bold text-gray-600">{parseInt(globalSettings.scheduler_delay_min_ms || "15000") / 1000}s</span>
-                                                                            </div>
-                                                                            <div className="flex flex-col items-end">
-                                                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Max Delay</span>
-                                                                                <span className="text-[10px] font-bold text-gray-600">{parseInt(globalSettings.scheduler_delay_max_ms || "25000") / 1000}s</span>
-                                                                            </div>
-                                                                        </div>
-                                                                    </motion.div>
-                                                                )}
-                                                            </AnimatePresence>
-
-                                                            <AnimatePresence>
-                                                                {showJitterOverrides && (
-                                                                    <motion.div
-                                                                        initial={{ opacity: 0, height: 0 }}
-                                                                        animate={{ opacity: 1, height: 'auto' }}
-                                                                        exit={{ opacity: 0, height: 0 }}
-                                                                        className="overflow-hidden pt-4 mt-2 border-t border-purple-50/50"
-                                                                    >
-                                                                        <div className="flex items-center justify-between mb-4">
-                                                                            <p className="text-[9px] font-bold text-gray-400">Configure delays for this campaign.</p>
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => setAdvancedSpeedMode(!advancedSpeedMode)}
-                                                                                className={`flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider px-2 py-1.5 rounded transition-colors ${advancedSpeedMode ? 'text-indigo-600 bg-indigo-50 border border-indigo-100' : 'text-gray-400 hover:bg-gray-50 border border-transparent'}`}
-                                                                            >
-                                                                                <Settings2 size={12} />
-                                                                                {advancedSpeedMode ? 'Back to Simple' : 'Advanced Mode'}
-                                                                            </button>
-                                                                        </div>
-
-                                                                        {!advancedSpeedMode ? (
-                                                                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="p-5 bg-purple-50/30 border border-purple-100/50 rounded-2xl relative shadow-inner">
-                                                                                <div className="flex items-center justify-between mb-4">
-                                                                                    <span className="text-[9px] font-black text-purple-700/70 uppercase tracking-widest">Target Average Delay</span>
-                                                                                    <span className="text-[10px] font-black text-purple-600 bg-white px-3 py-1 rounded-lg shadow-sm border border-purple-100">{aiWaitSeconds}s Precision</span>
-                                                                                </div>
-                                                                                <input
-                                                                                    type="range" min="10" max="120"
-                                                                                    className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-purple-500 relative z-10"
-                                                                                    value={aiWaitSeconds}
-                                                                                    onChange={e => setAiWaitSeconds(Number(e.target.value))}
-                                                                                />
-                                                                                <div className="flex justify-between mt-3 text-[8px] font-black text-purple-700/40 uppercase tracking-widest relative z-10">
-                                                                                    <span>Fast (10s)</span>
-                                                                                    <span>Safe (60s)</span>
-                                                                                    <span>Stealth (120s)</span>
-                                                                                </div>
-                                                                            </motion.div>
-                                                                        ) : (
-                                                                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid grid-cols-2 gap-4 p-5 bg-indigo-50/30 border border-indigo-100/50 rounded-2xl shadow-inner">
-                                                                                <div className="space-y-1.5">
-                                                                                    <label className="text-[8px] font-black text-indigo-500 uppercase tracking-[0.1em] ml-1">Min Delay (s)</label>
-                                                                                    <input
-                                                                                        type="number" min="5" placeholder="e.g. 15"
-                                                                                        className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-xs font-black text-gray-700 outline-none focus:border-indigo-500/30 shadow-sm transition-all"
-                                                                                        value={customMinDelay} onChange={e => setCustomMinDelay(e.target.value)}
-                                                                                    />
-                                                                                </div>
-                                                                                <div className="space-y-1.5">
-                                                                                    <label className="text-[8px] font-black text-indigo-500 uppercase tracking-[0.1em] ml-1">Max Delay (s)</label>
-                                                                                    <input
-                                                                                        type="number" min="6" placeholder="e.g. 25"
-                                                                                        className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-xs font-black text-gray-700 outline-none focus:border-indigo-500/30 shadow-sm transition-all"
-                                                                                        value={customMaxDelay} onChange={e => setCustomMaxDelay(e.target.value)}
-                                                                                    />
-                                                                                </div>
-                                                                            </motion.div>
-                                                                        )}
-                                                                    </motion.div>
-                                                                )}
-                                                            </AnimatePresence>
-                                                        </div>
-
-                                                        {/* Respect Windows Toggle */}
-                                                        <div className="flex items-center justify-between bg-white/50 backdrop-blur-sm p-4 rounded-2xl border border-purple-100/50 shadow-sm">
-                                                            <div className="flex items-center gap-3">
-                                                                <div className={`p-2 rounded-lg ${respectExecutionWindows ? 'bg-purple-100 text-purple-600' : 'bg-gray-100 text-gray-400'}`}>
-                                                                    <CheckCircle size={18} />
-                                                                </div>
-                                                                <div>
-                                                                    <p className="text-xs font-black text-gray-700 uppercase tracking-tight">Respect Anti-Ban Windows</p>
-                                                                    <p className="text-[9px] font-bold text-gray-400 uppercase">Ensures safety during active hours</p>
-                                                                </div>
-                                                            </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setRespectExecutionWindows(!respectExecutionWindows)}
-                                                                className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none ${respectExecutionWindows ? 'bg-purple-500' : 'bg-gray-300'}`}
-                                                            >
-                                                                <motion.div
-                                                                    animate={{ x: respectExecutionWindows ? 20 : 2 }}
-                                                                    className="absolute top-1 w-3 h-3 bg-white rounded-full shadow-sm"
-                                                                />
-                                                            </button>
-                                                        </div>
-
-                                                        {respectExecutionWindows && (
-                                                            <motion.div
-                                                                initial={{ opacity: 0, height: 0 }}
-                                                                animate={{ opacity: 1, height: 'auto' }}
-                                                                exit={{ opacity: 0, height: 0 }}
-                                                                className="space-y-4"
-                                                            >
-
-                                                                <div className="pb-2">
-                                                                    <div
-                                                                        className={`flex items-center gap-2 text-[10px] font-black uppercase tracking-widest transition-all ${globalSettings.enable_windows === 'false' ? 'text-rose-500' : 'text-indigo-600 hover:text-indigo-700 cursor-pointer border-b border-dashed border-indigo-200'}`}
-                                                                        onClick={() => {
-                                                                            if (globalSettings.enable_windows === 'false') {
-                                                                                setPendingSafetyPopup({
-                                                                                    title: 'Time Window Restricted',
-                                                                                    reason: 'গ্লোবাল সেটিংস থেকে "Safety Windows" অফ করা আছে। সেফ উইন্ডো ছাড়া যে কোনো সময় মেসেজ পাঠালে আপনার একাউন্ট হাই-রিক্স জোনে থাকবে।'
-                                                                                });
-                                                                            } else {
-                                                                                setShowWindowOverrides(!showWindowOverrides);
-                                                                            }
-                                                                        }}
-                                                                    >
-                                                                        {globalSettings.enable_windows === 'false' ? 'Scheduling: Restricted (Global Off)' : (showWindowOverrides ? 'Hide Time Windows' : 'Schedule Specific Windows (Optional)')}
-                                                                    </div>
-
-                                                                    <AnimatePresence>
-                                                                        {showWindowOverrides && (
-                                                                            <motion.div
-                                                                                initial={{ opacity: 0, height: 0 }}
-                                                                                animate={{ opacity: 1, height: 'auto' }}
-                                                                                exit={{ opacity: 0, height: 0 }}
-                                                                                className="overflow-hidden mt-4 space-y-3"
-                                                                            >
-                                                                                {campaignWindows.map((w, idx) => (
-                                                                                    <motion.div
-                                                                                        key={idx}
-                                                                                        initial={{ opacity: 0, x: -10 }}
-                                                                                        animate={{ opacity: 1, x: 0 }}
-                                                                                        className="flex items-center gap-3 bg-white/80 backdrop-blur-sm p-3 rounded-2xl border border-indigo-100 shadow-sm hover:shadow-md transition-all group"
-                                                                                    >
-                                                                                        <div
-                                                                                            onClick={() => setActiveWindowPicker({ idx, field: 'start' })}
-                                                                                            className="flex-1 flex items-center gap-2 px-3 py-2 bg-indigo-50/50 rounded-xl border border-indigo-50 group-hover:border-indigo-200 transition-colors cursor-pointer"
-                                                                                        >
-                                                                                            <Clock size={14} className="text-indigo-400" />
-                                                                                            <span className="text-xs font-black text-indigo-700">{formatTime12h(w.start)}</span>
-                                                                                        </div>
-                                                                                        <span className="text-indigo-200 font-bold">to</span>
-                                                                                        <div
-                                                                                            onClick={() => setActiveWindowPicker({ idx, field: 'end' })}
-                                                                                            className="flex-1 flex items-center gap-2 px-3 py-2 bg-indigo-50/50 rounded-xl border border-indigo-50 group-hover:border-indigo-200 transition-colors cursor-pointer"
-                                                                                        >
-                                                                                            <Clock size={14} className="text-indigo-400" />
-                                                                                            <span className="text-xs font-black text-indigo-700">{formatTime12h(w.end)}</span>
-                                                                                        </div>
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={() => setCampaignWindows(campaignWindows.filter((_, i) => i !== idx))}
-                                                                                            className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
-                                                                                        >
-                                                                                            <X size={14} />
-                                                                                        </button>
-                                                                                    </motion.div>
-                                                                                ))}
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => setCampaignWindows([...campaignWindows, { start: '09:00', end: '18:00' }])}
-                                                                                    className="w-full py-3 bg-gradient-to-r from-indigo-50 to-purple-50 text-indigo-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:from-indigo-100 hover:to-purple-100 border border-dashed border-indigo-200 transition-all flex items-center justify-center gap-2"
-                                                                                >
-                                                                                    <Clock size={14} />
-                                                                                    Add New Time Window
-                                                                                </button>
-                                                                            </motion.div>
-                                                                        )}
-                                                                    </AnimatePresence>
-
-                                                                    <AnimatePresence>
-                                                                        {activeWindowPicker && (
-                                                                            <PremiumDateTimePicker
-                                                                                mode="time"
-                                                                                value={activeWindowPicker.field === 'start' ? campaignWindows[activeWindowPicker.idx].start : campaignWindows[activeWindowPicker.idx].end}
-                                                                                onChange={(val) => {
-                                                                                    const nw = [...campaignWindows];
-                                                                                    nw[activeWindowPicker.idx][activeWindowPicker.field] = val;
-                                                                                    setCampaignWindows(nw);
-                                                                                }}
-                                                                                onClose={() => setActiveWindowPicker(null)}
-                                                                                label={`Window ${activeWindowPicker.field === 'start' ? 'Start' : 'End'} - Slot ${activeWindowPicker.idx + 1}`}
-                                                                            />
-                                                                        )}
-                                                                    </AnimatePresence>
-                                                                </div>
-                                                            </motion.div>
-                                                        )}
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
-
-                                            {/* Send Mode Toggle */}
-                                            <div className="flex bg-gray-50 p-1.5 rounded-2xl">
-                                                <button
-                                                    onClick={() => setSendMode('now')}
-                                                    className={`flex-1 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all ${sendMode === 'now' ? 'bg-white text-gray-800 shadow-md' : 'text-gray-400 hover:text-gray-600'
-                                                        }`}
-                                                >
-                                                    <Send size={11} /> Send Now
-                                                </button>
-                                                <button
-                                                    onClick={() => setSendMode('schedule')}
-                                                    className={`flex-1 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all ${sendMode === 'schedule' ? 'bg-white text-indigo-600 shadow-md' : 'text-gray-400 hover:text-gray-600'
-                                                        }`}
-                                                >
-                                                    <Clock size={11} /> Schedule
-                                                </button>
-                                            </div>
-
-                                            {/* Schedule Options */}
-                                            <AnimatePresence>
-                                                {sendMode === 'schedule' && (
-                                                    <motion.div
-                                                        key="schedule-opts"
-                                                        initial={{ opacity: 0, height: 0 }}
-                                                        animate={{ opacity: 1, height: 'auto' }}
-                                                        exit={{ opacity: 0, height: 0 }}
-                                                        transition={{ duration: 0.2 }}
-                                                        className="overflow-hidden space-y-3"
-                                                    >
-                                                        {/* Campaign Name */}
-                                                        <div>
-                                                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Campaign Name (optional)</label>
-                                                            <input
-                                                                type="text"
-                                                                placeholder="e.g. Eid Offer Campaign"
-                                                                className="w-full px-5 py-3 bg-gray-50 border-2 border-transparent focus:border-indigo-300 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700 text-sm"
-                                                                value={campaignName}
-                                                                onChange={e => setCampaignName(e.target.value)}
-                                                            />
-                                                        </div>
-                                                        {/* DateTime Picker */}
-                                                        <div>
-                                                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Schedule Date & Time <span className="text-red-400">*</span></label>
-                                                            <div
-                                                                onClick={() => setShowDatePicker(true)}
-                                                                className="w-full px-5 py-3 bg-gray-50 border-2 border-transparent hover:border-indigo-300 cursor-pointer rounded-2xl outline-none transition-all font-bold text-gray-700 text-sm flex items-center justify-between group"
-                                                            >
-                                                                <span className={scheduledAt ? 'text-gray-800' : 'text-gray-400'}>
-                                                                    {scheduledAt
-                                                                        ? (isWindowsActive && !isInsideActiveWindow && /^\d{4}-\d{2}-\d{2}$/.test(scheduledAt)
-                                                                            ? new Date(scheduledAt).toLocaleDateString([], { dateStyle: 'long' })
-                                                                            : new Date(scheduledAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))
-                                                                        : (isWindowsActive && !isInsideActiveWindow ? 'Choose Launch Date' : 'Choose Launch Window')}
-                                                                </span>
-                                                                <Calendar size={18} className="text-gray-400 group-hover:text-indigo-500 transition-colors" />
-                                                            </div>
-                                                        </div>
-
-                                                        <AnimatePresence>
-                                                            {showDatePicker && (
-                                                                <PremiumDateTimePicker
-                                                                    mode={isWindowsActive && !isInsideActiveWindow ? 'date' : 'datetime'}
-                                                                    value={scheduledAt}
-                                                                    onChange={setScheduledAt}
-                                                                    onClose={() => setShowDatePicker(false)}
-                                                                    label={isWindowsActive && !isInsideActiveWindow ? 'Select Launch Date' : 'Campaign Launch Window'}
-                                                                />
-                                                            )}
-                                                        </AnimatePresence>
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
-
-                                            {/* Send / Schedule Button */}
-                                            <AnimatePresence mode="wait">
-                                                {isSending ? (
-                                                    <motion.div
-                                                        key="sending-now"
-                                                        initial={{ opacity: 0, y: 10 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        className="w-full space-y-3"
-                                                    >
-                                                        <div className={`w-full py-6 rounded-2xl font-black text-sm flex items-center justify-center gap-3 transition-all shadow-2xl uppercase tracking-[0.2em] bg-wa-sidebar text-white`}>
-                                                            <div className="flex flex-col items-center">
-                                                                <Loader2 className="animate-spin mb-1" size={24} />
-                                                                <span className="text-[10px] font-bold opacity-70">Sending {progress.current} of {progress.total}...</span>
-                                                            </div>
-                                                        </div>
-                                                        <button
-                                                            onClick={() => stopRef.current = true}
-                                                            className="w-full py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-rose-500 hover:bg-rose-50 border border-rose-100 transition-all font-outfit"
-                                                        >
-                                                            Stop Execution
-                                                        </button>
-                                                    </motion.div>
-                                                ) : sendMode === 'now' ? (
-                                                    <motion.button
-                                                        key={success ? 'success' : 'send-now'}
-                                                        initial={{ opacity: 0, y: 10 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        exit={{ opacity: 0, y: -10 }}
-                                                        onClick={handleSend}
-                                                        disabled={!message || isSending}
-                                                        className={`w-full py-6 rounded-2xl font-black text-sm flex items-center justify-center gap-3 transition-all shadow-2xl uppercase tracking-[0.2em] ${success
-                                                            ? 'bg-wa-teal text-white shadow-wa-teal/30'
-                                                            : 'bg-wa-sidebar text-white hover:bg-black disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none'
-                                                            }`}
-                                                    >
-                                                        {success ? (
-                                                            <><CheckCircle size={24} /> Sent Successfully!</>
-                                                        ) : (
-                                                            <><Send size={20} /> Launch Campaign</>
-                                                        )}
-                                                    </motion.button>
-                                                ) : (
-                                                    <motion.button
-                                                        key={scheduleSuccess ? 'sched-success' : 'sched-idle'}
-                                                        initial={{ opacity: 0, y: 10 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        exit={{ opacity: 0, y: -10 }}
-                                                        onClick={handleSchedule}
-                                                        disabled={!message || !scheduledAt || isScheduling}
-                                                        className={`w-full py-6 rounded-2xl font-black text-sm flex items-center justify-center gap-3 transition-all shadow-2xl uppercase tracking-[0.2em] ${scheduleSuccess
-                                                            ? 'bg-indigo-500 text-white shadow-indigo-500/30'
-                                                            : 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 disabled:opacity-40 disabled:shadow-none'
-                                                            }`}
-                                                    >
-                                                        {isScheduling ? (
-                                                            <><Loader2 className="animate-spin" size={20} /> Scheduling...</>
-                                                        ) : scheduleSuccess ? (
-                                                            <><CheckCircle size={24} /> Campaign Scheduled!
-                                                            </>
-                                                        ) : (
-                                                            <><Clock size={20} /> Schedule Campaign</>
-                                                        )}
-                                                    </motion.button>
-                                                )}
-                                            </AnimatePresence>
-
-                                            <div className="flex items-start gap-3 p-4 bg-blue-50/50 rounded-2xl border border-blue-50">
-                                                <Info size={18} className="text-blue-500 flex-shrink-0 mt-0.5" />
-                                                <p className="text-[10px] font-bold text-blue-600 leading-relaxed uppercase tracking-tight">
-                                                    WARNING: Sending a large number of messages simultaneously may result in temporary WhatsApp account suspension. Use with caution.
+                                                <p className="text-sm font-bold text-gray-800">Sending hours</p>
+                                                <p className="text-xs text-gray-500">
+                                                    {globalSettings.enable_windows === 'false' ? 'Turned off in Settings — sends at any time'
+                                                        : respectExecutionWindows ? (campaignWindows.length ? campaignWindows.map((w) => `${formatTime12h(w.start)}–${formatTime12h(w.end)}`).join(', ') : 'No hours set') : 'Off — sends at any time'}
                                                 </p>
                                             </div>
                                         </div>
+                                        <Switch on={respectExecutionWindows} onChange={() => setRespectExecutionWindows(!respectExecutionWindows)} label="Sending hours" />
+                                    </div>
+                                    {respectExecutionWindows && globalSettings.enable_windows !== 'false' && (
+                                        <>
+                                            <button type="button" onClick={() => setShowWindowOverrides(!showWindowOverrides)} className="text-xs font-bold text-wa-teal hover:underline">
+                                                {showWindowOverrides ? 'Hide hours' : 'Change hours for this campaign'}
+                                            </button>
+                                            {showWindowOverrides && (
+                                                <div className="space-y-2">
+                                                    {campaignWindows.map((w, idx) => (
+                                                        <div key={idx} className="flex items-center gap-2">
+                                                            <button onClick={() => setActiveWindowPicker({ idx, field: 'start' })} className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:border-wa-teal tabular-nums">{formatTime12h(w.start)}</button>
+                                                            <span className="text-xs text-gray-400">to</span>
+                                                            <button onClick={() => setActiveWindowPicker({ idx, field: 'end' })} className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:border-wa-teal tabular-nums">{formatTime12h(w.end)}</button>
+                                                            <button onClick={() => setCampaignWindows(campaignWindows.filter((_, i) => i !== idx))} aria-label="Remove hours" className="p-2 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50"><X size={14} /></button>
+                                                        </div>
+                                                    ))}
+                                                    <button onClick={() => setCampaignWindows([...campaignWindows, { start: '09:00', end: '18:00' }])}
+                                                        className="w-full py-2 rounded-xl border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:border-wa-teal hover:text-wa-teal flex items-center justify-center gap-1">
+                                                        <Plus size={13} /> Add hours
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-9 h-9 rounded-xl bg-wa-teal/10 text-wa-teal flex items-center justify-center"><Gauge size={16} /></div>
+                                            <div>
+                                                <p className="text-sm font-bold text-gray-800">Speed</p>
+                                                <p className="text-xs text-gray-500">{speedText}</p>
+                                            </div>
+                                        </div>
+                                        {globalSettings.enable_jitter !== 'false' && (
+                                            <label className="flex items-center gap-2 text-xs font-bold text-gray-500">
+                                                Custom <Switch on={showJitterOverrides} onChange={() => setShowJitterOverrides(!showJitterOverrides)} label="Custom speed" />
+                                            </label>
+                                        )}
+                                    </div>
+                                    {showJitterOverrides && globalSettings.enable_jitter !== 'false' && (
+                                        <div className="space-y-3">
+                                            {!advancedSpeedMode ? (
+                                                <div className="space-y-2">
+                                                    <div className="flex justify-between text-xs text-gray-500"><span>Faster</span><span className="font-bold text-gray-800 tabular-nums">~{aiWaitSeconds}s</span><span>Safer</span></div>
+                                                    <input type="range" min="10" max="120" value={aiWaitSeconds} onChange={(e) => setAiWaitSeconds(Number(e.target.value))}
+                                                        aria-label="Average seconds between messages" className="w-full accent-[var(--color-wa-teal)]" />
+                                                </div>
+                                            ) : (
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <label className="space-y-1"><span className="text-[11px] font-bold text-gray-500">Min seconds</span>
+                                                        <input type="number" min="5" placeholder="15" value={customMinDelay} onChange={(e) => setCustomMinDelay(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm tabular-nums" /></label>
+                                                    <label className="space-y-1"><span className="text-[11px] font-bold text-gray-500">Max seconds</span>
+                                                        <input type="number" min="6" placeholder="25" value={customMaxDelay} onChange={(e) => setCustomMaxDelay(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm tabular-nums" /></label>
+                                                </div>
+                                            )}
+                                            <button onClick={() => setAdvancedSpeedMode(!advancedSpeedMode)} className="flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-wa-teal">
+                                                <Settings2 size={12} /> {advancedSpeedMode ? 'Use the simple slider' : 'Set exact min / max'}
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            </StepCard>
+
+                            {/* 5. Rules */}
+                            <StepCard n={5} title="Rules, follow-up & audience check" desc="Who is left out, automatic follow-ups, and how long it will take." done={steps[4].done}>
+                                <CampaignAudienceOptions
+                                    target={campaignMode === 'single' ? { contactId: selectedContactId || undefined } : { groupId: selectedGroupId || undefined }}
+                                    delayMin={delays().delayMin}
+                                    delayMax={delays().delayMax}
+                                    policy={campaignPolicy}
+                                    onPolicyChange={setCampaignPolicy}
+                                    followupSequenceId={followupSequenceId}
+                                    onFollowupChange={setFollowupSequenceId}
+                                />
+                            </StepCard>
+                        </div>
+
+                        {/* Right: preview, summary, launch */}
+                        <aside className="xl:col-span-5 xl:sticky xl:top-24 space-y-5">
+                            <div className="rounded-[2rem] bg-wa-dark p-3 shadow-2xl">
+                                <div className="flex items-center gap-3 px-3 py-2.5">
+                                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-sm font-black">
+                                        {(sample.name || '?').slice(0, 1).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-bold text-white truncate">{sample.name || 'Customer'}</p>
+                                        <p className="text-[11px] text-white/40 flex items-center gap-1"><Smartphone size={10} /> Preview{targetContact ? '' : ' (sample contact)'}</p>
                                     </div>
                                 </div>
+                                <div className="rounded-[1.5rem] bg-wa-bg p-4 min-h-[260px] max-h-[440px] overflow-y-auto custom-scrollbar flex flex-col justify-end"
+                                    style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,0.04) 1px, transparent 1px)', backgroundSize: '14px 14px' }}>
+                                    <AnimatePresence mode="wait">
+                                        {isGenerating ? (
+                                            <motion.div key="typing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                                                className="ml-auto flex items-center gap-1 px-4 py-3 rounded-2xl rounded-tr-sm bg-wa-message-sent shadow-sm">
+                                                {[0, 1, 2].map((i) => <motion.span key={i} className="w-2 h-2 rounded-full bg-gray-400" animate={{ y: [0, -4, 0] }} transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }} />)}
+                                            </motion.div>
+                                        ) : previewText ? (
+                                            <motion.div key="msg" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                                                className="ml-auto max-w-[88%] rounded-2xl rounded-tr-sm bg-wa-message-sent shadow-sm p-1.5">
+                                                <p className="px-2 pt-1 text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap break-words">{previewText}</p>
+                                                <p className="px-2 pb-0.5 text-right text-[10px] text-gray-500">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ✓✓</p>
+                                            </motion.div>
+                                        ) : (
+                                            <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="m-auto text-center text-gray-500/70 text-sm space-y-2">
+                                                <MessageSquare size={28} className="mx-auto opacity-40" />
+                                                <p>Describe your goal and let the AI write it — the message shows here.</p>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
                             </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
 
-            </motion.div >
+                            <div className="rounded-3xl bg-white border border-gray-100 shadow-sm p-5 space-y-4">
+                                <label className="block space-y-1.5">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Campaign name</span>
+                                    <input type="text" maxLength={150} value={campaignName} onChange={(e) => setCampaignName(e.target.value)}
+                                        placeholder={context.trim() ? `AI: ${context.trim().slice(0, 40)}…` : 'e.g. Hilsa offer – Dhaka'}
+                                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-800 focus:outline-none focus:border-wa-teal" />
+                                </label>
+                                <dl className="divide-y divide-gray-100 text-sm">
+                                    {[
+                                        { k: 'Written by', v: drafts.length ? `AI · ${tone}, ${LANGUAGES.find((l) => l.id === language)?.label}` : message ? 'You' : '—' },
+                                        { k: 'Audience', v: campaignMode === 'single' ? (targetContact?.name || '—') : (targetGroup ? `${targetGroup.name} · ${audienceCount.toLocaleString()} contacts` : '—') },
+                                        { k: 'When', v: sendMode === 'now' ? 'Right away' : (scheduledLabel || 'Pick a date') },
+                                        { k: 'Speed', v: speedText },
+                                        { k: 'Follow-up', v: followupSequenceId ? 'On' : 'None' },
+                                    ].map((r) => (
+                                        <div key={r.k} className="flex items-start justify-between gap-4 py-2">
+                                            <dt className="text-gray-500 shrink-0">{r.k}</dt>
+                                            <dd className="font-semibold text-gray-800 text-right truncate">{r.v}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                                <button onClick={sendMode === 'now' ? sendNow : schedule} disabled={!canLaunch && !done}
+                                    className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all disabled:cursor-not-allowed ${done ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : canLaunch ? 'bg-wa-teal text-white hover:bg-emerald-600 shadow-lg shadow-wa-teal/30 hover:-translate-y-0.5' : 'bg-gray-200 text-gray-400'}`}>
+                                    {done === 'sent' ? <><CheckCircle size={18} /> Campaign started — see Campaigns</>
+                                        : done === 'scheduled' ? <><CheckCircle size={18} /> Campaign scheduled</>
+                                            : busy ? <><Loader2 size={18} className="animate-spin" /> {isSending ? 'Starting…' : 'Scheduling…'}</>
+                                                : sendMode === 'now' ? <><Rocket size={18} /> {audienceCount ? `Send to ${audienceCount.toLocaleString()} ${audienceCount === 1 ? 'person' : 'people'}` : 'Send now'}</>
+                                                    : <><Calendar size={18} /> Schedule campaign</>}
+                                </button>
+                                {!canLaunch && !done && !busy && (
+                                    <p className="text-xs text-gray-400 text-center">
+                                        {!message.trim() ? 'Write or generate the message first.' : !hasTarget ? 'Choose who gets it.' : sendMode === 'schedule' && !scheduledAt ? 'Choose when it starts.' : sendMode === 'now' && !isConnected ? 'WhatsApp is offline: connect first, or schedule it.' : ''}
+                                    </p>
+                                )}
+                                {error && !isGenerating && <p role="alert" className="text-xs text-rose-600 text-center">{error}</p>}
+                                <p className="flex items-start gap-1.5 text-[11px] text-gray-400"><ShieldCheck size={13} className="shrink-0 mt-px text-wa-teal" /> Sent by the campaign engine: STOP replies, the blocklist, the daily limit and Campaign Rules apply, and every message is tracked in the report.</p>
+                            </div>
+                        </aside>
+                    </div>
+                </div>
+            )}
 
             <AnimatePresence>
-                {pendingSafetyPopup && (
-                    <div className="fixed inset-0 z-[500000] flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                            className="absolute inset-0 bg-rose-950/60 backdrop-blur-md"
-                            onClick={() => setPendingSafetyPopup(null)}
-                        />
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0, y: 20 }}
-                            animate={{ scale: 1, opacity: 1, y: 0 }}
-                            exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                            className="relative w-full max-w-sm bg-white rounded-[2.5rem] p-10 shadow-3xl border border-rose-100/50 overflow-hidden"
-                        >
-                            <div className="absolute top-0 right-0 p-4 text-rose-500 opacity-5 -translate-y-4 translate-x-4"><Clock size={160} /></div>
-                            <div className="relative space-y-8">
-                                <div className="p-5 bg-gradient-to-br from-rose-500 to-rose-600 w-fit rounded-3xl text-white shadow-xl shadow-rose-200 ring-4 ring-rose-50">
-                                    <Clock size={32} />
-                                </div>
-                                <div className="space-y-3">
-                                    <h3 className="text-2xl font-black text-gray-800 uppercase tracking-tight leading-none">{pendingSafetyPopup.title}</h3>
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                                        <p className="text-[10px] font-extrabold text-rose-500 uppercase tracking-[0.2em]">Global Status: Disabled</p>
-                                    </div>
-                                </div>
-                                <div className="p-5 bg-rose-50/80 rounded-[2rem] border border-rose-100/50 backdrop-blur-sm">
-                                    <p className="text-xs font-bold text-rose-900 leading-relaxed tracking-wide">{pendingSafetyPopup.reason}</p>
-                                </div>
-                                <button
-                                    onClick={() => setPendingSafetyPopup(null)}
-                                    className="w-full py-5 bg-gray-900 text-white rounded-[1.5rem] font-black text-[11px] uppercase tracking-[0.3em] shadow-2xl hover:bg-black hover:scale-[1.02] active:scale-[0.98] transition-all"
-                                >Understood</button>
-                            </div>
-                        </motion.div>
-                    </div>
+                {showDatePicker && (
+                    <PremiumDateTimePicker
+                        mode={isWindowsActive && !isInsideActiveWindow ? 'date' : 'datetime'}
+                        value={scheduledAt}
+                        onChange={setScheduledAt}
+                        onClose={() => setShowDatePicker(false)}
+                        label={isWindowsActive && !isInsideActiveWindow ? 'Select launch date' : 'Campaign start'}
+                    />
                 )}
             </AnimatePresence>
-        </>
+            <AnimatePresence>
+                {activeWindowPicker && (
+                    <PremiumDateTimePicker
+                        mode="time"
+                        value={campaignWindows[activeWindowPicker.idx][activeWindowPicker.field]}
+                        onChange={(t) => {
+                            const updated = [...campaignWindows];
+                            updated[activeWindowPicker.idx] = { ...updated[activeWindowPicker.idx], [activeWindowPicker.field]: t };
+                            setCampaignWindows(updated);
+                        }}
+                        onClose={() => setActiveWindowPicker(null)}
+                        label={`Sending hours ${activeWindowPicker.field === 'start' ? 'start' : 'end'}`}
+                    />
+                )}
+            </AnimatePresence>
+        </div>
     );
 };
 
