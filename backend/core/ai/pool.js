@@ -8,6 +8,8 @@
  *   quota     the key rests until its quota returns (the provider's "retry in ..." time, or the next Pacific
  *             midnight for a daily limit) and the next key is used; it rejoins the cycle by itself.
  *   auth      the key is disabled (status 'error'); workers/ai-config-recovery.js retries it every 30 min.
+ *   model     the model is not available for this key (e.g. closed to new projects): disabled the same way,
+ *             with a "change the model" message for the owner.
  *   transient a short rest (about a minute).
  *   unsupported  the key cannot read this input (e.g. audio on a text-only model): skipped, no penalty.
  * The GEMINI_API_KEY from .env is the last resort when it is not already in the pool.
@@ -19,7 +21,7 @@ const ENV_STATE = { until: 0, lastError: null };
 
 const envEntry = () => (process.env.GEMINI_API_KEY ? {
     id: null, name: 'Environment Key (.env)', provider: 'google', api_key: process.env.GEMINI_API_KEY,
-    model: 'gemini-2.5-flash-lite', capabilities: ['text', 'image', 'audio'], is_env: true,
+    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite', capabilities: ['text', 'image', 'audio'], is_env: true,
 } : null);
 
 const rotationMode = async (deps) => {
@@ -62,7 +64,11 @@ const onFailure = async (config, err, deps = {}) => {
         return kind;
     }
     const r = deps.repo || repo;
-    if (kind === 'auth') {
+    if (kind === 'model') {
+        const why = `Model "${config.model}" is not available for this key: change the model. ${message}`.slice(0, 1000);
+        await r.setAIConfigStatus(config.id, 'error', why);
+        await r.markAIConfigFailed(config.id, null, why);
+    } else if (kind === 'auth') {
         await r.setAIConfigStatus(config.id, 'error', `Auth failure: ${message}`.slice(0, 1000));
         await r.markAIConfigFailed(config.id, null, `Auth failure: ${message}`);
     } else {

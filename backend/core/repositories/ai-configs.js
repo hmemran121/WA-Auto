@@ -26,7 +26,7 @@ const addAIConfig = async (data, ctx) => withTransaction(async (tx) => {
     const row = await one(
         `INSERT INTO ai_api_configs (name, provider, api_key, model, is_primary, base_url, capabilities, priority)
          VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::text[], '{text}'), $8) RETURNING id`,
-        [name, provider || 'google', api_key, model || 'gemini-2.5-flash-lite', is_primary ? 1 : 0, base_url, capabilities, priority],
+        [name, provider || 'google', api_key, model || 'gemini-3.5-flash-lite', is_primary ? 1 : 0, base_url, capabilities, priority],
         tx,
     );
     if (is_primary) await query('UPDATE ai_api_configs SET is_primary = 0 WHERE id != $1', [row.id], tx);

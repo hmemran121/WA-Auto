@@ -11,12 +11,13 @@
  *           POST {base_url}/audio/transcriptions when the model is a Whisper model
  *
  * Errors are classified for the pool: quota (rest the key until its quota returns), auth (disable),
- * transient (short rest), unsupported (this key cannot read this input: skip it, no penalty), other.
+ * transient (short rest), model (the model is not available for this key: disable until the owner changes it),
+ * unsupported (this key cannot read this input: skipped, no penalty), other.
  */
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const PROVIDERS = Object.freeze({
-    google: { label: 'Google Gemini', kind: 'google', baseUrl: null, defaultModel: 'gemini-2.5-flash-lite', capabilities: ['text', 'image', 'audio'], keyUrl: 'https://aistudio.google.com/apikey' },
+    google: { label: 'Google Gemini', kind: 'google', baseUrl: null, defaultModel: 'gemini-3.5-flash-lite', capabilities: ['text', 'image', 'audio'], keyUrl: 'https://aistudio.google.com/apikey' }, // 2.5 is closed to new projects (2026-12)
     groq: { label: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', defaultModel: 'llama-3.3-70b-versatile', capabilities: ['text'], keyUrl: 'https://console.groq.com/keys' },
     github: { label: 'GitHub Models', kind: 'openai', baseUrl: 'https://models.github.ai/inference', defaultModel: 'openai/gpt-4o-mini', capabilities: ['text', 'image'], keyUrl: 'https://github.com/settings/personal-access-tokens' },
     openrouter: { label: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'meta-llama/llama-3.3-70b-instruct:free', capabilities: ['text'], keyUrl: 'https://openrouter.ai/keys' },
@@ -155,6 +156,8 @@ const createModel = (config, deps) => {
 
 // ── Error rules ─────────────────────────────────────────────────────────────────────────────
 const QUOTA = /\b429\b|quota|rate.?limit|resource.?exhausted|too many requests|tokens per (minute|day)/i;
+// The model name is wrong or closed for this key (e.g. Google: "no longer available to new users"): change the model
+const MODEL_UNAVAILABLE = /no longer available|is not found for api version|model[^.]{0,80}(not found|does not exist|not supported|unavailable)|unknown model|model_not_found/i;
 const AUTH = /\b(401|403)\b|api[_ ]?key[_ ]?invalid|invalid api key|unauthori[sz]ed|permission denied|key not found|forbidden/i;
 const TRANSIENT = /\b(500|502|503|504)\b|service unavailable|high demand|overloaded|fetch failed|econnreset|etimedout|enotfound|network|socket hang up|timeout|aborted/i;
 const PER_DAY = /per.?day|perday|daily/i;
@@ -164,6 +167,7 @@ const classifyError = (err) => {
     const msg = String((err && err.message) || err || '');
     const status = err && err.status;
     if (status === 429 || QUOTA.test(msg)) return 'quota';
+    if (MODEL_UNAVAILABLE.test(msg) || (status === 404 && /model/i.test(msg))) return 'model';
     if (status === 401 || status === 403 || AUTH.test(msg)) return 'auth';
     if ((status && status >= 500) || TRANSIENT.test(msg)) return 'transient';
     return 'other';

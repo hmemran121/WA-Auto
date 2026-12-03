@@ -41,7 +41,7 @@ const TASK_LABEL: Record<string, string> = {
     profile_tuning: 'প্রোফাইল টিউনিং',
     knowledge_tuning: 'নলেজ টিউনিং',
 };
-const ERROR_LABEL: Record<string, string> = { quota: 'কোটা শেষ', auth: 'key বাতিল', transient: 'সাময়িক সমস্যা', other: 'অন্যান্য' };
+const ERROR_LABEL: Record<string, string> = { quota: 'কোটা শেষ', auth: 'key বাতিল', model: 'model পাওয়া যায় না', transient: 'সাময়িক সমস্যা', other: 'অন্যান্য' };
 
 const fmt = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : Math.round(n).toLocaleString('en-US'));
 const tokensShort = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));

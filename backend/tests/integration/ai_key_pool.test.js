@@ -63,7 +63,7 @@ describe('repository (old db.js shapes kept)', () => {
     test('add / list / update (masked key ignored) / primary / status / delete', async () => {
         const a = await db.addAIConfig({ name: 'A', api_key: 'k-a' });
         expect(Object.keys(a)).toEqual(['id']);
-        expect(await row(a.id)).toMatchObject({ provider: 'google', model: 'gemini-2.5-flash-lite', is_primary: 0, capabilities: ['text'], priority: 100, status: 'active' });
+        expect(await row(a.id)).toMatchObject({ provider: 'google', model: 'gemini-3.5-flash-lite', is_primary: 0, capabilities: ['text'], priority: 100, status: 'active' });
         const b = await db.addAIConfig({ name: 'B', api_key: 'k-b', is_primary: true });
         expect((await db.getAIConfigs()).map((c) => c.name)).toEqual(['B', 'A']);
 
@@ -141,6 +141,19 @@ describe('rotation in executeAITask', () => {
         expect(await task([{ inlineData: { mimeType: 'audio/ogg', data: 'eA==' } }])).toBe('transcript');
         expect(await row(textOnly)).toMatchObject({ failure_count: 0, cooldown_until: null, status: 'active' });
         expect(await row(bad)).toMatchObject({ status: 'error', failure_count: 1 });
+    });
+
+    test('a model closed for the key (404) disables it with a "change the model" message; the next key answers', async () => {
+        const { id: old } = await add('Old model');
+        await add('B');
+        behaviour = {
+            'Old model': () => { throw new Error('[404 ] This model models/gemini-2.5-flash-lite is no longer available to new users.'); },
+            B: () => 'B answered',
+        };
+        expect(await task()).toBe('B answered');
+        const r = await row(old);
+        expect(r).toMatchObject({ status: 'error', cooldown_until: null, failure_count: 1 });
+        expect(r.last_error).toContain('is not available for this key: change the model');
     });
 
     test('all keys resting or failing: a clear error; nothing usable at all: no configs', async () => {

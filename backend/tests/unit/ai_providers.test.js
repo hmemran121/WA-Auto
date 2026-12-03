@@ -26,6 +26,9 @@ describe('error rules', () => {
         [new Error('fetch failed'), 'transient'],
         [new AIProviderError('cannot read audio', { kind: 'unsupported' }), 'unsupported'],
         [new Error('[400] bad request'), 'other'],
+        [new Error('[404 ] This model models/gemini-2.5-flash-lite is no longer available to new users. Please update your code'), 'model'],
+        [{ status: 404, message: '[404] chat: The model `llama-9` does not exist' }, 'model'],
+        [new Error('models/foo is not found for API version v1beta'), 'model'],
     ])('%s -> %s', (err, kind) => {
         expect(classifyError(err)).toBe(kind);
     });
@@ -46,6 +49,7 @@ describe('error rules', () => {
         expect(cooldownUntil(new Error('503'), 'transient', now).toISOString()).toBe('2026-12-03T01:41:00.000Z');
         expect(cooldownUntil(new Error('x'), 'other', now).toISOString()).toBe('2026-12-03T01:50:00.000Z');
         expect(cooldownUntil(new Error('x'), 'auth', now)).toBeNull();
+        expect(cooldownUntil(new Error('x'), 'model', now)).toBeNull();
         expect(nextPacificMidnight(new Date('2026-07-01T12:00:00Z')).toISOString()).toBe('2026-07-02T07:00:00.000Z'); // PDT
     });
 
