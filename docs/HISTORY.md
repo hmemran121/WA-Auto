@@ -4,6 +4,7 @@ One line per commit (newest first). Details and reasons: `git show <hash>` (comm
 The full narrative handoff as of 2026-12-02: `git show 942770d:docs/archive/REMEDIATION_HISTORY_2026-12.md`
 (locked decisions in full, B-1 reconcile numbers, per-checkpoint explanations). Search: `grep -i <word> docs/HISTORY.md`.
 
+- `b824c9d` 2026-12-04 feat(campaigns): redesigned AI campaign form; AI "Send now" runs on the campaign engine
 - `8442c50` 2026-12-04 feat(campaigns): redesigned template campaign form — guided steps, live WhatsApp preview, sticky summary
 - `92b715f` 2026-12-03 feat(campaigns): redesigned Campaign page — live header, tabs, campaign cards
 - `3298b50` 2026-12-03 feat(campaigns): campaign rules screens — Settings rules, per-campaign rules + audience check, follow-ups, report → group, dynamic groups
