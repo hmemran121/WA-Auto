@@ -141,19 +141,15 @@ const CampaignView: React.FC<CampaignViewProps> = ({
           {tab === 'launch' && (
             <>
               <SectionTitle title="Launch a campaign" desc="Pick how the message is written. Campaign rules and the daily limit always apply." />
-              {!isConnected ? (
-                <div role="status" className="flex items-start gap-4 p-6 rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white">
-                  <div className="w-11 h-11 shrink-0 bg-amber-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-amber-500/30"><AlertTriangle size={20} /></div>
-                  <div className="space-y-2">
-                    <h3 className="font-black text-gray-900">WhatsApp is not connected</h3>
-                    <p className="text-sm text-gray-600 max-w-2xl">
-                      New campaigns can be sent after you scan the QR code in “Connect”. Reports, the scheduled queue and follow-up setup still work;
-                      a running campaign pauses by itself — resume it after reconnecting.
-                    </p>
-                    <button onClick={() => setTab('campaigns')} className="text-sm font-bold text-wa-teal hover:underline">Open campaign reports →</button>
-                  </div>
+              {!isConnected && (
+                <div role="status" className="flex items-start gap-3 p-4 rounded-2xl border border-amber-200 bg-amber-50">
+                  <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                  <p className="text-sm text-amber-900">
+                    <b>WhatsApp is offline.</b> You can prepare and schedule a campaign now; “Send now” works after you scan the QR code in Connect.
+                    A running campaign pauses by itself — resume it from <button onClick={() => setTab('campaigns')} className="font-bold underline">Campaigns</button> after reconnecting.
+                  </p>
                 </div>
-              ) : (
+              )}
                 <>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4" role="radiogroup" aria-label="How the message is written">
                     {modes.map((m) => {
@@ -181,7 +177,6 @@ const CampaignView: React.FC<CampaignViewProps> = ({
                       contacts={contacts} groups={groups} isConnected={isConnected} socket={socket} />
                   )}
                 </>
-              )}
             </>
           )}
 
