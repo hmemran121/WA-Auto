@@ -104,9 +104,9 @@ const IntelligenceHubView: React.FC = () => {
                 <div className="xl:col-span-2 space-y-8">
                     {/* Top Stats Cards */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-md transition-all">
+                        <div className="bg-surface-2 p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-md transition-all">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                                <div className="p-2 bg-emerald-500/10 text-emerald-600 rounded-xl">
                                     <Star size={20} className="fill-emerald-600" />
                                 </div>
                                 <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest bg-emerald-100/50 px-2 py-1 rounded-md">High Growth</span>
@@ -115,9 +115,9 @@ const IntelligenceHubView: React.FC = () => {
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Hot Leads</p>
                         </div>
 
-                        <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-md transition-all">
+                        <div className="bg-surface-2 p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-md transition-all">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
+                                <div className="p-2 bg-rose-500/10 text-rose-600 rounded-xl">
                                     <AlertTriangle size={20} />
                                 </div>
                                 <span className="text-[10px] font-black text-rose-600 uppercase tracking-widest bg-rose-100/50 px-2 py-1 rounded-md">At Risk</span>
@@ -132,9 +132,9 @@ const IntelligenceHubView: React.FC = () => {
                         <section className="space-y-4">
                             <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest px-2">Behavioral Segments</h3>
                             <div className="space-y-3">
-                                <div className="p-5 bg-white rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer hover:bg-slate-50 transition-colors">
+                                <div className="p-5 bg-surface-2 rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer hover:bg-slate-50 transition-colors">
                                     <div className="flex items-center gap-4">
-                                        <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                                        <div className="p-3 bg-indigo-500/10 text-indigo-600 rounded-xl">
                                             <DollarSign size={20} />
                                         </div>
                                         <div>
@@ -144,9 +144,9 @@ const IntelligenceHubView: React.FC = () => {
                                     </div>
                                     <ArrowRight size={16} className="text-slate-300 group-hover:text-indigo-600 transition-colors" />
                                 </div>
-                                <div className="p-5 bg-white rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer hover:bg-slate-50 transition-colors">
+                                <div className="p-5 bg-surface-2 rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer hover:bg-slate-50 transition-colors">
                                     <div className="flex items-center gap-4">
-                                        <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                                        <div className="p-3 bg-amber-500/10 text-amber-600 rounded-xl">
                                             <TrendingUp size={20} />
                                         </div>
                                         <div>
@@ -166,7 +166,7 @@ const IntelligenceHubView: React.FC = () => {
                                     <motion.div 
                                         whileHover={{ x: 5 }}
                                         key={lead.id} 
-                                        className="p-4 bg-white rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer"
+                                        className="p-4 bg-surface-2 rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer"
                                     >
                                         <div className="flex items-center gap-3">
                                             <div className="w-8 h-8 rounded-lg bg-wa-teal/10 text-wa-teal flex items-center justify-center font-black text-xs">

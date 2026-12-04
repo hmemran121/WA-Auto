@@ -218,7 +218,7 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 20, scale: 0.95 }}
                     transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-                    className={`relative w-[380px] bg-white/95 backdrop-blur-3xl rounded-[2.5rem] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.25)] border overflow-hidden border-white/50
+                    className={`relative w-[380px] bg-surface-2/95 backdrop-blur-3xl rounded-[2.5rem] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.25)] border overflow-hidden border-white/50
                         ${isUrgent ? 'border-rose-200 shadow-rose-100' : ''}
                     `}
                 >
@@ -231,10 +231,10 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                 animate={{ height: 'auto', opacity: 1 }}
                                 exit={{ height: 0, opacity: 0 }}
                                 className={`px-6 py-2 flex items-center justify-between gap-3 border-b text-[10px] font-bold uppercase tracking-widest
-                                    ${preFlightStatus === 'checking' ? 'bg-indigo-50 border-indigo-100 text-indigo-500' : ''}
-                                    ${preFlightStatus === 'ok' ? 'bg-emerald-50 border-emerald-100 text-emerald-500' : ''}
-                                    ${preFlightStatus === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-600' : ''}
-                                    ${preFlightStatus === 'error' ? 'bg-rose-50 border-rose-100 text-rose-500' : ''}
+                                    ${preFlightStatus === 'checking' ? 'bg-indigo-500/10 border-indigo-100 text-indigo-500' : ''}
+                                    ${preFlightStatus === 'ok' ? 'bg-emerald-500/10 border-emerald-100 text-emerald-500' : ''}
+                                    ${preFlightStatus === 'warning' ? 'bg-amber-500/10 border-amber-100 text-amber-600' : ''}
+                                    ${preFlightStatus === 'error' ? 'bg-rose-500/10 border-rose-100 text-rose-500' : ''}
                                 `}
                             >
                                 <div className="flex items-center gap-2">
@@ -283,7 +283,7 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                         </button>
                                         <button
                                             onClick={() => setRecoveryAlert(null)}
-                                            className="w-full py-3 bg-white/5 hover:bg-white/10 text-zinc-500 rounded-2xl font-black text-[10px] uppercase tracking-wider transition-all"
+                                            className="w-full py-3 bg-surface-2/5 hover:bg-surface-2/10 text-zinc-500 rounded-2xl font-black text-[10px] uppercase tracking-wider transition-all"
                                         >
                                             Dismiss
                                         </button>
@@ -304,12 +304,12 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                             <Clock size={20} />
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Launching Soon</p>
-                                            <h3 className="text-base font-black text-gray-800 leading-tight truncate">{activeCampaign.name}</h3>
+                                            <p className="text-[9px] font-black text-mut uppercase tracking-widest">Launching Soon</p>
+                                            <h3 className="text-base font-black text-ink leading-tight truncate">{activeCampaign.name}</h3>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-1">
-                                        <button onClick={() => setIsEditing(!isEditing)} className="p-2 hover:bg-gray-100 rounded-full transition-all text-gray-400" title="Edit Message">
+                                        <button onClick={() => setIsEditing(!isEditing)} className="p-2 hover:bg-surface-3/60 rounded-full transition-all text-mut" title="Edit Message">
                                             <Edit3 size={16} />
                                         </button>
                                     </div>
@@ -320,7 +320,7 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                     <motion.div
                                         initial={{ height: 0, opacity: 0 }}
                                         animate={{ height: 'auto', opacity: 1 }}
-                                        className="mb-4 p-3 bg-amber-50 border border-amber-100 rounded-2xl flex items-center justify-between gap-3"
+                                        className="mb-4 p-3 bg-amber-500/10 border border-amber-100 rounded-2xl flex items-center justify-between gap-3"
                                     >
                                         <div className="flex items-center gap-2 min-w-0">
                                             <AlertTriangle size={14} className="text-amber-500 shrink-0" />
@@ -365,7 +365,7 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                         <p className={`${formatCountdown(activeCampaign.scheduled_at) === 'Starting...' ? 'text-xl' : 'text-4xl'} font-black tracking-tighter tabular-nums ${isUrgent ? 'text-rose-600' : 'text-indigo-600'}`}>
                                             {activeCampaign.status === 'paused' ? '—' : formatCountdown(activeCampaign.scheduled_at)}
                                         </p>
-                                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+                                        <p className="text-[10px] text-mut font-bold uppercase tracking-widest">
                                             {activeCampaign.status === 'paused'
                                                 ? 'Campaign Paused'
                                                 : new Date(activeCampaign.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -386,11 +386,11 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                                 <textarea
                                                     value={editMessage}
                                                     onChange={(e) => setEditMessage(e.target.value)}
-                                                    className="w-full h-24 p-4 bg-gray-50 border border-indigo-100 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-gray-700 resize-none"
+                                                    className="w-full h-24 p-4 bg-surface-3 border border-indigo-100 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-ink/90 resize-none"
                                                     placeholder="Edit message..."
                                                 />
                                                 <div className="absolute bottom-3 right-3 flex gap-1">
-                                                    <button onClick={() => setIsEditing(false)} className="px-3 py-1.5 bg-gray-200 text-gray-600 rounded-xl text-[10px] font-black uppercase">Cancel</button>
+                                                    <button onClick={() => setIsEditing(false)} className="px-3 py-1.5 bg-surface-3/40 text-ink/80 rounded-xl text-[10px] font-black uppercase">Cancel</button>
                                                     <button
                                                         onClick={handleSaveEdit}
                                                         disabled={isUpdating}
@@ -405,10 +405,10 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                 </AnimatePresence>
 
                                 <div className="mb-6">
-                                    <p className="text-xs text-gray-500 font-medium flex items-center gap-2">
+                                    <p className="text-xs text-mut font-medium flex items-center gap-2">
                                         <Target size={12} className="text-indigo-400" />
                                         {activeCampaign.target_name || 'Recipients'}
-                                        <span className="w-1 h-1 rounded-full bg-gray-300" />
+                                        <span className="w-1 h-1 rounded-full bg-surface-3/30" />
                                         {activeCampaign.total_recipients} Contacts
                                     </p>
                                 </div>
@@ -418,12 +418,12 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                         <>
                                             <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                                                 onClick={() => onResume(activeCampaign.id)}
-                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-green-50 hover:bg-green-100 text-green-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-green-100">
+                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-green-500/10 hover:bg-green-100 text-green-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-green-100">
                                                 <Play size={14} /> Resume
                                             </motion.button>
                                             <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                                                 onClick={() => setShowConfirmCancel(true)}
-                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-red-50 hover:bg-red-100 text-red-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-red-100">
+                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-red-500/10 hover:bg-red-100 text-red-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-red-100">
                                                 <X size={14} /> Cancel
                                             </motion.button>
                                         </>
@@ -431,12 +431,12 @@ const ScheduledCountdownManager: React.FC<Props> = ({
                                         <>
                                             <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                                                 onClick={() => onPause(activeCampaign.id)}
-                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-orange-100">
+                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-orange-500/10 hover:bg-orange-100 text-orange-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-orange-100">
                                                 <Pause size={14} /> Pause
                                             </motion.button>
                                             <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                                                 onClick={() => setShowConfirmCancel(true)}
-                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-red-50 hover:bg-red-100 text-red-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-red-100">
+                                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-red-500/10 hover:bg-red-100 text-red-600 rounded-2xl font-black text-xs uppercase tracking-wider transition-all border border-red-100">
                                                 <X size={14} /> Cancel
                                             </motion.button>
                                         </>

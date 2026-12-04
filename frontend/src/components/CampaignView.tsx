@@ -35,8 +35,8 @@ const TAB_KEY = 'campaigns.tab';
 const SectionTitle: React.FC<{ title: string; desc: string; right?: React.ReactNode }> = ({ title, desc, right }) => (
   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
     <div>
-      <h2 className="text-2xl font-black text-gray-900 tracking-tight">{title}</h2>
-      <p className="text-sm text-gray-500 mt-0.5">{desc}</p>
+      <h2 className="text-2xl font-black text-ink tracking-tight">{title}</h2>
+      <p className="text-sm text-mut mt-0.5">{desc}</p>
     </div>
     {right}
   </div>
@@ -115,17 +115,17 @@ const CampaignView: React.FC<CampaignViewProps> = ({
 
       {/* Tabs */}
       <nav className="sticky top-0 z-30 -mx-1 px-1 py-2 bg-wa-light/80 backdrop-blur-xl" aria-label="Campaign sections">
-        <div className="flex gap-1 p-1.5 rounded-2xl bg-white border border-gray-100 shadow-sm overflow-x-auto" role="tablist">
+        <div className="flex gap-1 p-1.5 rounded-2xl bg-surface-2 border border-line shadow-sm overflow-x-auto" role="tablist">
           {tabs.map((t) => {
             const active = tab === t.id;
             return (
               <button key={t.id} role="tab" aria-selected={active} onClick={() => setTab(t.id)}
-                className={`relative flex-1 min-w-max flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-colors ${active ? 'text-white' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'}`}>
+                className={`relative flex-1 min-w-max flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-colors ${active ? 'text-white' : 'text-mut hover:text-ink hover:bg-surface-3'}`}>
                 {active && <motion.span layoutId="campaign-tab" className="absolute inset-0 rounded-xl bg-gray-900 shadow-lg" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
                 <span className="relative flex items-center gap-2">
                   {t.icon}{t.label}
                   {t.badge !== undefined && (
-                    <span className={`min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-black flex items-center justify-center ${active ? 'bg-wa-teal text-white' : 'bg-gray-100 text-gray-600'}`}>
+                    <span className={`min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-black flex items-center justify-center ${active ? 'bg-wa-teal text-white' : 'bg-surface-3/60 text-ink/80'}`}>
                       {t.pulse && <span className="w-1.5 h-1.5 mr-1 rounded-full bg-emerald-400 animate-pulse" />}{t.badge}
                     </span>
                   )}
@@ -142,7 +142,7 @@ const CampaignView: React.FC<CampaignViewProps> = ({
             <>
               <SectionTitle title="Launch a campaign" desc="Pick how the message is written. Campaign rules and the daily limit always apply." />
               {!isConnected && (
-                <div role="status" className="flex items-start gap-3 p-4 rounded-2xl border border-amber-200 bg-amber-50">
+                <div role="status" className="flex items-start gap-3 p-4 rounded-2xl border border-amber-200 bg-amber-500/10">
                   <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-sm text-amber-900">
                     <b>WhatsApp is offline.</b> You can prepare and schedule a campaign now; “Send now” works after you scan the QR code in Connect.
@@ -156,15 +156,15 @@ const CampaignView: React.FC<CampaignViewProps> = ({
                       const on = mode === m.id;
                       return (
                         <button key={m.id} role="radio" aria-checked={on} onClick={() => setMode(m.id)}
-                          className={`relative text-left p-5 rounded-3xl border-2 bg-white transition-all ${on ? 'border-wa-teal shadow-xl shadow-wa-teal/10' : 'border-transparent shadow-sm hover:shadow-md hover:border-gray-200'}`}>
+                          className={`relative text-left p-5 rounded-3xl border-2 bg-surface-2 transition-all ${on ? 'border-wa-teal shadow-xl shadow-wa-teal/10' : 'border-transparent shadow-sm hover:shadow-md hover:border-line'}`}>
                           <div className="flex items-start gap-4">
                             <div className={`w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br ${m.tone} text-white flex items-center justify-center shadow-lg`}>{m.icon}</div>
                             <div className="pr-8">
-                              <p className="font-black text-gray-900">{m.title}</p>
-                              <p className="text-sm text-gray-500 mt-0.5">{m.desc}</p>
+                              <p className="font-black text-ink">{m.title}</p>
+                              <p className="text-sm text-mut mt-0.5">{m.desc}</p>
                             </div>
                           </div>
-                          <span className={`absolute top-5 right-5 w-6 h-6 rounded-full flex items-center justify-center border-2 transition-all ${on ? 'bg-wa-teal border-wa-teal text-white' : 'border-gray-200 text-transparent'}`}><Check size={14} /></span>
+                          <span className={`absolute top-5 right-5 w-6 h-6 rounded-full flex items-center justify-center border-2 transition-all ${on ? 'bg-wa-teal border-wa-teal text-white' : 'border-line text-transparent'}`}><Check size={14} /></span>
                         </button>
                       );
                     })}

@@ -20,16 +20,16 @@ const FinancialSnapshot: React.FC<FinancialSnapshotProps> = ({ dna, isLoading })
     return (
       <div className="grid grid-cols-3 gap-4">
         {[1, 2, 3].map(i => (
-          <div key={i} className="h-24 bg-gray-100 animate-pulse rounded-3xl border border-gray-200" />
+          <div key={i} className="h-24 bg-surface-3/60 animate-pulse rounded-3xl border border-line" />
         ))}
       </div>
     );
   }
 
   const getTrustColor = (score: number) => {
-    if (score >= 80) return 'text-emerald-500 bg-emerald-50 border-emerald-100';
-    if (score >= 50) return 'text-amber-500 bg-amber-50 border-amber-100';
-    return 'text-rose-500 bg-rose-50 border-rose-100';
+    if (score >= 80) return 'text-emerald-500 bg-emerald-500/10 border-emerald-100';
+    if (score >= 50) return 'text-amber-500 bg-amber-500/10 border-amber-100';
+    return 'text-rose-500 bg-rose-500/10 border-rose-100';
   };
 
   return (
@@ -44,8 +44,8 @@ const FinancialSnapshot: React.FC<FinancialSnapshotProps> = ({ dna, isLoading })
           <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1 flex items-center gap-1">
             <TrendingUp size={12} /> Lifetime Value
           </p>
-          <p className="text-xl font-black text-gray-800">{dna.ltv.toLocaleString()} ৳</p>
-          <p className="text-[10px] font-bold text-gray-400 mt-1">{dna.totalOrders} Successful Orders</p>
+          <p className="text-xl font-black text-ink">{dna.ltv.toLocaleString()} ৳</p>
+          <p className="text-[10px] font-bold text-mut mt-1">{dna.totalOrders} Successful Orders</p>
         </div>
         <div className="absolute -right-4 -bottom-4 opacity-5 group-hover:scale-125 transition-transform">
           <TrendingUp size={80} className="text-indigo-600" />
@@ -57,7 +57,7 @@ const FinancialSnapshot: React.FC<FinancialSnapshotProps> = ({ dna, isLoading })
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className={`p-4 rounded-[2rem] border shadow-sm relative overflow-hidden group ${dna.totalDue > 0 ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}
+        className={`p-4 rounded-[2rem] border shadow-sm relative overflow-hidden group ${dna.totalDue > 0 ? 'bg-rose-500/10 border-rose-100' : 'bg-emerald-500/10 border-emerald-100'}`}
       >
         <div className="relative z-10">
           <p className={`text-[10px] font-black uppercase tracking-widest mb-1 flex items-center gap-1 ${dna.totalDue > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
@@ -66,7 +66,7 @@ const FinancialSnapshot: React.FC<FinancialSnapshotProps> = ({ dna, isLoading })
           <p className={`text-xl font-black ${dna.totalDue > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
             {dna.totalDue.toLocaleString()} ৳
           </p>
-          <p className="text-[10px] font-bold text-gray-400 mt-1">Current Unpaid Balance</p>
+          <p className="text-[10px] font-bold text-mut mt-1">Current Unpaid Balance</p>
         </div>
         <div className="absolute -right-4 -bottom-4 opacity-5 group-hover:scale-125 transition-transform">
           <CreditCard size={80} className={dna.totalDue > 0 ? 'text-rose-600' : 'text-emerald-600'} />

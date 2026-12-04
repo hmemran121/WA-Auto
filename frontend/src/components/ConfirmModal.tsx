@@ -97,7 +97,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
                         aria-labelledby="confirm-title"
                     >
                         <div
-                            className={`bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden ring-1 ${theme.ringColor}`}
+                            className={`bg-surface-2 rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden ring-1 ${theme.ringColor}`}
                             onClick={(e) => e.stopPropagation()}
                         >
                             {/* Colored header band */}
@@ -110,7 +110,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
                                 {/* Title */}
                                 <h2
                                     id="confirm-title"
-                                    className="text-xl font-black text-gray-900 text-center leading-tight"
+                                    className="text-xl font-black text-ink text-center leading-tight"
                                 >
                                     {title}
                                 </h2>
@@ -119,7 +119,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
                             {/* Body */}
                             <div className="px-8 pb-8">
                                 {/* Message */}
-                                <p className="text-sm text-gray-500 text-center font-medium leading-relaxed mb-8">
+                                <p className="text-sm text-mut text-center font-medium leading-relaxed mb-8">
                                     {message}
                                 </p>
 
@@ -128,7 +128,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
                                     {/* Cancel */}
                                     <button
                                         onClick={onCancel}
-                                        className="flex-1 py-3 px-6 rounded-2xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-sm transition-all duration-200 active:scale-95"
+                                        className="flex-1 py-3 px-6 rounded-2xl bg-surface-3/60 hover:bg-surface-3/40 active:bg-surface-3/30 text-ink/90 font-bold text-sm transition-all duration-200 active:scale-95"
                                     >
                                         {cancelLabel}
                                     </button>

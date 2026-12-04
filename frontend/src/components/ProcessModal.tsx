@@ -416,11 +416,11 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                     initial={{ opacity: 0, scale: 0.9, y: 30 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.9, y: 30 }}
-                    className="relative w-full max-w-2xl max-h-[92vh] bg-white rounded-[3rem] shadow-[0_32px_128px_-16px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col border border-white/20"
+                    className="relative w-full max-w-2xl max-h-[92vh] bg-surface-2 rounded-[3rem] shadow-[0_32px_128px_-16px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col border border-white/20"
                 >
                     <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-wa-teal via-emerald-400 to-wa-teal animate-gradient-x z-20" />
 
-                    <div className="px-8 py-3.5 flex justify-between items-center bg-gradient-to-b from-gray-50/5 to-transparent border-b border-gray-100/50">
+                    <div className="px-8 py-3.5 flex justify-between items-center bg-gradient-to-b from-gray-50/5 to-transparent border-b border-line/50">
                         <div className="flex items-center gap-4">
                             <motion.div
                                 animate={status === 'processing' ? { scale: [1, 1.05, 1], boxShadow: ["0 0 0px 0px rgba(18, 140, 126, 0)", "0 0 20px 5px rgba(18, 140, 126, 0.1)", "0 0 0px 0px rgba(18, 140, 126, 0)"] } : {}}
@@ -430,19 +430,19 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                 {status === 'processing' ? <Activity className="animate-pulse" size={20} /> : status === 'completed' ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
                             </motion.div>
                             <div>
-                                <h3 className="text-lg font-black text-gray-900 leading-none">{title}</h3>
+                                <h3 className="text-lg font-black text-ink leading-none">{title}</h3>
                                 <div className="flex items-center gap-2 mt-1.5">
-                                    <div className="flex items-center gap-1.5 bg-gray-100 px-2.5 py-1 rounded-xl border border-gray-200">
-                                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{current} / {total}</p>
+                                    <div className="flex items-center gap-1.5 bg-surface-3/60 px-2.5 py-1 rounded-xl border border-line">
+                                        <p className="text-[10px] font-black text-mut uppercase tracking-widest">{current} / {total}</p>
                                     </div>
                                     {isScheduled && status === 'processing' && (
-                                        <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 px-2 py-1 rounded-xl">
+                                        <div className="flex items-center gap-2 bg-indigo-500/10 border border-indigo-100 px-2 py-1 rounded-xl">
                                             <span className="text-[8px] font-black text-indigo-400 uppercase">Speed</span>
                                             <input
                                                 type="range" min="0.5" max="5" step="0.5"
                                                 value={speedMultiplier}
                                                 onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
-                                                className="w-16 h-1 bg-gray-200 rounded-full appearance-none cursor-pointer accent-indigo-500"
+                                                className="w-16 h-1 bg-surface-3/40 rounded-full appearance-none cursor-pointer accent-indigo-500"
                                             />
                                             <span className="text-[9px] font-mono font-bold text-indigo-600">{speedMultiplier}x</span>
                                         </div>
@@ -451,8 +451,8 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                             </div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <button onClick={() => setIsMinimized(true)} className="p-2 border border-gray-100 rounded-xl text-gray-400 hover:text-gray-600 shadow-sm"><Minimize2 size={16} /></button>
-                            {status !== 'processing' && <button onClick={onClose} className="p-2 border border-gray-100 rounded-xl text-gray-400 hover:text-rose-600 shadow-sm"><X size={18} /></button>}
+                            <button onClick={() => setIsMinimized(true)} className="p-2 border border-line rounded-xl text-mut hover:text-ink/80 shadow-sm"><Minimize2 size={16} /></button>
+                            {status !== 'processing' && <button onClick={onClose} className="p-2 border border-line rounded-xl text-mut hover:text-rose-600 shadow-sm"><X size={18} /></button>}
                         </div>
                     </div>
 
@@ -461,21 +461,21 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                         <div className="bg-gradient-to-br from-emerald-50/50 to-white p-6 rounded-[2.5rem] border border-emerald-100/50 shadow-sm relative group">
                             <BarChart3 size={100} className="absolute -bottom-6 -right-6 text-emerald-500/5 rotate-12" />
                             <div className="grid grid-cols-3 gap-3 relative z-10">
-                                <div className="bg-white/50 backdrop-blur-sm p-4 rounded-3xl border border-emerald-100/50 flex flex-col items-center justify-center gap-1">
+                                <div className="bg-surface-2/50 backdrop-blur-sm p-4 rounded-3xl border border-emerald-100/50 flex flex-col items-center justify-center gap-1">
                                     <span className="text-[9px] font-black text-wa-teal uppercase tracking-widest">Progress</span>
-                                    <h4 className="text-3xl font-black text-gray-900 tracking-tighter leading-none">{progress}%</h4>
+                                    <h4 className="text-3xl font-black text-ink tracking-tighter leading-none">{progress}%</h4>
                                 </div>
-                                <div className="bg-white/50 backdrop-blur-sm p-4 rounded-3xl border border-emerald-100/50 flex flex-col items-center justify-center gap-1">
+                                <div className="bg-surface-2/50 backdrop-blur-sm p-4 rounded-3xl border border-emerald-100/50 flex flex-col items-center justify-center gap-1">
                                     <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">Success</span>
                                     <h4 className="text-3xl font-black text-emerald-700 tracking-tighter leading-none">{sentCount}</h4>
                                 </div>
-                                <div className="bg-white/50 backdrop-blur-sm p-4 rounded-3xl border border-emerald-100/50 flex flex-col items-center justify-center gap-1">
-                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">ETA</span>
+                                <div className="bg-surface-2/50 backdrop-blur-sm p-4 rounded-3xl border border-emerald-100/50 flex flex-col items-center justify-center gap-1">
+                                    <span className="text-[9px] font-black text-mut uppercase tracking-widest">ETA</span>
                                     <span className="text-xl font-black font-mono">{etaMs > 0 ? formatETA(etaMs) : '---'}</span>
                                 </div>
                             </div>
                             {/* ProgressBar */}
-                            <div className="relative h-4 bg-white rounded-full overflow-hidden p-1 border border-emerald-100 shadow-inner mt-6">
+                            <div className="relative h-4 bg-surface-2 rounded-full overflow-hidden p-1 border border-emerald-100 shadow-inner mt-6">
                                 <motion.div className="h-full rounded-full bg-gradient-to-r from-wa-teal to-emerald-400" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
                             </div>
                         </div>
@@ -485,37 +485,37 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                             <div className="space-y-4">
                                 <div className="flex items-center gap-3 px-2">
                                     <Shield size={14} className="text-amber-500 font-black" />
-                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.25em]">Security & Health Monitor</span>
+                                    <span className="text-[10px] font-black text-mut uppercase tracking-[0.25em]">Security & Health Monitor</span>
                                 </div>
                                 <div className="grid grid-cols-3 gap-4">
                                     {/* Quota */}
-                                    <div className="p-5 rounded-[2.5rem] bg-gray-50/80 border border-gray-100">
+                                    <div className="p-5 rounded-[2.5rem] bg-surface-3/80 border border-line">
                                         <div className="flex justify-between items-center mb-2">
                                             <Zap size={14} className="text-emerald-600" />
                                             <span className="text-[9px] font-black uppercase text-emerald-600">Quota</span>
                                         </div>
                                         <div className="flex justify-between items-end">
-                                            <span className="text-xl font-black text-gray-900">{antiBan?.quota?.sent || 0}</span>
-                                            <span className="text-[10px] font-bold text-gray-400">/ {antiBan?.quota?.limit || '---'}</span>
+                                            <span className="text-xl font-black text-ink">{antiBan?.quota?.sent || 0}</span>
+                                            <span className="text-[10px] font-bold text-mut">/ {antiBan?.quota?.limit || '---'}</span>
                                         </div>
                                     </div>
                                     {/* Batching */}
-                                    <div className="p-5 rounded-[2.5rem] bg-gray-50/80 border border-gray-100">
+                                    <div className="p-5 rounded-[2.5rem] bg-surface-3/80 border border-line">
                                         <div className="flex justify-between items-center mb-2">
                                             <Layers size={14} className="text-indigo-600" />
                                             <span className="text-[9px] font-black uppercase text-indigo-600">Batching</span>
                                         </div>
-                                        <span className="text-xl font-black text-gray-900">
+                                        <span className="text-xl font-black text-ink">
                                             {statusDetail === 'batch_break' ? <span className="text-amber-600 animate-pulse">{formatETA(timeLeftInBreak)}</span> : (antiBan?.batchProgress ? `${antiBan.batchProgress.current}/${antiBan.batchProgress.total}` : 'Active')}
                                         </span>
                                     </div>
                                     {/* Jitter */}
-                                    <div className="p-5 rounded-[2.5rem] bg-gray-50/80 border border-gray-100">
+                                    <div className="p-5 rounded-[2.5rem] bg-surface-3/80 border border-line">
                                         <div className="flex justify-between items-center mb-2">
                                             <Cpu size={14} className="text-amber-600" />
                                             <span className="text-[9px] font-black uppercase text-amber-600">Jitter</span>
                                         </div>
-                                        <span className="text-xl font-black text-gray-900">
+                                        <span className="text-xl font-black text-ink">
                                             {statusDetail === 'jitter_wait' ? <span className="text-wa-teal">{(timeLeftInJitter / 1000).toFixed(1)}s</span> : (antiBan?.jitter?.current || 'Active')}
                                         </span>
                                     </div>
@@ -532,7 +532,7 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                         {!isEditingContent ? (
                                             <button
                                                 onClick={() => setIsEditingContent(true)}
-                                                className="text-[9px] font-black text-gray-400 hover:text-wa-teal uppercase tracking-widest transition-colors flex items-center gap-1 bg-white/5 px-2 py-1 rounded-lg border border-white/10"
+                                                className="text-[9px] font-black text-mut hover:text-wa-teal uppercase tracking-widest transition-colors flex items-center gap-1 bg-surface-2/5 px-2 py-1 rounded-lg border border-white/10"
                                             >
                                                 Edit Live
                                             </button>
@@ -557,19 +557,19 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                     {isEditingContent ? (
                                         <div className="space-y-3">
                                             <textarea
-                                                className="w-full bg-black/30 border border-white/10 rounded-2xl p-4 text-xs text-gray-300 font-medium leading-relaxed resize-none h-24 focus:border-wa-teal/30 outline-none custom-scrollbar"
+                                                className="w-full bg-black/30 border border-white/10 rounded-2xl p-4 text-xs text-mut/70 font-medium leading-relaxed resize-none h-24 focus:border-wa-teal/30 outline-none custom-scrollbar"
                                                 value={liveContent}
                                                 onChange={(e) => setLiveContent(e.target.value)}
                                                 placeholder="Update message content..."
                                             />
-                                            <div className="flex justify-between items-center text-[8px] font-bold text-gray-500 uppercase">
+                                            <div className="flex justify-between items-center text-[8px] font-bold text-mut uppercase">
                                                 <span>Variables will be auto-replaced</span>
                                                 <span>{liveContent.length} chars</span>
                                             </div>
                                         </div>
                                     ) : (
                                         <div className="bg-black/20 rounded-2xl p-4 border border-white/5">
-                                            <p className="text-xs text-gray-400 font-medium leading-relaxed line-clamp-2">
+                                            <p className="text-xs text-mut font-medium leading-relaxed line-clamp-2">
                                                 {liveContent || 'No message content provided...'}
                                             </p>
                                         </div>
@@ -580,9 +580,9 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
 
                         {/* Tabs (Logs vs Recipients) */}
                         <div className="flex flex-col flex-1 min-h-[400px]">
-                            <div className="flex bg-gray-100/50 p-1.5 rounded-2xl gap-1 mb-4 border border-gray-200/50">
-                                <button onClick={() => setActiveTab('logs')} className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'logs' ? 'bg-white text-wa-teal shadow-md shadow-wa-teal/5' : 'text-gray-400'}`}>Terminal</button>
-                                <button onClick={() => setActiveTab('contacts')} className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'contacts' ? 'bg-white text-wa-teal shadow-md shadow-wa-teal/5' : 'text-gray-400'}`}>Recipients {recipients && recipients.length > 0 && `(${recipients.length})`}</button>
+                            <div className="flex bg-surface-3/60/50 p-1.5 rounded-2xl gap-1 mb-4 border border-line/50">
+                                <button onClick={() => setActiveTab('logs')} className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'logs' ? 'bg-surface-2 text-wa-teal shadow-md shadow-wa-teal/5' : 'text-mut'}`}>Terminal</button>
+                                <button onClick={() => setActiveTab('contacts')} className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'contacts' ? 'bg-surface-2 text-wa-teal shadow-md shadow-wa-teal/5' : 'text-mut'}`}>Recipients {recipients && recipients.length > 0 && `(${recipients.length})`}</button>
                             </div>
                             <div className="flex-1 min-h-0">
                                 {activeTab === 'logs' ? (
@@ -617,13 +617,13 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                                     key={log.id}
                                                     className="mb-2 flex gap-3 opacity-90 transition-opacity hover:opacity-100 group"
                                                 >
-                                                    <span className="text-gray-700 select-none group-hover:text-wa-teal transition-colors">{(i + 1).toString().padStart(3, '0')}</span>
+                                                    <span className="text-ink/90 select-none group-hover:text-wa-teal transition-colors">{(i + 1).toString().padStart(3, '0')}</span>
                                                     <div className="flex flex-col">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-gray-500 text-[9px]">[{log.timestamp}]</span>
+                                                            <span className="text-mut text-[9px]">[{log.timestamp}]</span>
                                                             <span className={`font-black text-[9px] uppercase px-1.5 py-0.5 rounded ${log.type === 'error' ? 'bg-rose-500/10 text-rose-400' : log.type === 'success' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-indigo-500/10 text-indigo-300'}`}>{log.type}</span>
                                                         </div>
-                                                        <p className="text-gray-300 mt-1 leading-relaxed">{log.message}</p>
+                                                        <p className="text-mut/70 mt-1 leading-relaxed">{log.message}</p>
                                                     </div>
                                                 </motion.div>
                                             ))}
@@ -632,7 +632,7 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                                     <span className="text-amber-500/50 select-none animate-pulse">WAIT</span>
                                                     <div className="flex flex-col">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-gray-500">[{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]</span>
+                                                            <span className="text-mut">[{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]</span>
                                                             <span className="font-bold uppercase text-amber-400">PENDING</span>
                                                         </div>
                                                         <p className="text-amber-200 mt-0.5 leading-relaxed font-bold">
@@ -649,25 +649,25 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="h-full bg-gray-50/50 rounded-[2.5rem] border border-gray-100 p-6 overflow-y-auto custom-scrollbar">
+                                    <div className="h-full bg-surface-3/50 rounded-[2.5rem] border border-line p-6 overflow-y-auto custom-scrollbar">
                                         {(!recipients || recipients.length === 0) ? (
                                             <div className="h-full flex flex-col items-center justify-center opacity-30 italic text-sm">No recipients recorded yet...</div>
                                         ) : (
                                             <div className="space-y-3">
                                                 {recipients.map((r, i) => (
-                                                    <div key={i} className="bg-white p-4 rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between">
+                                                    <div key={i} className="bg-surface-2 p-4 rounded-3xl border border-line shadow-sm flex items-center justify-between">
                                                         <div className="flex items-center gap-4">
                                                             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${r.status === 'success' ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-500'}`}>
                                                                 {r.status === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
                                                             </div>
                                                             <div>
-                                                                <p className="font-black text-gray-800 text-sm">{r.name}</p>
-                                                                <p className="text-[10px] font-bold text-gray-400">{r.phone}</p>
+                                                                <p className="font-black text-ink text-sm">{r.name}</p>
+                                                                <p className="text-[10px] font-bold text-mut">{r.phone}</p>
                                                             </div>
                                                         </div>
                                                         <div className="text-right">
-                                                            <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-lg ${r.status === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{r.status}</span>
-                                                            <p className="text-[8px] text-gray-300 mt-1 font-bold">{new Date(r.timestamp).toLocaleTimeString()}</p>
+                                                            <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-lg ${r.status === 'success' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-rose-500/10 text-rose-700'}`}>{r.status}</span>
+                                                            <p className="text-[8px] text-mut/70 mt-1 font-bold">{new Date(r.timestamp).toLocaleTimeString()}</p>
                                                         </div>
                                                     </div>
                                                 ))}
@@ -679,7 +679,7 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                         </div>
                     </div>
 
-                    <div className="px-8 py-5 bg-gray-50 border-t border-gray-100 flex items-center justify-center gap-4">
+                    <div className="px-8 py-5 bg-surface-3 border-t border-line flex items-center justify-center gap-4">
                         {status === 'processing' ? (
                             <div className="flex gap-4 w-full max-w-sm">
                                 {(() => {
@@ -690,7 +690,7 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
                                         <button onClick={handlePause} className="flex-[2] py-3 bg-amber-500 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-amber-100">Pause</button>
                                     );
                                 })()}
-                                <button onClick={handleStop} className="flex-1 py-3 bg-white border border-rose-100 text-rose-500 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-rose-500 hover:text-white transition-colors">Stop</button>
+                                <button onClick={handleStop} className="flex-1 py-3 bg-surface-2 border border-rose-100 text-rose-500 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-rose-500 hover:text-white transition-colors">Stop</button>
                             </div>
                         ) : (
                             <button onClick={onClose} className="w-full max-w-sm py-4 bg-gray-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl">Close Terminal</button>

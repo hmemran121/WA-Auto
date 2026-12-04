@@ -947,7 +947,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
         if (row.kind === 'date') {
             return (
                 <div className="flex justify-center w-full my-2">
-                    <div className="bg-white/80 backdrop-blur-md shadow-sm border border-black/5 text-gray-600 text-[11px] font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">{row.label}</div>
+                    <div className="bg-surface-2/80 backdrop-blur-md shadow-sm border border-black/5 text-ink/80 text-[11px] font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">{row.label}</div>
                 </div>
             );
         }
@@ -982,9 +982,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     })();
 
     return (
-        <div className="w-full h-[calc(100vh-140px)] flex bg-white rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative">
+        <div className="w-full h-[calc(100vh-140px)] flex bg-surface-2 rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative">
             {/* Chat List Sidebar */}
-            <div className={`w-full md:w-1/3 md:min-w-[280px] lg:min-w-[320px] md:max-w-[400px] shrink-0 flex flex-col border-r border-gray-100 ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
+            <div className={`w-full md:w-1/3 md:min-w-[280px] lg:min-w-[320px] md:max-w-[400px] shrink-0 flex flex-col border-r border-line ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
                 <div className="p-5 md:p-6 bg-wa-sidebar text-white">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2 min-w-0">
@@ -1001,7 +1001,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     title={push.state === 'on' ? 'এই ডিভাইসে নোটিফিকেশন চালু (বন্ধ করতে ক্লিক)'
                                         : push.state === 'denied' ? 'ব্রাউজারে নোটিফিকেশন ব্লক করা আছে — সাইট সেটিংস থেকে চালু করুন'
                                         : 'নতুন মেসেজ, রিমাইন্ডার ও হ্যান্ডওভারের নোটিফিকেশন চালু করুন'}
-                                    className={`p-2 rounded-xl transition-all disabled:opacity-40 ${push.state === 'on' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white'}`}
+                                    className={`p-2 rounded-xl transition-all disabled:opacity-40 ${push.state === 'on' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-wa-card hover:bg-surface-2/10 text-mut/70 hover:text-white'}`}
                                 >
                                     {push.state === 'on' ? <BellRing size={17} /> : <Bell size={17} />}
                                 </button>
@@ -1010,7 +1010,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                 <button
                                     onClick={() => setSlaOpen(true)}
                                     title="উত্তরের গতি (SLA) রিপোর্ট"
-                                    className="p-2 rounded-xl bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white transition-all"
+                                    className="p-2 rounded-xl bg-wa-card hover:bg-surface-2/10 text-mut/70 hover:text-white transition-all"
                                 >
                                     <BarChart3 size={17} />
                                 </button>
@@ -1019,14 +1019,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                 onClick={handleSyncInbox}
                                 disabled={isSyncingInbox || !isConnected}
                                 title="Sync WhatsApp Inbox Chats"
-                                className="p-2 rounded-xl bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white transition-all disabled:opacity-40"
+                                className="p-2 rounded-xl bg-wa-card hover:bg-surface-2/10 text-mut/70 hover:text-white transition-all disabled:opacity-40"
                             >
                                 <RefreshCw size={17} className={isSyncingInbox ? 'animate-spin text-emerald-400' : ''} />
                             </button>
                             <button
                                 onClick={() => setSidebarTab(prev => prev === 'chats' ? 'contacts' : 'chats')}
                                 title={sidebarTab === 'chats' ? 'Start New Chat (All Contacts)' : 'Back to Chats'}
-                                className={`p-2 rounded-xl transition-all ${sidebarTab === 'contacts' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25' : 'bg-wa-card hover:bg-white/10 text-gray-300 hover:text-white'}`}
+                                className={`p-2 rounded-xl transition-all ${sidebarTab === 'contacts' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25' : 'bg-wa-card hover:bg-surface-2/10 text-mut/70 hover:text-white'}`}
                             >
                                 {sidebarTab === 'contacts' ? <MessageSquare size={17} /> : <Plus size={17} />}
                             </button>
@@ -1037,14 +1037,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                     <div className="grid grid-cols-2 gap-1 p-1 bg-wa-card/60 rounded-xl mb-3 text-xs font-bold">
                         <button
                             onClick={() => setSidebarTab('chats')}
-                            className={`py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 ${sidebarTab === 'chats' ? 'bg-wa-card text-white shadow-sm' : 'text-gray-400 hover:text-white'}`}
+                            className={`py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 ${sidebarTab === 'chats' ? 'bg-wa-card text-white shadow-sm' : 'text-mut hover:text-white'}`}
                         >
                             <MessageSquare size={13} />
                             <span>Chats ({activeChatList.length})</span>
                         </button>
                         <button
                             onClick={() => setSidebarTab('contacts')}
-                            className={`py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 ${sidebarTab === 'contacts' ? 'bg-wa-card text-white shadow-sm' : 'text-gray-400 hover:text-white'}`}
+                            className={`py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 ${sidebarTab === 'contacts' ? 'bg-wa-card text-white shadow-sm' : 'text-mut hover:text-white'}`}
                         >
                             <Users size={13} />
                             <span>Contacts ({contacts.length})</span>
@@ -1064,7 +1064,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
                     {/* Search Input */}
                     <div className="relative">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={17} />
                         <input
                             type="text"
                             value={searchQuery}
@@ -1075,7 +1075,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                         {searchQuery && (
                             <button
                                 onClick={() => setSearchQuery('')}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-mut hover:text-white text-xs"
                             >
                                 ✕
                             </button>
@@ -1094,15 +1094,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                     }}
                 >
                     {chatList.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3 p-6 text-center">
-                            <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400">
+                        <div className="h-full flex flex-col items-center justify-center text-mut gap-3 p-6 text-center">
+                            <div className="w-14 h-14 rounded-2xl bg-surface-3/60 flex items-center justify-center text-mut">
                                 {sidebarTab === 'contacts' ? <Users size={28} /> : <MessageSquare size={28} />}
                             </div>
                             <div>
-                                <p className="font-bold text-gray-700">
+                                <p className="font-bold text-ink/90">
                                     {sidebarTab === 'contacts' ? 'No contacts found' : 'No active chats found'}
                                 </p>
-                                <p className="text-xs text-gray-400 mt-1">
+                                <p className="text-xs text-mut mt-1">
                                     {sidebarTab === 'contacts' 
                                         ? 'Sync your contacts from WhatsApp or Contacts menu' 
                                         : 'Click the sync button above to pull active WhatsApp chats'}
@@ -1133,7 +1133,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         apiFetch(`/api/conversations/${encodeURIComponent(chat.phone)}/read`, { method: 'POST', body: JSON.stringify({}) }).catch(() => {});
                                     }
                                 }}
-                                className={`w-full p-3 flex items-center gap-3 rounded-xl transition-all text-left relative group ${selectedChat === chat.phone ? 'bg-white shadow-sm ring-1 ring-emerald-500/20' : 'hover:bg-white/60'}`}
+                                className={`w-full p-3 flex items-center gap-3 rounded-xl transition-all text-left relative group ${selectedChat === chat.phone ? 'bg-surface-2 shadow-sm ring-1 ring-emerald-500/20' : 'hover:bg-surface-2/60'}`}
                             >
                                 <div className="relative">
                                     <div className={`w-11 h-11 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-sm ${selectedChat === chat.phone ? 'bg-gradient-to-br from-wa-teal to-emerald-600' : (chat.isContactOnly ? 'bg-slate-400' : 'bg-gray-400')}`}>
@@ -1148,16 +1148,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
                                 <div className="flex-1 min-w-0">
                                     <div className="flex justify-between items-baseline mb-0.5">
-                                        <span className={`font-bold truncate text-sm ${selectedChat === chat.phone ? 'text-gray-900' : 'text-gray-800'}`}>
+                                        <span className={`font-bold truncate text-sm ${selectedChat === chat.phone ? 'text-ink' : 'text-ink'}`}>
                                             {chat.name}
                                         </span>
                                         {chat.time ? (
-                                            <span className={`text-[10px] font-medium ${chat.unread > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>
+                                            <span className={`text-[10px] font-medium ${chat.unread > 0 ? 'text-emerald-600' : 'text-mut'}`}>
                                                 {chat.time}
                                             </span>
                                         ) : (
                                             chat.isContactOnly && (
-                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-100">
+                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 border border-emerald-100">
                                                     New
                                                 </span>
                                             )
@@ -1167,7 +1167,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         {workspace.typing[chat.phone] ? (
                                             <p className="text-xs text-emerald-600 font-bold truncate">{workspace.typing[chat.phone].name} লিখছে…</p>
                                         ) : (
-                                            <p className="text-xs text-gray-500 truncate max-w-[90%]">
+                                            <p className="text-xs text-mut truncate max-w-[90%]">
                                                 {chat.lastMessage || chat.phone}
                                             </p>
                                         )}
@@ -1178,12 +1178,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     {((chat as any).assigneeName || ((chat as any).snoozedUntil && new Date((chat as any).snoozedUntil).getTime() > Date.now())) && (
                                         <div className="flex gap-1 mt-1">
                                             {(chat as any).assigneeName && (
-                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${(chat as any).assignedTo === me?.id ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>
+                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${(chat as any).assignedTo === me?.id ? 'bg-emerald-500/10 text-emerald-700' : 'bg-sky-500/10 text-sky-700'}`}>
                                                     👤 {(chat as any).assignedTo === me?.id ? 'আমার' : (chat as any).assigneeName}
                                                 </span>
                                             )}
                                             {(chat as any).snoozedUntil && new Date((chat as any).snoozedUntil).getTime() > Date.now() && (
-                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">
+                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700">
                                                     ⏰ {new Date((chat as any).snoozedUntil).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                                                 </span>
                                             )}
@@ -1202,37 +1202,37 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             {/* Main Chat Area */}
             <div className={`flex-1 min-w-0 flex flex-col bg-wa-bg ${!selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-2/3`}>
                 {!selectedChat ? (
-                    <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-6 p-10 text-center">
-                        <div className="w-32 h-32 bg-white rounded-[2rem] shadow-xl flex items-center justify-center text-wa-teal mb-4">
+                    <div className="flex-1 flex flex-col items-center justify-center text-mut gap-6 p-10 text-center">
+                        <div className="w-32 h-32 bg-surface-2 rounded-[2rem] shadow-xl flex items-center justify-center text-wa-teal mb-4">
                             <MessageSquare size={64} />
                         </div>
                         <div>
-                            <h3 className="text-2xl font-black text-gray-800 mb-2">Select a Chat</h3>
-                            <p className="text-gray-500 font-medium max-w-xs mx-auto italic">Pick someone from the left panel to start messaging with them in real-time.</p>
+                            <h3 className="text-2xl font-black text-ink mb-2">Select a Chat</h3>
+                            <p className="text-mut font-medium max-w-xs mx-auto italic">Pick someone from the left panel to start messaging with them in real-time.</p>
                         </div>
                     </div>
                 ) : (
                     <>
                         {/* Header */}
-                        <div className="px-3 md:px-6 py-3 md:py-4 bg-white/80 backdrop-blur-md text-gray-800 flex justify-between items-center gap-2 shadow-sm border-b border-gray-100 z-10">
+                        <div className="px-3 md:px-6 py-3 md:py-4 bg-surface-2/80 backdrop-blur-md text-ink flex justify-between items-center gap-2 shadow-sm border-b border-line z-10">
                             <div className="flex items-center gap-3 md:gap-4 cursor-pointer min-w-0 flex-1" onClick={() => setShowContactInfo(!showContactInfo)}>
                                 <button
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         setSelectedChat(null);
                                     }}
-                                    className="p-2 hover:bg-gray-100 rounded-full transition-colors md:hidden mr-1"
+                                    className="p-2 hover:bg-surface-3/60 rounded-full transition-colors md:hidden mr-1"
                                 >
-                                    <ArrowLeft size={22} className="text-gray-600" />
+                                    <ArrowLeft size={22} className="text-ink/80" />
                                 </button>
                                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-wa-teal to-emerald-600 flex items-center justify-center text-white shadow-md">
                                     <User size={20} />
                                 </div>
                                 <div>
-                                    <h3 className="font-bold text-base md:text-lg leading-tight text-gray-900 truncate">{activeChat?.name}</h3>
+                                    <h3 className="font-bold text-base md:text-lg leading-tight text-ink truncate">{activeChat?.name}</h3>
                                     <div className="flex items-center gap-1.5 opacity-80">
                                         <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-400'}`}></span>
-                                        <span className="text-xs font-medium text-gray-500">
+                                        <span className="text-xs font-medium text-mut">
                                             {workspace.typing[selectedKey]
                                                 ? <span className="text-emerald-600 font-bold">{workspace.typing[selectedKey].name} উত্তর লিখছে…</span>
                                                 : (isConnected ? 'Online' : 'Offline')}
@@ -1246,8 +1246,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     <button
                                         onClick={toggleAI}
                                         className={`p-2.5 rounded-full transition-all duration-300 relative flex items-center justify-center ${aiStatus.ai_paused === 0
-                                            ? 'bg-purple-50 text-purple-600 hover:bg-purple-100'
-                                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                            ? 'bg-violet-500/10 text-purple-600 hover:bg-purple-100'
+                                            : 'bg-surface-3/60 text-mut hover:bg-surface-3/40'
                                             }`}
                                         title={aiStatus.ai_paused === 0 ? 'AI Auto-Reply is ON (Click to Pause)' : 'AI Auto-Reply is PAUSED (Click to Resume)'}
                                     >
@@ -1275,10 +1275,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                 <button className="hidden xl:inline-flex p-2.5 hover:bg-wa-light rounded-full transition-all duration-200 text-wa-teal">
                                     <Phone size={20} />
                                 </button>
-                                <div className="hidden xl:block h-6 w-[1px] bg-gray-200 mx-1"></div>
+                                <div className="hidden xl:block h-6 w-[1px] bg-surface-3/40 mx-1"></div>
                                 <button
                                     onClick={() => setShowContactInfo(!showContactInfo)}
-                                    className={`p-2.5 rounded-full transition-all duration-200 ${showContactInfo ? 'bg-wa-teal text-white shadow-md' : 'hover:bg-wa-light text-gray-500'}`}
+                                    className={`p-2.5 rounded-full transition-all duration-200 ${showContactInfo ? 'bg-wa-teal text-white shadow-md' : 'hover:bg-wa-light text-mut'}`}
                                 >
                                     <Info size={20} />
                                 </button>
@@ -1322,7 +1322,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         <button
                                             onClick={fetchMoreHistory}
                                             disabled={loadingHistory || !hasMoreHistory}
-                                            className="px-4 py-1.5 bg-white/50 backdrop-blur-md rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest border border-white/20 shadow-sm hover:bg-wa-teal/10 hover:text-wa-teal transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+                                            className="px-4 py-1.5 bg-surface-2/50 backdrop-blur-md rounded-xl text-[10px] font-black text-mut uppercase tracking-widest border border-white/20 shadow-sm hover:bg-wa-teal/10 hover:text-wa-teal transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
                                         >
                                             {hasMoreHistory ? 'Click or Scroll up for more' : 'End-to-End Encrypted'}
                                         </button>
@@ -1336,20 +1336,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             }}
                                             disabled={phoneHistory.state === 'asking'}
                                             title="Best effort: the phone must be online; WhatsApp sends older messages in small batches."
-                                            className="mt-2 px-4 py-1.5 bg-white/80 rounded-xl text-[11px] font-bold text-wa-teal border border-wa-teal/30 shadow-sm hover:bg-wa-teal/10 transition-all disabled:opacity-60"
+                                            className="mt-2 px-4 py-1.5 bg-surface-2/80 rounded-xl text-[11px] font-bold text-wa-teal border border-wa-teal/30 shadow-sm hover:bg-wa-teal/10 transition-all disabled:opacity-60"
                                         >
                                             {phoneHistory.state === 'asking' ? 'ফোন থেকে আনা হচ্ছে…' : '📱 ফোন থেকে পুরোনো মেসেজ আনুন'}
                                         </button>
                                     )}
                                     {phoneHistory.message && phoneHistory.state !== 'asking' && (
-                                        <span className="mt-1 block text-[10px] text-gray-500">{phoneHistory.message}</span>
+                                        <span className="mt-1 block text-[10px] text-mut">{phoneHistory.message}</span>
                                     )}
                                 </div>
                             }
                         />
 
                         {/* Input Area */}
-                        <div className={`p-4 border-t border-gray-200 ${noteMode ? 'bg-amber-50' : 'bg-wa-light'}`}>
+                        <div className={`p-4 border-t border-line ${noteMode ? 'bg-amber-500/10' : 'bg-wa-light'}`}>
                             {!noteMode && (
                                 <AiSuggestions
                                     chatKey={selectedKey || selectedChat}
@@ -1366,15 +1366,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                 <motion.div
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className="mb-3 p-4 bg-white rounded-2xl shadow-sm border-l-4 border-wa-teal flex justify-between items-center group/reply"
+                                    className="mb-3 p-4 bg-surface-2 rounded-2xl shadow-sm border-l-4 border-wa-teal flex justify-between items-center group/reply"
                                 >
                                     <div className="flex-1 min-w-0">
                                         <p className="text-[10px] font-black text-wa-teal uppercase tracking-widest mb-1">Replying to {replyingTo.contactName}</p>
-                                        <p className="text-xs text-gray-500 truncate font-medium">{replyingTo.content}</p>
+                                        <p className="text-xs text-mut truncate font-medium">{replyingTo.content}</p>
                                     </div>
                                     <button
                                         onClick={() => setReplyingTo(null)}
-                                        className="p-1.5 hover:bg-gray-100 rounded-full transition-colors text-gray-400"
+                                        className="p-1.5 hover:bg-surface-3/60 rounded-full transition-colors text-mut"
                                     >
                                         <X size={16} />
                                     </button>
@@ -1382,19 +1382,19 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             )}
                             <div className="flex items-center gap-2 md:gap-4">
                                 <div className="flex gap-2 relative shrink-0">
-                                    <Smile size={24} className="hidden sm:block text-gray-500 cursor-pointer hover:text-wa-teal transition-colors" />
+                                    <Smile size={24} className="hidden sm:block text-mut cursor-pointer hover:text-wa-teal transition-colors" />
                                     <Paperclip
                                         size={24}
-                                        className={`text-gray-500 cursor-pointer hover:text-wa-teal transition-colors ${isUploading ? 'animate-pulse text-wa-teal' : ''}`}
+                                        className={`text-mut cursor-pointer hover:text-wa-teal transition-colors ${isUploading ? 'animate-pulse text-wa-teal' : ''}`}
                                         onClick={() => fileInputRef.current?.click()}
                                     />
                                     <Zap
                                         size={24}
-                                        className={`cursor-pointer hover:text-amber-500 transition-colors ${(showTemplates || slashActive) ? 'text-amber-500' : 'text-gray-500'}`}
+                                        className={`cursor-pointer hover:text-amber-500 transition-colors ${(showTemplates || slashActive) ? 'text-amber-500' : 'text-mut'}`}
                                         onClick={() => { setShowTemplates(!showTemplates); setShowVariables(false); }}
                                     />
                                     <div
-                                        className={`cursor-pointer hover:text-blue-500 transition-colors hidden sm:flex items-center justify-center w-6 h-6 font-mono font-black text-lg ${showVariables ? 'text-blue-500' : 'text-gray-500'}`}
+                                        className={`cursor-pointer hover:text-blue-500 transition-colors hidden sm:flex items-center justify-center w-6 h-6 font-mono font-black text-lg ${showVariables ? 'text-blue-500' : 'text-mut'}`}
                                         onClick={() => { setShowVariables(!showVariables); setShowTemplates(false); }}
                                         title="Insert Variable"
                                     >
@@ -1407,12 +1407,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         className="hidden"
                                     />
                                     {(showTemplates || slashActive) && (
-                                        <div className="absolute bottom-12 left-0 w-64 max-h-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col z-50">
-                                            <div className="p-3 bg-gray-50 border-b flex justify-between items-center">
+                                        <div className="absolute bottom-12 left-0 w-64 max-h-80 bg-surface-2 rounded-2xl shadow-2xl border border-line overflow-hidden flex flex-col z-50">
+                                            <div className="p-3 bg-surface-3 border-b flex justify-between items-center">
                                                 <div className="flex gap-3">
                                                     <span className="text-[10px] font-black uppercase tracking-widest text-wa-teal">Templates</span>
                                                 </div>
-                                                <X size={14} className="cursor-pointer text-gray-400" onClick={() => { setShowTemplates(false); setSlashActive(false); setFocusedTemplateIndex(0); }} />
+                                                <X size={14} className="cursor-pointer text-mut" onClick={() => { setShowTemplates(false); setSlashActive(false); setFocusedTemplateIndex(0); }} />
                                             </div>
                                             <div className="flex-1 overflow-y-auto custom-scrollbar">
                                                 {(() => {
@@ -1421,7 +1421,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                         : templates;
 
                                                     if (filteredTemplates.length === 0) {
-                                                        return <div className="p-4 text-center text-[10px] font-bold text-gray-400">No templates found</div>;
+                                                        return <div className="p-4 text-center text-[10px] font-bold text-mut">No templates found</div>;
                                                     }
 
                                                     return filteredTemplates.map((t, idx) => (
@@ -1435,8 +1435,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                             }}
                                                             className={`w-full p-3 text-left border-b border-gray-50 last:border-none transition-colors group ${slashActive && idx === focusedTemplateIndex ? 'bg-wa-teal/10' : 'hover:bg-wa-light'}`}
                                                         >
-                                                            <p className="text-xs font-black text-gray-800 mb-0.5 group-hover:text-wa-teal">{t.title}</p>
-                                                            <p className="text-[10px] text-gray-500 truncate">{t.content}</p>
+                                                            <p className="text-xs font-black text-ink mb-0.5 group-hover:text-wa-teal">{t.title}</p>
+                                                            <p className="text-[10px] text-mut truncate">{t.content}</p>
                                                         </button>
                                                     ));
                                                 })()}
@@ -1444,24 +1444,24 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         </div>
                                     )}
                                     {showVariables && (
-                                        <div className="absolute bottom-12 left-0 w-64 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col z-50">
-                                            <div className="p-3 bg-gray-50 border-b flex justify-between items-center">
+                                        <div className="absolute bottom-12 left-0 w-64 bg-surface-2 rounded-2xl shadow-2xl border border-line overflow-hidden flex flex-col z-50">
+                                            <div className="p-3 bg-surface-3 border-b flex justify-between items-center">
                                                 <div className="flex gap-3">
                                                     <span className="text-[10px] font-black uppercase tracking-widest text-blue-500">Variables</span>
                                                 </div>
-                                                <X size={14} className="cursor-pointer text-gray-400" onClick={() => setShowVariables(false)} />
+                                                <X size={14} className="cursor-pointer text-mut" onClick={() => setShowVariables(false)} />
                                             </div>
                                             <div className="p-2 grid grid-cols-2 gap-2 custom-scrollbar max-h-60 overflow-y-auto">
                                                 {[
-                                                    { tag: '[Name]', label: 'Name', color: 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100 hover:border-blue-300' },
-                                                    { tag: '[Phone]', label: 'Phone', color: 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300' },
-                                                    { tag: '[Date]', label: 'Date', color: 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100 hover:border-amber-300' },
-                                                    { tag: '[Time]', label: 'Time', color: 'bg-purple-50 text-purple-600 border-purple-200 hover:bg-purple-100 hover:border-purple-300' },
-                                                    { tag: '[Group]', label: 'Group', color: 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100 hover:border-rose-300' },
-                                                    { tag: '[Email]', label: 'Email', color: 'bg-cyan-50 text-cyan-600 border-cyan-200 hover:bg-cyan-100 hover:border-cyan-300' },
-                                                    { tag: '[Address]', label: 'Address', color: 'bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-100 hover:border-orange-300' },
-                                                    { tag: '[City]', label: 'City', color: 'bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300' },
-                                                    { tag: '[Company]', label: 'Company', color: 'bg-pink-50 text-pink-600 border-pink-200 hover:bg-pink-100 hover:border-pink-300' }
+                                                    { tag: '[Name]', label: 'Name', color: 'bg-sky-500/10 text-blue-600 border-blue-200 hover:bg-blue-100 hover:border-blue-300' },
+                                                    { tag: '[Phone]', label: 'Phone', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300' },
+                                                    { tag: '[Date]', label: 'Date', color: 'bg-amber-500/10 text-amber-600 border-amber-200 hover:bg-amber-100 hover:border-amber-300' },
+                                                    { tag: '[Time]', label: 'Time', color: 'bg-violet-500/10 text-purple-600 border-purple-200 hover:bg-purple-100 hover:border-purple-300' },
+                                                    { tag: '[Group]', label: 'Group', color: 'bg-rose-500/10 text-rose-600 border-rose-200 hover:bg-rose-100 hover:border-rose-300' },
+                                                    { tag: '[Email]', label: 'Email', color: 'bg-cyan-500/10 text-cyan-600 border-cyan-200 hover:bg-cyan-100 hover:border-cyan-300' },
+                                                    { tag: '[Address]', label: 'Address', color: 'bg-orange-500/10 text-orange-600 border-orange-200 hover:bg-orange-100 hover:border-orange-300' },
+                                                    { tag: '[City]', label: 'City', color: 'bg-indigo-500/10 text-indigo-600 border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300' },
+                                                    { tag: '[Company]', label: 'Company', color: 'bg-pink-500/10 text-pink-600 border-pink-200 hover:bg-pink-100 hover:border-pink-300' }
                                                 ].map(v => (
                                                     <button
                                                         key={v.tag}
@@ -1507,23 +1507,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         </div>
                                     )}
                                     {selectedFiles.length > 0 && (
-                                        <div className="absolute bottom-16 left-0 bg-white p-2 ml-4 mb-2 flex gap-3 overflow-x-auto max-w-lg shadow-2xl rounded-2xl border border-gray-100 z-50 custom-scrollbar">
+                                        <div className="absolute bottom-16 left-0 bg-surface-2 p-2 ml-4 mb-2 flex gap-3 overflow-x-auto max-w-lg shadow-2xl rounded-2xl border border-line z-50 custom-scrollbar">
                                             {selectedFiles.map((f, i) => (
-                                                <div key={i} className="flex flex-col gap-2 bg-gray-50 p-2 rounded-xl border border-gray-100 min-w-[180px] max-w-[200px] shrink-0 relative group">
+                                                <div key={i} className="flex flex-col gap-2 bg-surface-3 p-2 rounded-xl border border-line min-w-[180px] max-w-[200px] shrink-0 relative group">
                                                     <div className="flex items-center gap-3">
-                                                        <div className="w-10 h-10 bg-white shadow-sm border border-gray-100 rounded-lg flex items-center justify-center text-wa-teal shrink-0">
+                                                        <div className="w-10 h-10 bg-surface-2 shadow-sm border border-line rounded-lg flex items-center justify-center text-wa-teal shrink-0">
                                                             {f.type.startsWith('image/') ? (
                                                                 <img src={f.url.startsWith('http') ? f.url : `${f.url}`} alt="Preview" className="w-full h-full object-cover rounded-lg" />
                                                             ) : (
                                                                 <Paperclip size={16} />
                                                             )}
                                                         </div>
-                                                        <span className="text-[10px] font-bold text-gray-700 truncate flex-1 leading-tight">{f.name}</span>
+                                                        <span className="text-[10px] font-bold text-ink/90 truncate flex-1 leading-tight">{f.name}</span>
                                                     </div>
                                                     <input
                                                         type="text"
                                                         placeholder="Add caption..."
-                                                        className="w-full bg-white px-2 py-1.5 text-[10px] rounded-md outline-none border-b border-transparent focus:border-wa-teal transition-all text-gray-700 placeholder-gray-400"
+                                                        className="w-full bg-surface-2 px-2 py-1.5 text-[10px] rounded-md outline-none border-b border-transparent focus:border-wa-teal transition-all text-ink/90 placeholder-gray-400"
                                                         value={f.caption || ''}
                                                         onChange={(e) => {
                                                             const newFiles = [...selectedFiles];
@@ -1533,7 +1533,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     />
                                                     <X
                                                         size={16}
-                                                        className="text-red-500 cursor-pointer hover:scale-110 transition-transform bg-white rounded-full p-[3px] shadow-md absolute -top-2 -right-2 opacity-0 group-hover:opacity-100"
+                                                        className="text-red-500 cursor-pointer hover:scale-110 transition-transform bg-surface-2 rounded-full p-[3px] shadow-md absolute -top-2 -right-2 opacity-0 group-hover:opacity-100"
                                                         onClick={() => setSelectedFiles(prev => prev.filter((_, idx) => idx !== i))}
                                                     />
                                                 </div>
@@ -1561,7 +1561,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                         <div className="flex-1 text-sm font-medium text-wa-teal">Recording voice message...</div>
                                         <X
                                             size={20}
-                                            className="text-gray-400 cursor-pointer hover:text-red-500 transition-colors"
+                                            className="text-mut cursor-pointer hover:text-red-500 transition-colors"
                                             onClick={cancelRecording}
                                         />
                                     </div>
@@ -1627,7 +1627,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                 }
                                             }}
                                             placeholder={noteMode ? 'ভেতরের নোট লিখুন (কাস্টমার দেখবে না)…' : (selectedFiles.length > 0 ? "Add a caption..." : "Type a message...")}
-                                            className={`w-full border-none rounded-2xl py-3 px-6 text-sm font-medium outline-none shadow-sm transition-all ${noteMode ? 'bg-amber-100 focus:ring-1 focus:ring-amber-400' : 'bg-white focus:ring-1 focus:ring-wa-teal'}`}
+                                            className={`w-full border-none rounded-2xl py-3 px-6 text-sm font-medium outline-none shadow-sm transition-all ${noteMode ? 'bg-amber-100 focus:ring-1 focus:ring-amber-400' : 'bg-surface-2 focus:ring-1 focus:ring-wa-teal'}`}
                                         />
                                     </div>
                                 )}
@@ -1635,7 +1635,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     <button
                                         type="button"
                                         onClick={() => setNoteMode(m => !m)}
-                                        className={`p-3 rounded-full transition-all ${noteMode ? 'bg-amber-400 text-white shadow-md' : 'text-gray-500 hover:bg-amber-50 hover:text-amber-600'}`}
+                                        className={`p-3 rounded-full transition-all ${noteMode ? 'bg-amber-400 text-white shadow-md' : 'text-mut hover:bg-amber-500/10 hover:text-amber-600'}`}
                                         title={noteMode ? 'নোট মোড বন্ধ করুন' : 'ভেতরের নোট লিখুন (কাস্টমার দেখবে না)'}
                                     >
                                         <StickyNote size={18} />
@@ -1699,12 +1699,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             animate={{ x: 0, opacity: 1 }}
                             exit={{ x: '100%', opacity: 0 }}
                             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                            className="absolute top-4 right-4 bottom-4 w-[350px] max-w-[calc(100%-2rem)] bg-white/90 backdrop-blur-md rounded-[2rem] shadow-2xl border border-white/50 z-[70] flex flex-col overflow-hidden"
+                            className="absolute top-4 right-4 bottom-4 w-[350px] max-w-[calc(100%-2rem)] bg-surface-2/90 backdrop-blur-md rounded-[2rem] shadow-2xl border border-white/50 z-[70] flex flex-col overflow-hidden"
                         >
                             <div className="p-8 h-full overflow-y-auto custom-scrollbar relative">
                                 <button
                                     onClick={() => setShowContactInfo(false)}
-                                    className="absolute top-6 right-6 p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-400"
+                                    className="absolute top-6 right-6 p-2 hover:bg-surface-3/60 rounded-full transition-colors text-mut"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1713,7 +1713,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     <div className="w-24 h-24 mx-auto rounded-full bg-gradient-to-tr from-wa-teal to-emerald-500 border-4 border-white shadow-xl flex items-center justify-center text-white mb-4">
                                         <User size={48} />
                                     </div>
-                                    <h2 className="text-xl font-bold text-gray-800 mb-1">{activeChat?.name}</h2>
+                                    <h2 className="text-xl font-bold text-ink mb-1">{activeChat?.name}</h2>
                                     <p className="text-wa-teal font-medium">{activeChat?.phone}</p>
                                 </div>
 
@@ -1721,7 +1721,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     {isFetchingProfile ? (
                                         <div className="flex flex-col items-center justify-center py-12 space-y-4">
                                             <div className="w-8 h-8 border-4 border-wa-teal border-t-transparent rounded-full animate-spin"></div>
-                                            <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Fetching Intel...</p>
+                                            <p className="text-xs font-black text-mut uppercase tracking-widest">Fetching Intel...</p>
                                         </div>
                                     ) : profileData?.contact ? (
                                         <>
@@ -1731,8 +1731,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                     <p className="text-[8px] font-black uppercase tracking-widest opacity-70 mb-1">Funnel Stage</p>
                                                     <span className="text-xs font-black uppercase">{profileData.contact.lifecycle_stage || 'Lead'}</span>
                                                 </div>
-                                                <div className="bg-white p-4 rounded-2xl border border-wa-teal/20 flex flex-col items-center box-border">
-                                                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1">Sentiment</p>
+                                                <div className="bg-surface-2 p-4 rounded-2xl border border-wa-teal/20 flex flex-col items-center box-border">
+                                                    <p className="text-[8px] font-black text-mut uppercase tracking-widest mb-1">Sentiment</p>
                                                     <div className="flex items-center gap-2">
                                                         <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${profileData.contact.sentiment_score > 70 ? 'bg-emerald-500' : 'bg-amber-500'}`}></div>
                                                         <span className={`text-xs font-black ${profileData.contact.sentiment_score > 70 ? 'text-emerald-600' : 'text-amber-600'}`}>{profileData.contact.sentiment_score || 100}%</span>
@@ -1741,16 +1741,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             </div>
 
                                             {/* 📊 Behavioral Gauges (Dynamic Indicators) */}
-                                            <div className="p-5 bg-gradient-to-br from-slate-50 to-white rounded-3xl border border-gray-100 shadow-sm space-y-5">
-                                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Behavioral Intelligence</h4>
+                                            <div className="p-5 bg-gradient-to-br from-slate-50 to-white rounded-3xl border border-line shadow-sm space-y-5">
+                                                <h4 className="text-[10px] font-black text-mut uppercase tracking-widest px-1">Behavioral Intelligence</h4>
                                                 
                                                 {/* Interest Meter */}
                                                 <div className="space-y-2">
                                                     <div className="flex justify-between items-center px-1">
-                                                        <span className="text-[10px] font-bold text-gray-600">Interest Meter</span>
+                                                        <span className="text-[10px] font-bold text-ink/80">Interest Meter</span>
                                                         <span className="text-[10px] font-black text-wa-teal">{profileData.contact.interest_score || 0}%</span>
                                                     </div>
-                                                    <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+                                                    <div className="h-1.5 w-full bg-surface-3/60 rounded-full overflow-hidden">
                                                         <motion.div 
                                                             initial={{ width: 0 }}
                                                             animate={{ width: `${profileData.contact.interest_score || 0}%` }}
@@ -1762,12 +1762,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                 <div className="grid grid-cols-2 gap-4">
                                                     {/* Trust Score */}
                                                     <div className="space-y-2">
-                                                        <p className="text-[9px] font-black text-gray-400 uppercase tracking-tight">Trust Score</p>
+                                                        <p className="text-[9px] font-black text-mut uppercase tracking-tight">Trust Score</p>
                                                         <div className="flex items-end gap-1">
                                                             <span className="text-lg font-black text-indigo-600 leading-none">{profileData.contact.loyalty_score || 0}%</span>
                                                             <div className="flex gap-0.5 mb-1">
                                                                 {[...Array(5)].map((_, i) => (
-                                                                    <div key={i} className={`w-1 h-3 rounded-full ${i < ((profileData.contact.loyalty_score || 0) / 20) ? 'bg-indigo-500' : 'bg-gray-100'}`} />
+                                                                    <div key={i} className={`w-1 h-3 rounded-full ${i < ((profileData.contact.loyalty_score || 0) / 20) ? 'bg-indigo-500' : 'bg-surface-3/60'}`} />
                                                                 ))}
                                                             </div>
                                                         </div>
@@ -1775,12 +1775,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
                                                     {/* Price Sensitivity */}
                                                     <div className="space-y-2">
-                                                        <p className="text-[9px] font-black text-gray-400 uppercase tracking-tight">Price Sensitivity</p>
+                                                        <p className="text-[9px] font-black text-mut uppercase tracking-tight">Price Sensitivity</p>
                                                         <div className="flex items-center gap-2">
                                                             <div className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-tighter ${
-                                                                (profileData.contact.price_sensitivity_score || 0) > 60 ? 'bg-rose-50 text-rose-500 border border-rose-100' : 
-                                                                (profileData.contact.price_sensitivity_score || 0) > 30 ? 'bg-amber-50 text-amber-600 border border-amber-100' :
-                                                                'bg-emerald-50 text-emerald-600 border border-emerald-100'
+                                                                (profileData.contact.price_sensitivity_score || 0) > 60 ? 'bg-rose-500/10 text-rose-500 border border-rose-100' : 
+                                                                (profileData.contact.price_sensitivity_score || 0) > 30 ? 'bg-amber-500/10 text-amber-600 border border-amber-100' :
+                                                                'bg-emerald-500/10 text-emerald-600 border border-emerald-100'
                                                             }`}>
                                                                 {(profileData.contact.price_sensitivity_score || 0) > 60 ? 'Hard Bargainer' : 
                                                                  (profileData.contact.price_sensitivity_score || 0) > 30 ? 'Value Seeker' : 'Premium'}
@@ -1813,7 +1813,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
                                             {/* AI Infinite Memory (Summary) */}
                                             {profileData.contact.ai_memory_summary && (
-                                                <div className="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100/50">
+                                                <div className="bg-emerald-500/50 p-4 rounded-2xl border border-emerald-100/50">
                                                     <div className="flex items-center gap-2 mb-2">
                                                         <Clock size={12} className="text-emerald-500" />
                                                         <h4 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">AI Context Memory</h4>
@@ -1831,10 +1831,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
 
                                             {/* Tag Manager */}
                                             <div className="space-y-3">
-                                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Knowledge Tags</h4>
-                                                <div className="flex flex-wrap gap-2 p-2 bg-gray-50/50 rounded-2xl border border-dashed border-gray-200 relative">
+                                                <h4 className="text-[10px] font-black text-mut uppercase tracking-widest px-2">Knowledge Tags</h4>
+                                                <div className="flex flex-wrap gap-2 p-2 bg-surface-3/50 rounded-2xl border border-dashed border-line relative">
                                                     {(profileData.contact.tags ? (typeof profileData.contact.tags === 'string' ? JSON.parse(profileData.contact.tags) : profileData.contact.tags) : []).map((tag: string, i: number) => (
-                                                        <span key={i} className="flex items-center gap-1.5 bg-white border border-gray-200 px-3 py-1.5 rounded-xl text-[10px] font-black text-gray-600 shadow-sm group">
+                                                        <span key={i} className="flex items-center gap-1.5 bg-surface-2 border border-line px-3 py-1.5 rounded-xl text-[10px] font-black text-ink/80 shadow-sm group">
                                                             #{tag}
                                                             <button 
                                                                 onClick={async () => {
@@ -1878,10 +1878,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                                         initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                                                         exit={{ opacity: 0, scale: 0.95 }}
-                                                                        className="absolute left-0 top-full mt-2 w-48 bg-white rounded-2xl shadow-2xl border border-gray-100 z-50 overflow-hidden py-2"
+                                                                        className="absolute left-0 top-full mt-2 w-48 bg-surface-2 rounded-2xl shadow-2xl border border-line z-50 overflow-hidden py-2"
                                                                     >
                                                                         <div className="px-3 py-2 border-b border-gray-50 mb-1">
-                                                                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Available from AI Rules</p>
+                                                                            <p className="text-[9px] font-black text-mut uppercase tracking-widest">Available from AI Rules</p>
                                                                         </div>
                                                                         <div className="max-h-48 overflow-y-auto custom-scrollbar">
                                                                             {availableTags.length > 0 ? (
@@ -1905,14 +1905,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                                                                                     console.error('Failed to add tag', e);
                                                                                                 }
                                                                                             }}
-                                                                                            className="w-full text-left px-4 py-2.5 text-xs font-bold text-gray-700 hover:bg-wa-teal/5 hover:text-wa-teal transition-all flex items-center justify-between group"
+                                                                                            className="w-full text-left px-4 py-2.5 text-xs font-bold text-ink/90 hover:bg-wa-teal/5 hover:text-wa-teal transition-all flex items-center justify-between group"
                                                                                         >
                                                                                             #{tag}
                                                                                             <Plus size={10} className="opacity-0 group-hover:opacity-100" />
                                                                                         </button>
                                                                                     ))
                                                                             ) : (
-                                                                                <p className="px-4 py-3 text-[10px] text-gray-400 italic">No tags found in AI rules.</p>
+                                                                                <p className="px-4 py-3 text-[10px] text-mut italic">No tags found in AI rules.</p>
                                                                             )}
                                                                         </div>
                                                                     </motion.div>
@@ -1924,39 +1924,39 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             </div>
 
                                             <div className="space-y-3">
-                                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Privacy & Actions</h4>
+                                                <h4 className="text-[10px] font-black text-mut uppercase tracking-widest px-2">Privacy & Actions</h4>
                                                 <div className="space-y-2">
                                                     <button 
                                                         onClick={() => {
                                                             (window as any).setActiveTab('campaign');
                                                         }}
-                                                        className="w-full flex items-center justify-between p-4 rounded-2xl bg-white border border-gray-100 hover:border-wa-teal/30 hover:shadow-lg hover:shadow-wa-teal/5 transition-all group"
+                                                        className="w-full flex items-center justify-between p-4 rounded-2xl bg-surface-2 border border-line hover:border-wa-teal/30 hover:shadow-lg hover:shadow-wa-teal/5 transition-all group"
                                                     >
-                                                        <div className="flex items-center gap-3 text-gray-700">
+                                                        <div className="flex items-center gap-3 text-ink/90">
                                                             <div className="p-2 bg-wa-teal/10 rounded-lg text-wa-teal">
                                                                 <BarChart3 size={18} />
                                                             </div>
                                                             <span className="text-sm font-bold">View Order history</span>
                                                         </div>
-                                                        <Clock size={14} className="text-gray-300" />
+                                                        <Clock size={14} className="text-mut/70" />
                                                     </button>
-                                                    <button className="w-full flex items-center justify-between p-4 rounded-2xl hover:bg-white transition-all group border border-transparent hover:border-white hover:shadow-sm">
-                                                        <div className="flex items-center gap-3 text-gray-700">
-                                                            <div className="p-2 bg-blue-50 rounded-lg text-blue-500">
+                                                    <button className="w-full flex items-center justify-between p-4 rounded-2xl hover:bg-surface-2 transition-all group border border-transparent hover:border-white hover:shadow-sm">
+                                                        <div className="flex items-center gap-3 text-ink/90">
+                                                            <div className="p-2 bg-sky-500/10 rounded-lg text-blue-500">
                                                                 <Bell size={18} />
                                                             </div>
                                                             <span className="text-sm font-bold">Mute Notifications</span>
                                                         </div>
-                                                        <div className="w-10 h-6 bg-gray-200 rounded-full relative p-1 transition-colors group-hover:bg-wa-teal/20">
-                                                            <div className="w-4 h-4 bg-white rounded-full shadow-md"></div>
+                                                        <div className="w-10 h-6 bg-surface-3/40 rounded-full relative p-1 transition-colors group-hover:bg-wa-teal/20">
+                                                            <div className="w-4 h-4 bg-surface-2 rounded-full shadow-md"></div>
                                                         </div>
                                                     </button>
                                                 </div>
                                             </div>
 
-                                            <div className="space-y-3 pt-4 border-t border-gray-100">
-                                                <button className="w-full flex items-center gap-4 p-4 rounded-2xl text-rose-500 hover:bg-rose-50/50 transition-all font-bold group border border-transparent hover:border-rose-100">
-                                                    <div className="p-2 bg-rose-50 rounded-lg text-rose-500 group-hover:scale-110 transition-transform">
+                                            <div className="space-y-3 pt-4 border-t border-line">
+                                                <button className="w-full flex items-center gap-4 p-4 rounded-2xl text-rose-500 hover:bg-rose-500/50 transition-all font-bold group border border-transparent hover:border-rose-100">
+                                                    <div className="p-2 bg-rose-500/10 rounded-lg text-rose-500 group-hover:scale-110 transition-transform">
                                                         <Ban size={18} />
                                                     </div>
                                                     <span>Block {activeChat?.name}</span>
@@ -1964,7 +1964,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                             </div>
                                         </>
                                     ) : (
-                                        <div className="text-center py-12 text-gray-400 font-bold italic">Contact intelligence not found.</div>
+                                        <div className="text-center py-12 text-mut font-bold italic">Contact intelligence not found.</div>
                                     )}
                                 </div>
                             </div>
@@ -1987,30 +1987,30 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white p-8"
+                            className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white p-8"
                         >
                             <div className="flex justify-between items-center mb-6">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl shadow-inner">
+                                    <div className="p-3 bg-indigo-500/10 text-indigo-600 rounded-2xl shadow-inner">
                                         <Shuffle size={20} />
                                     </div>
-                                    <h3 className="text-xl font-black text-gray-800 uppercase tracking-tight">Spintax Builder</h3>
+                                    <h3 className="text-xl font-black text-ink uppercase tracking-tight">Spintax Builder</h3>
                                 </div>
-                                <button onClick={() => setShowSpintaxModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
+                                <button onClick={() => setShowSpintaxModal(false)} className="text-mut hover:text-ink/80 transition-colors">
                                     <X size={24} />
                                 </button>
                             </div>
 
                             <div className="space-y-4">
-                                <p className="text-xs font-bold text-gray-500 italic">ব্যবহৃত আইটেমগুলোর মধ্যে বিরতি দিতে (comma) অথবা নতুন লাইন (Enter) ব্যবহার করুন।</p>
+                                <p className="text-xs font-bold text-mut italic">ব্যবহৃত আইটেমগুলোর মধ্যে বিরতি দিতে (comma) অথবা নতুন লাইন (Enter) ব্যবহার করুন।</p>
                                 <textarea
-                                    className="w-full h-32 p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-700 transition-all resize-none shadow-inner"
+                                    className="w-full h-32 p-4 bg-surface-3 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-ink/90 transition-all resize-none shadow-inner"
                                     placeholder="e.g. Hi, Hello, Hey"
                                     value={spintaxInput}
                                     onChange={(e) => setSpintaxInput(e.target.value)}
                                     autoFocus
                                 />
-                                <div className="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100">
+                                <div className="p-4 bg-indigo-500/50 rounded-2xl border border-indigo-100">
                                     <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Preview of Spintax Block:</p>
                                     <code className="text-sm font-black text-indigo-600 block truncate">
                                         {'{'}{spintaxInput.split(/[,|\n]+/).map(s => s.trim()).filter(Boolean).join('|')}{'}'}
@@ -2021,7 +2021,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             <div className="flex gap-4 mt-8">
                                 <button
                                     onClick={() => setShowSpintaxModal(false)}
-                                    className="flex-1 py-4 font-black uppercase tracking-widest text-xs text-gray-400 hover:bg-gray-50 rounded-2xl transition-all"
+                                    className="flex-1 py-4 font-black uppercase tracking-widest text-xs text-mut hover:bg-surface-3 rounded-2xl transition-all"
                                 >
                                     Cancel
                                 </button>
@@ -2074,11 +2074,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
             {workspace.reminders.length > 0 && (
                 <div className="absolute top-4 right-4 z-[60] space-y-2 w-72">
                     {workspace.reminders.map(r => (
-                        <div key={r.chat_key} className="p-3 rounded-2xl bg-white shadow-2xl border border-amber-200 flex gap-3 items-start">
+                        <div key={r.chat_key} className="p-3 rounded-2xl bg-surface-2 shadow-2xl border border-amber-200 flex gap-3 items-start">
                             <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><BellRing size={16} /></div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-xs font-black text-gray-800">রিমাইন্ডার: {r.name}</p>
-                                {r.note && <p className="text-[11px] text-gray-600 mt-0.5">{r.note}</p>}
+                                <p className="text-xs font-black text-ink">রিমাইন্ডার: {r.name}</p>
+                                {r.note && <p className="text-[11px] text-ink/80 mt-0.5">{r.note}</p>}
                                 <button
                                     onClick={() => { setSelectedChat(r.chat_key); workspace.dismissReminder(r.chat_key); }}
                                     className="mt-1.5 text-[11px] font-bold text-emerald-700 hover:underline"
@@ -2086,7 +2086,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                                     চ্যাট খুলুন
                                 </button>
                             </div>
-                            <button onClick={() => workspace.dismissReminder(r.chat_key)} className="text-gray-400 hover:text-gray-600"><X size={14} /></button>
+                            <button onClick={() => workspace.dismissReminder(r.chat_key)} className="text-mut hover:text-ink/80"><X size={14} /></button>
                         </div>
                     ))}
                 </div>
@@ -2103,14 +2103,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
                             href={lightbox.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
+                            className="px-3 py-2 rounded-full bg-surface-2/10 hover:bg-surface-2/20 text-white text-xs font-bold"
                         >
                             নতুন ট্যাবে খুলুন
                         </a>
                         <button
                             type="button"
                             onClick={() => setLightbox(null)}
-                            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
+                            className="w-10 h-10 rounded-full bg-surface-2/10 hover:bg-surface-2/20 text-white flex items-center justify-center"
                             title="বন্ধ করুন (Esc)"
                         >
                             <X size={20} />

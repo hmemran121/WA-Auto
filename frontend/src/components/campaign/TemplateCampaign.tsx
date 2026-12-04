@@ -537,9 +537,9 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
         <div className="relative">
             {!embedded && (
                 <button onClick={() => setShowTemplateCampaign(!showTemplateCampaign)}
-                    className="w-full flex items-center justify-between p-6 mb-4 rounded-3xl bg-white border border-gray-100 shadow-sm">
-                    <span className="flex items-center gap-3 font-black text-gray-900"><FileText size={20} className="text-wa-teal" /> Template campaign</span>
-                    <ChevronDown size={20} className={`text-gray-400 transition-transform ${showTemplateCampaign ? 'rotate-180' : ''}`} />
+                    className="w-full flex items-center justify-between p-6 mb-4 rounded-3xl bg-surface-2 border border-line shadow-sm">
+                    <span className="flex items-center gap-3 font-black text-ink"><FileText size={20} className="text-wa-teal" /> Template campaign</span>
+                    <ChevronDown size={20} className={`text-mut transition-transform ${showTemplateCampaign ? 'rotate-180' : ''}`} />
                 </button>
             )}
 
@@ -549,11 +549,11 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                     <ol className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Campaign steps">
                         {steps.map((s, i) => (
                             <li key={s.n} className="flex items-center gap-2 shrink-0">
-                                <span className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border ${s.done ? 'bg-wa-teal/10 border-wa-teal/30 text-wa-teal' : 'bg-white border-gray-200 text-gray-500'}`}>
-                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${s.done ? 'bg-wa-teal text-white' : 'bg-gray-100'}`}>{s.done ? <CheckCircle size={11} /> : s.n}</span>
+                                <span className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border ${s.done ? 'bg-wa-teal/10 border-wa-teal/30 text-wa-teal' : 'bg-surface-2 border-line text-mut'}`}>
+                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${s.done ? 'bg-wa-teal text-white' : 'bg-surface-3/60'}`}>{s.done ? <CheckCircle size={11} /> : s.n}</span>
                                     {s.label}
                                 </span>
-                                {i < steps.length - 1 && <span className={`w-6 h-px ${s.done ? 'bg-wa-teal/40' : 'bg-gray-200'}`} />}
+                                {i < steps.length - 1 && <span className={`w-6 h-px ${s.done ? 'bg-wa-teal/40' : 'bg-surface-3/40'}`} />}
                             </li>
                         ))}
                     </ol>
@@ -563,25 +563,25 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                         <div className="xl:col-span-7 space-y-5">
                             {/* 1. Message */}
                             <StepCard n={1} title="Message" desc="Pick a saved template, then adjust the text or media for this campaign only." done={steps[0].done}
-                                right={<span className="text-[11px] font-bold text-gray-400 tabular-nums">{allTemplates.length} templates</span>}>
+                                right={<span className="text-[11px] font-bold text-mut tabular-nums">{allTemplates.length} templates</span>}>
                                 <label className="relative block">
-                                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-mut" />
                                     <input type="text" placeholder="Search templates by title or text" aria-label="Search templates"
-                                        className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-wa-teal"
+                                        className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-wa-teal"
                                         value={templateSearch} onChange={(e) => setTemplateSearch(e.target.value)} />
                                 </label>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto custom-scrollbar pr-1" role="listbox" aria-label="Templates">
-                                    {filteredTemplates.length === 0 && <p className="col-span-full text-sm text-gray-400 py-6 text-center">No templates found. Create one in Templates.</p>}
+                                    {filteredTemplates.length === 0 && <p className="col-span-full text-sm text-mut py-6 text-center">No templates found. Create one in Templates.</p>}
                                     {filteredTemplates.map((t) => {
                                         const on = selectedTemplate?.id === t.id;
                                         return (
                                             <button key={t.id} role="option" aria-selected={on} onClick={() => pickTemplate(t)}
-                                                className={`text-left p-3.5 rounded-2xl border transition-all ${on ? 'border-wa-teal bg-wa-teal/5 ring-2 ring-wa-teal/15' : 'border-gray-100 bg-gray-50/60 hover:bg-white hover:border-gray-200 hover:shadow-sm'}`}>
+                                                className={`text-left p-3.5 rounded-2xl border transition-all ${on ? 'border-wa-teal bg-wa-teal/5 ring-2 ring-wa-teal/15' : 'border-line bg-surface-3/60 hover:bg-surface-2 hover:border-line hover:shadow-sm'}`}>
                                                 <div className="flex items-start justify-between gap-2">
-                                                    <p className={`font-bold text-sm leading-tight line-clamp-1 ${on ? 'text-wa-teal' : 'text-gray-800'}`}>{t.title}</p>
-                                                    {on ? <CheckCircle size={15} className="text-wa-teal shrink-0" /> : t.media_path ? <ImageIcon size={14} className="text-gray-300 shrink-0" /> : null}
+                                                    <p className={`font-bold text-sm leading-tight line-clamp-1 ${on ? 'text-wa-teal' : 'text-ink'}`}>{t.title}</p>
+                                                    {on ? <CheckCircle size={15} className="text-wa-teal shrink-0" /> : t.media_path ? <ImageIcon size={14} className="text-mut/70 shrink-0" /> : null}
                                                 </div>
-                                                <p className="mt-1 text-xs text-gray-500 line-clamp-2">{t.content || '—'}</p>
+                                                <p className="mt-1 text-xs text-mut line-clamp-2">{t.content || '—'}</p>
                                             </button>
                                         );
                                     })}
@@ -590,45 +590,45 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                 {selectedTemplate && (
                                     <div className="space-y-3 pt-1">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Text for this campaign</span>
-                                            <button onClick={() => pickTemplate(selectedTemplate)} className="flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-wa-teal">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-mut">Text for this campaign</span>
+                                            <button onClick={() => pickTemplate(selectedTemplate)} className="flex items-center gap-1 text-xs font-bold text-mut hover:text-wa-teal">
                                                 <RotateCcw size={12} /> Restore template
                                             </button>
                                         </div>
-                                        <div className="rounded-2xl border border-gray-200 focus-within:border-wa-teal focus-within:ring-2 focus-within:ring-wa-teal/10 transition-all">
+                                        <div className="rounded-2xl border border-line focus-within:border-wa-teal focus-within:ring-2 focus-within:ring-wa-teal/10 transition-all">
                                             <textarea ref={editorRef} value={editableContent} onChange={(e) => setEditableContent(e.target.value)} rows={6}
                                                 aria-label="Message text" placeholder="Write the message…"
-                                                className="w-full px-4 py-3 bg-transparent rounded-t-2xl text-sm leading-relaxed text-gray-800 outline-none resize-y" />
-                                            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-gray-100 bg-gray-50/60 rounded-b-2xl">
-                                                <Braces size={13} className="text-gray-400" />
+                                                className="w-full px-4 py-3 bg-transparent rounded-t-2xl text-sm leading-relaxed text-ink outline-none resize-y" />
+                                            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-line bg-surface-3/60 rounded-b-2xl">
+                                                <Braces size={13} className="text-mut" />
                                                 {VARS.map((v) => (
                                                     <button key={v} type="button" onClick={() => insertVariable(v)}
-                                                        className="px-2 py-0.5 rounded-md bg-white border border-gray-200 text-[11px] font-semibold text-gray-600 hover:border-wa-teal hover:text-wa-teal">
+                                                        className="px-2 py-0.5 rounded-md bg-surface-2 border border-line text-[11px] font-semibold text-ink/80 hover:border-wa-teal hover:text-wa-teal">
                                                         {v}
                                                     </button>
                                                 ))}
-                                                <span className="ml-auto text-[11px] text-gray-400 tabular-nums">{editableContent.length} chars</span>
+                                                <span className="ml-auto text-[11px] text-mut tabular-nums">{editableContent.length} chars</span>
                                             </div>
                                         </div>
-                                        <p className="text-[11px] text-gray-400">Tip: <code className="text-gray-500">{'{Hi|Hello|Salam}'}</code> picks one at random for each person, so messages don't look identical.</p>
+                                        <p className="text-[11px] text-mut">Tip: <code className="text-mut">{'{Hi|Hello|Salam}'}</code> picks one at random for each person, so messages don't look identical.</p>
 
                                         <div className="flex flex-wrap items-center gap-3">
                                             <input type="file" ref={mediaInputRef} onChange={handleMediaUpload} className="hidden" accept="image/*,video/*,.pdf,.doc,.docx" />
                                             {editableMediaUrl ? (
-                                                <div className="flex items-center gap-3 p-2 pr-3 rounded-2xl border border-gray-200 bg-white">
-                                                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-gray-100 flex items-center justify-center text-gray-400">
+                                                <div className="flex items-center gap-3 p-2 pr-3 rounded-2xl border border-line bg-surface-2">
+                                                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-surface-3/60 flex items-center justify-center text-mut">
                                                         {mediaKind === 'image' ? <img src={editableMediaUrl} alt="" className="w-full h-full object-cover" /> : mediaKind === 'video' ? <Video size={20} /> : <Paperclip size={20} />}
                                                     </div>
                                                     <div className="min-w-0">
-                                                        <p className="text-xs font-bold text-gray-700 truncate max-w-[12rem]">{editableMediaUrl.split('/').pop()}</p>
-                                                        <p className="text-[11px] text-gray-400 capitalize">{mediaKind}</p>
+                                                        <p className="text-xs font-bold text-ink/90 truncate max-w-[12rem]">{editableMediaUrl.split('/').pop()}</p>
+                                                        <p className="text-[11px] text-mut capitalize">{mediaKind}</p>
                                                     </div>
                                                     <button onClick={() => mediaInputRef.current?.click()} className="text-xs font-bold text-wa-teal hover:underline">Change</button>
-                                                    <button onClick={() => setEditableMediaUrl('')} aria-label="Remove media" className="p-1 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50"><X size={14} /></button>
+                                                    <button onClick={() => setEditableMediaUrl('')} aria-label="Remove media" className="p-1 rounded-lg text-mut hover:text-rose-600 hover:bg-rose-500/10"><X size={14} /></button>
                                                 </div>
                                             ) : (
                                                 <button onClick={() => mediaInputRef.current?.click()}
-                                                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-gray-300 text-xs font-bold text-gray-600 hover:border-wa-teal hover:text-wa-teal">
+                                                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-line/70 text-xs font-bold text-ink/80 hover:border-wa-teal hover:text-wa-teal">
                                                     <Paperclip size={14} /> Add photo, video or file
                                                 </button>
                                             )}
@@ -657,22 +657,22 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
 
                                 {tmplSendMode === 'schedule' && (
                                     <button onClick={() => setShowDatePicker(true)}
-                                        className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border border-gray-200 hover:border-wa-teal text-sm text-left">
-                                        <span className={scheduledLabel ? 'font-bold text-gray-800' : 'text-gray-400'}>
+                                        className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border border-line hover:border-wa-teal text-sm text-left">
+                                        <span className={scheduledLabel ? 'font-bold text-ink' : 'text-mut'}>
                                             {scheduledLabel || (isWindowsActive && !isInsideActiveWindow ? 'Choose the start date' : 'Choose the start date and time')}
                                         </span>
-                                        <Calendar size={17} className="text-gray-400" />
+                                        <Calendar size={17} className="text-mut" />
                                     </button>
                                 )}
 
                                 {/* Sending hours */}
-                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                <div className="rounded-2xl border border-line p-4 space-y-3">
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-3">
                                             <div className="w-9 h-9 rounded-xl bg-wa-teal/10 text-wa-teal flex items-center justify-center"><Clock size={16} /></div>
                                             <div>
-                                                <p className="text-sm font-bold text-gray-800">Sending hours</p>
-                                                <p className="text-xs text-gray-500">
+                                                <p className="text-sm font-bold text-ink">Sending hours</p>
+                                                <p className="text-xs text-mut">
                                                     {globalSettings.enable_windows === 'false' ? 'Turned off in Settings — sends at any time'
                                                         : respectExecutionWindows ? (campaignWindows.length ? campaignWindows.map((w) => `${formatTime12h(w.start)}–${formatTime12h(w.end)}`).join(', ') : 'No hours set') : 'Off — sends at any time'}
                                                 </p>
@@ -693,14 +693,14 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                                 <div className="space-y-2">
                                                     {campaignWindows.map((w, idx) => (
                                                         <div key={idx} className="flex items-center gap-2">
-                                                            <button onClick={() => setActiveWindowPicker({ idx, field: 'start' })} className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:border-wa-teal tabular-nums">{formatTime12h(w.start)}</button>
-                                                            <span className="text-xs text-gray-400">to</span>
-                                                            <button onClick={() => setActiveWindowPicker({ idx, field: 'end' })} className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:border-wa-teal tabular-nums">{formatTime12h(w.end)}</button>
-                                                            <button onClick={() => setCampaignWindows(campaignWindows.filter((_, i) => i !== idx))} aria-label="Remove hours" className="p-2 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50"><X size={14} /></button>
+                                                            <button onClick={() => setActiveWindowPicker({ idx, field: 'start' })} className="flex-1 px-3 py-2 rounded-xl border border-line text-sm font-bold text-ink/90 hover:border-wa-teal tabular-nums">{formatTime12h(w.start)}</button>
+                                                            <span className="text-xs text-mut">to</span>
+                                                            <button onClick={() => setActiveWindowPicker({ idx, field: 'end' })} className="flex-1 px-3 py-2 rounded-xl border border-line text-sm font-bold text-ink/90 hover:border-wa-teal tabular-nums">{formatTime12h(w.end)}</button>
+                                                            <button onClick={() => setCampaignWindows(campaignWindows.filter((_, i) => i !== idx))} aria-label="Remove hours" className="p-2 rounded-xl text-mut hover:text-rose-600 hover:bg-rose-500/10"><X size={14} /></button>
                                                         </div>
                                                     ))}
                                                     <button onClick={() => setCampaignWindows([...campaignWindows, { start: '09:00', end: '18:00' }])}
-                                                        className="w-full py-2 rounded-xl border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:border-wa-teal hover:text-wa-teal flex items-center justify-center gap-1">
+                                                        className="w-full py-2 rounded-xl border border-dashed border-line/70 text-xs font-bold text-mut hover:border-wa-teal hover:text-wa-teal flex items-center justify-center gap-1">
                                                         <Plus size={13} /> Add hours
                                                     </button>
                                                 </div>
@@ -710,17 +710,17 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                 </div>
 
                                 {/* Speed */}
-                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                <div className="rounded-2xl border border-line p-4 space-y-3">
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-3">
                                             <div className="w-9 h-9 rounded-xl bg-wa-teal/10 text-wa-teal flex items-center justify-center"><Gauge size={16} /></div>
                                             <div>
-                                                <p className="text-sm font-bold text-gray-800">Speed</p>
-                                                <p className="text-xs text-gray-500">{speedText}</p>
+                                                <p className="text-sm font-bold text-ink">Speed</p>
+                                                <p className="text-xs text-mut">{speedText}</p>
                                             </div>
                                         </div>
                                         {globalSettings.enable_jitter !== 'false' && (
-                                            <label className="flex items-center gap-2 text-xs font-bold text-gray-500">
+                                            <label className="flex items-center gap-2 text-xs font-bold text-mut">
                                                 Custom <Switch on={showJitterOverrides} onChange={() => setShowJitterOverrides(!showJitterOverrides)} label="Custom speed" />
                                             </label>
                                         )}
@@ -729,19 +729,19 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                         <div className="space-y-3">
                                             {!advancedSpeedMode ? (
                                                 <div className="space-y-2">
-                                                    <div className="flex justify-between text-xs text-gray-500"><span>Faster</span><span className="font-bold text-gray-800 tabular-nums">~{tmplWaitSeconds}s</span><span>Safer</span></div>
+                                                    <div className="flex justify-between text-xs text-mut"><span>Faster</span><span className="font-bold text-ink tabular-nums">~{tmplWaitSeconds}s</span><span>Safer</span></div>
                                                     <input type="range" min="10" max="120" value={tmplWaitSeconds} onChange={(e) => setTmplWaitSeconds(Number(e.target.value))}
                                                         aria-label="Average seconds between messages" className="w-full accent-[var(--color-wa-teal)]" />
                                                 </div>
                                             ) : (
                                                 <div className="grid grid-cols-2 gap-3">
-                                                    <label className="space-y-1"><span className="text-[11px] font-bold text-gray-500">Min seconds</span>
-                                                        <input type="number" min="5" placeholder="15" value={customMinDelay} onChange={(e) => setCustomMinDelay(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm tabular-nums" /></label>
-                                                    <label className="space-y-1"><span className="text-[11px] font-bold text-gray-500">Max seconds</span>
-                                                        <input type="number" min="6" placeholder="25" value={customMaxDelay} onChange={(e) => setCustomMaxDelay(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm tabular-nums" /></label>
+                                                    <label className="space-y-1"><span className="text-[11px] font-bold text-mut">Min seconds</span>
+                                                        <input type="number" min="5" placeholder="15" value={customMinDelay} onChange={(e) => setCustomMinDelay(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-line text-sm tabular-nums" /></label>
+                                                    <label className="space-y-1"><span className="text-[11px] font-bold text-mut">Max seconds</span>
+                                                        <input type="number" min="6" placeholder="25" value={customMaxDelay} onChange={(e) => setCustomMaxDelay(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-line text-sm tabular-nums" /></label>
                                                 </div>
                                             )}
-                                            <button onClick={() => setAdvancedSpeedMode(!advancedSpeedMode)} className="flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-wa-teal">
+                                            <button onClick={() => setAdvancedSpeedMode(!advancedSpeedMode)} className="flex items-center gap-1 text-xs font-bold text-mut hover:text-wa-teal">
                                                 <Settings2 size={12} /> {advancedSpeedMode ? 'Use the simple slider' : 'Set exact min / max'}
                                             </button>
                                         </div>
@@ -749,11 +749,11 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                 </div>
 
                                 {/* Smart time */}
-                                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-2">
+                                <div className="rounded-2xl border border-indigo-100 bg-indigo-500/40 p-4 space-y-2">
                                     <div className="flex items-center justify-between gap-3">
                                         <div>
-                                            <p className="text-sm font-bold text-gray-800">Smart send time</p>
-                                            <p className="text-xs text-gray-500">
+                                            <p className="text-sm font-bold text-ink">Smart send time</p>
+                                            <p className="text-xs text-mut">
                                                 {bestHour != null
                                                     ? `Best so far: ${bestHour % 12 || 12}:00 — when most people open your messages.`
                                                     : 'Suggest the hour your audience actually opens messages.'}
@@ -767,33 +767,33 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                 </div>
 
                                 {/* A/B split */}
-                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
+                                <div className="rounded-2xl border border-line p-4 space-y-3">
                                     <div className="flex items-center justify-between gap-3">
                                         <div>
-                                            <p className="text-sm font-bold text-gray-800">A / B split test</p>
-                                            <p className="text-xs text-gray-500">Send two versions to half the audience each; compare which works.</p>
+                                            <p className="text-sm font-bold text-ink">A / B split test</p>
+                                            <p className="text-xs text-mut">Send two versions to half the audience each; compare which works.</p>
                                         </div>
                                         <Switch on={abEnabled} onChange={() => { setAbEnabled((v) => !v); if (abEnabled) setVariantB(''); }} label="A / B" />
                                     </div>
                                     {abEnabled && (
                                         <div className="space-y-2">
                                             <label className="block space-y-1">
-                                                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Variant B (Variant A is the template text above)</span>
+                                                <span className="text-[11px] font-bold uppercase tracking-wider text-mut">Variant B (Variant A is the template text above)</span>
                                                 <textarea value={variantB} onChange={(e) => setVariantB(e.target.value)} rows={3} aria-label="Variant B message"
                                                     placeholder="A second version to test against the one above."
-                                                    className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm leading-relaxed focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 resize-y" />
+                                                    className="w-full px-4 py-3 rounded-2xl border border-line text-sm leading-relaxed focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 resize-y" />
                                             </label>
-                                            <p className="text-[11px] text-gray-400">Each person gets exactly one variant (stable split); the split overrides “Send now / Schedule” — both start right away.</p>
+                                            <p className="text-[11px] text-mut">Each person gets exactly one variant (stable split); the split overrides “Send now / Schedule” — both start right away.</p>
                                         </div>
                                     )}
                                 </div>
 
                                 {/* Test send */}
-                                <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
-                                    <p className="text-sm font-bold text-gray-800">Test to one number</p>
+                                <div className="rounded-2xl border border-line p-4 space-y-3">
+                                    <p className="text-sm font-bold text-ink">Test to one number</p>
                                     <div className="flex flex-wrap gap-2">
                                         <input type="tel" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="8801XXXXXXXXX" maxLength={15}
-                                            aria-label="Test number" className="flex-1 min-w-[12rem] px-3 py-2.5 rounded-xl border border-gray-200 text-sm tabular-nums focus:outline-none focus:border-wa-teal" />
+                                            aria-label="Test number" className="flex-1 min-w-[12rem] px-3 py-2.5 rounded-xl border border-line text-sm tabular-nums focus:outline-none focus:border-wa-teal" />
                                         <button type="button" onClick={doTestSend} disabled={testSending || !testPhone.trim()}
                                             className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-wa-teal text-white text-xs font-bold disabled:opacity-50">
                                             {testSending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} {testSending ? 'Sending…' : 'Send test'}
@@ -837,13 +837,13 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                             {mediaKind === 'image' && <img src={editableMediaUrl} alt="" className="rounded-xl w-full max-h-52 object-cover mb-1" />}
                                             {mediaKind === 'video' && <video src={editableMediaUrl} className="rounded-xl w-full max-h-52 mb-1" />}
                                             {mediaKind === 'file' && (
-                                                <div className="flex items-center gap-2 p-2 mb-1 rounded-xl bg-black/5 text-xs text-gray-700"><Paperclip size={14} /> <span className="truncate">{editableMediaUrl.split('/').pop()}</span></div>
+                                                <div className="flex items-center gap-2 p-2 mb-1 rounded-xl bg-black/5 text-xs text-ink/90"><Paperclip size={14} /> <span className="truncate">{editableMediaUrl.split('/').pop()}</span></div>
                                             )}
-                                            {previewText && <p className="px-2 pt-1 text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap break-words">{previewText}</p>}
-                                            <p className="px-2 pb-0.5 text-right text-[10px] text-gray-500">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ✓✓</p>
+                                            {previewText && <p className="px-2 pt-1 text-[13px] leading-relaxed text-ink whitespace-pre-wrap break-words">{previewText}</p>}
+                                            <p className="px-2 pb-0.5 text-right text-[10px] text-mut">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ✓✓</p>
                                         </div>
                                     ) : (
-                                        <div className="m-auto text-center text-gray-500/70 text-sm space-y-2">
+                                        <div className="m-auto text-center text-mut/70 text-sm space-y-2">
                                             <MessageSquare size={28} className="mx-auto opacity-40" />
                                             <p>Pick a template to see how the message will look.</p>
                                         </div>
@@ -852,15 +852,15 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                             </div>
 
                             {/* Summary + launch */}
-                            <div className="rounded-3xl bg-white border border-gray-100 shadow-sm p-5 space-y-4">
+                            <div className="rounded-3xl bg-surface-2 border border-line shadow-sm p-5 space-y-4">
                                 <label className="block space-y-1.5">
-                                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Campaign name</span>
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-mut">Campaign name</span>
                                     <input id="tmpl-campaign-name" type="text" maxLength={150}
                                         placeholder={selectedTemplate ? `Template: ${selectedTemplate.title}` : 'e.g. Winter offer – Dhaka'}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-800 focus:outline-none focus:border-wa-teal"
+                                        className="w-full px-4 py-2.5 rounded-xl border border-line text-sm font-semibold text-ink focus:outline-none focus:border-wa-teal"
                                         value={tmplCampaignName} onChange={(e) => setTmplCampaignName(e.target.value)} />
                                 </label>
-                                <dl className="divide-y divide-gray-100 text-sm">
+                                <dl className="divide-y divide-line/60 text-sm">
                                     {[
                                         { k: 'Template', v: selectedTemplate?.title || '—' },
                                         { k: 'Audience', v: tmplCampaignMode === 'single' ? (targetContact ? `${targetContact.name}` : '—') : (targetGroup ? `${targetGroup.name} · ${audienceCount.toLocaleString()} contacts` : '—') },
@@ -869,8 +869,8 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                         { k: 'Follow-up', v: followupSequenceId ? 'On' : 'None' },
                                     ].map((r) => (
                                         <div key={r.k} className="flex items-start justify-between gap-4 py-2">
-                                            <dt className="text-gray-500 shrink-0">{r.k}</dt>
-                                            <dd className="font-semibold text-gray-800 text-right truncate">{r.v}</dd>
+                                            <dt className="text-mut shrink-0">{r.k}</dt>
+                                            <dd className="font-semibold text-ink text-right truncate">{r.v}</dd>
                                         </div>
                                     ))}
                                 </dl>
@@ -881,7 +881,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                             <div className="w-full py-4 rounded-2xl flex items-center justify-center gap-3 bg-gray-900 text-white text-sm font-bold">
                                                 <Loader2 size={18} className="animate-spin text-emerald-400" /> Starting the campaign…
                                             </div>
-                                            <button onClick={() => { stopRef.current = true; }} className="w-full py-2.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50">Stop</button>
+                                            <button onClick={() => { stopRef.current = true; }} className="w-full py-2.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-500/10">Stop</button>
                                         </motion.div>
                                     ) : (
                                         <motion.button key={tmplSendMode + String(templateSendSuccess || templateScheduleSuccess)}
@@ -889,7 +889,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                             whileHover={canLaunch ? { y: -2 } : undefined} whileTap={canLaunch ? { scale: 0.98 } : undefined}
                                             onClick={abLaunch ? handleTemplateAB : (tmplSendMode === 'now' ? handleTemplateSendNow : handleTemplateSchedule)}
                                             disabled={!canLaunch}
-                                            className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed ${(templateSendSuccess || templateScheduleSuccess) ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : canLaunch ? 'bg-wa-teal text-white hover:bg-emerald-600 shadow-lg shadow-wa-teal/30' : 'bg-gray-200 text-gray-400'}`}>
+                                            className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed ${(templateSendSuccess || templateScheduleSuccess) ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : canLaunch ? 'bg-wa-teal text-white hover:bg-emerald-600 shadow-lg shadow-wa-teal/30' : 'bg-surface-3/40 text-mut'}`}>
                                             {templateSendSuccess ? <><CheckCircle size={18} /> Campaign started</>
                                                 : templateScheduleSuccess ? <><CheckCircle size={18} /> Campaign scheduled</>
                                                     : isTemplateScheduling ? <><Loader2 size={18} className="animate-spin" /> Scheduling…</>
@@ -900,7 +900,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                     )}
                                 </AnimatePresence>
                                 {!canLaunch && !isTemplateSending && (
-                                    <p className="text-xs text-gray-400 text-center">
+                                    <p className="text-xs text-mut text-center">
                                         {!selectedTemplate ? 'Pick a template to continue.'
                                             : !hasTarget ? 'Choose who gets it.'
                                                 : abLaunch ? (tmplSendMode === 'now' && !isConnected ? 'WhatsApp is offline: connect first, or turn off the split to schedule it.' : 'Write variant B to start the split.')
@@ -909,7 +909,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                                             : ''}
                                     </p>
                                 )}
-                                <p className="flex items-start gap-1.5 text-[11px] text-gray-400"><ShieldCheck size={13} className="shrink-0 mt-px text-wa-teal" /> STOP replies, the blocklist, the daily limit and Campaign Rules apply to every message.</p>
+                                <p className="flex items-start gap-1.5 text-[11px] text-mut"><ShieldCheck size={13} className="shrink-0 mt-px text-wa-teal" /> STOP replies, the blocklist, the daily limit and Campaign Rules apply to every message.</p>
                             </div>
                         </aside>
                     </div>
@@ -956,7 +956,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                             initial={{ scale: 0.9, opacity: 0, y: 20 }}
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                            className="relative w-full max-w-sm bg-white rounded-[2.5rem] p-8 shadow-2xl border border-rose-100 overflow-hidden"
+                            className="relative w-full max-w-sm bg-surface-2 rounded-[2.5rem] p-8 shadow-2xl border border-rose-100 overflow-hidden"
                         >
                             <div className="absolute top-0 right-0 p-4 text-rose-500 opacity-10"><Clock size={120} /></div>
                             <div className="relative space-y-6">
@@ -964,10 +964,10 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                     <Clock size={28} />
                                 </div>
                                 <div className="space-y-2">
-                                    <h3 className="text-xl font-black text-gray-800 uppercase tracking-tight">{pendingSafetyPopup.title}</h3>
-                                    <p className="text-[11px] font-bold text-gray-400 leading-relaxed uppercase tracking-widest">Global Status: <span className="text-rose-500">Disabled</span></p>
+                                    <h3 className="text-xl font-black text-ink uppercase tracking-tight">{pendingSafetyPopup.title}</h3>
+                                    <p className="text-[11px] font-bold text-mut leading-relaxed uppercase tracking-widest">Global Status: <span className="text-rose-500">Disabled</span></p>
                                 </div>
-                                <div className="p-4 bg-rose-50 rounded-2xl border border-rose-100">
+                                <div className="p-4 bg-rose-500/10 rounded-2xl border border-rose-100">
                                     <p className="text-xs font-bold text-rose-800 leading-relaxed">{pendingSafetyPopup.reason}</p>
                                 </div>
                                 <button

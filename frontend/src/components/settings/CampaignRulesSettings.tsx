@@ -37,16 +37,16 @@ const tagWord = (t: string) => t.trim().toLowerCase().replace(/[\s-]+/g, '_').re
 // ── small form pieces ───────────────────────────────────────────────────────────────────────
 const Num: React.FC<{ label: string; hint?: string; value: number; min: number; max: number; suffix?: string; disabled?: boolean; onChange: (n: number) => void }> = ({ label, hint, value, min, max, suffix, disabled, onChange }) => (
     <label className="block space-y-1">
-        <span className="text-[11px] font-bold text-gray-600">{label}</span>
+        <span className="text-[11px] font-bold text-ink/80">{label}</span>
         <div className="flex items-center gap-2">
             <input
                 type="number" min={min} max={max} value={Number.isFinite(value) ? value : ''} disabled={disabled}
                 onChange={(e) => onChange(e.target.value === '' ? min : Number(e.target.value))}
-                className="w-24 px-3 py-2 rounded-xl border border-gray-200 text-sm tabular-nums focus:outline-none focus:border-wa-teal disabled:bg-gray-50 disabled:text-gray-400"
+                className="w-24 px-3 py-2 rounded-xl border border-line text-sm tabular-nums focus:outline-none focus:border-wa-teal disabled:bg-surface-3 disabled:text-mut"
             />
-            {suffix && <span className="text-xs text-gray-500">{suffix}</span>}
+            {suffix && <span className="text-xs text-mut">{suffix}</span>}
         </div>
-        {hint && <span className="block text-[11px] text-gray-400 leading-snug">{hint}</span>}
+        {hint && <span className="block text-[11px] text-mut leading-snug">{hint}</span>}
     </label>
 );
 
@@ -54,20 +54,20 @@ const Toggle: React.FC<{ checked: boolean; onChange: (b: boolean) => void; label
     <button
         type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-wa-teal' : 'bg-gray-300'}`}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-wa-teal' : 'bg-surface-3/30'}`}
     >
-        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+        <span className={`inline-block h-5 w-5 rounded-full bg-surface-2 shadow transform transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
     </button>
 );
 
 const Card: React.FC<{ icon: React.ReactNode; title: string; desc: string; on?: boolean; onToggle?: (b: boolean) => void; disabled?: boolean; children: React.ReactNode }> = ({ icon, title, desc, on, onToggle, disabled, children }) => (
-    <div className="rounded-2xl border border-gray-100 p-5 space-y-4">
+    <div className="rounded-2xl border border-line p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
                 <div className="w-9 h-9 shrink-0 rounded-xl bg-wa-teal/10 text-wa-teal flex items-center justify-center">{icon}</div>
                 <div>
-                    <h3 className="font-black text-gray-900">{title}</h3>
-                    <p className="text-xs text-gray-500 leading-relaxed max-w-xl">{desc}</p>
+                    <h3 className="font-black text-ink">{title}</h3>
+                    <p className="text-xs text-mut leading-relaxed max-w-xl">{desc}</p>
                 </div>
             </div>
             {onToggle && <Toggle checked={!!on} onChange={onToggle} label={title} disabled={disabled} />}
@@ -84,12 +84,12 @@ const ChipInput: React.FC<{ values: string[]; onChange: (v: string[]) => void; p
         setDraft('');
     };
     return (
-        <div className="flex flex-wrap items-center gap-2 p-2 rounded-xl border border-gray-200">
+        <div className="flex flex-wrap items-center gap-2 p-2 rounded-xl border border-line">
             {values.map((v) => (
-                <span key={v} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700">
+                <span key={v} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-3/60 text-xs font-semibold text-ink/90">
                     {v}
                     {!disabled && (
-                        <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((x) => x !== v))} className="text-gray-400 hover:text-rose-600">×</button>
+                        <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((x) => x !== v))} className="text-mut hover:text-rose-600">×</button>
                     )}
                 </span>
             ))}
@@ -181,8 +181,8 @@ const CampaignRulesSettings: React.FC = () => {
     if (!canView) return null;
     if (!policy || !defaults) {
         return (
-            <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-                <p className="text-sm text-gray-500">{error || 'Loading campaign rules…'}</p>
+            <section className="bg-surface-2 rounded-3xl border border-line shadow-sm p-6">
+                <p className="text-sm text-mut">{error || 'Loading campaign rules…'}</p>
             </section>
         );
     }
@@ -193,26 +193,26 @@ const CampaignRulesSettings: React.FC = () => {
     const warmupPreview = Array.from({ length: 7 }, (_, i) => Math.min(w.max_limit, w.start_limit + i * w.daily_increase));
 
     return (
-        <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-5">
+        <section className="bg-surface-2 rounded-3xl border border-line shadow-sm p-6 space-y-5">
             <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                    <h2 className="flex items-center gap-2 font-black text-gray-900 text-2xl uppercase tracking-tighter">
+                    <h2 className="flex items-center gap-2 font-black text-ink text-2xl uppercase tracking-tighter">
                         <ShieldCheck size={22} className="text-wa-teal" /> Campaign Rules
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1 max-w-2xl">
+                    <p className="text-sm text-mut mt-1 max-w-2xl">
                         These rules apply to every campaign and follow-up. One campaign can change the frequency cap and safety pause
                         for itself on the campaign form. “STOP” replies are always respected; no rule can turn that off.
                     </p>
                 </div>
                 <div className="flex gap-2">
-                    <button onClick={() => setShowHistory((v) => !v)} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-50">
+                    <button onClick={() => setShowHistory((v) => !v)} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-line text-ink/90 text-xs font-bold hover:bg-surface-3">
                         <History size={14} /> Change log
                     </button>
                     {canEdit && (
                         <>
                             <button
                                 onClick={() => { setPolicy(saved); setNotice(null); }} disabled={!dirty || busy}
-                                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-50 disabled:opacity-40"
+                                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-line text-ink/90 text-xs font-bold hover:bg-surface-3 disabled:opacity-40"
                             >
                                 <RotateCcw size={14} /> Undo changes
                             </button>
@@ -227,18 +227,18 @@ const CampaignRulesSettings: React.FC = () => {
                 </div>
             </div>
 
-            {ro && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">You can view these rules. Changing them needs the “Manage settings” permission.</p>}
+            {ro && <p className="text-xs text-amber-700 bg-amber-500/10 border border-amber-100 rounded-xl px-3 py-2">You can view these rules. Changing them needs the “Manage settings” permission.</p>}
             {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
             {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
 
             {showHistory && (
-                <div className="rounded-2xl border border-gray-100 divide-y divide-gray-100 max-h-72 overflow-y-auto">
-                    {history.length === 0 && <p className="p-4 text-sm text-gray-500">No changes yet.</p>}
+                <div className="rounded-2xl border border-line divide-y divide-line/60 max-h-72 overflow-y-auto">
+                    {history.length === 0 && <p className="p-4 text-sm text-mut">No changes yet.</p>}
                     {history.map((h) => (
                         <div key={h.id} className="p-3 text-sm flex flex-wrap gap-x-3 gap-y-1">
-                            <span className="font-semibold text-gray-800">{h.user_name || h.user_email || 'System'}</span>
-                            <span className="text-gray-500">changed {(h.details?.changed || []).map((k: string) => SECTION_LABEL[k] || k).join(', ') || 'rules'}</span>
-                            <span className="ml-auto text-xs text-gray-400">{fmt(h.created_at)}</span>
+                            <span className="font-semibold text-ink">{h.user_name || h.user_email || 'System'}</span>
+                            <span className="text-mut">changed {(h.details?.changed || []).map((k: string) => SECTION_LABEL[k] || k).join(', ') || 'rules'}</span>
+                            <span className="ml-auto text-xs text-mut">{fmt(h.created_at)}</span>
                         </div>
                     ))}
                 </div>
@@ -252,18 +252,18 @@ const CampaignRulesSettings: React.FC = () => {
                     <div className="space-y-3">
                         {f.rules.map((r, i) => (
                             <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-                                <span className="text-gray-600">At most</span>
+                                <span className="text-ink/80">At most</span>
                                 <input type="number" min={1} max={100} value={r.max} disabled={ro} aria-label={`Rule ${i + 1}: campaigns`}
                                     onChange={(e) => set('frequency', { rules: f.rules.map((x, j) => (j === i ? { ...x, max: Number(e.target.value) || 1 } : x)) })}
-                                    className="w-16 px-2 py-1.5 rounded-lg border border-gray-200 tabular-nums" />
-                                <span className="text-gray-600">campaign(s) in</span>
+                                    className="w-16 px-2 py-1.5 rounded-lg border border-line tabular-nums" />
+                                <span className="text-ink/80">campaign(s) in</span>
                                 <input type="number" min={1} max={365} value={r.days} disabled={ro} aria-label={`Rule ${i + 1}: days`}
                                     onChange={(e) => set('frequency', { rules: f.rules.map((x, j) => (j === i ? { ...x, days: Number(e.target.value) || 1 } : x)) })}
-                                    className="w-16 px-2 py-1.5 rounded-lg border border-gray-200 tabular-nums" />
-                                <span className="text-gray-600">day(s)</span>
+                                    className="w-16 px-2 py-1.5 rounded-lg border border-line tabular-nums" />
+                                <span className="text-ink/80">day(s)</span>
                                 {!ro && f.rules.length > 1 && (
                                     <button type="button" aria-label={`Remove rule ${i + 1}`} onClick={() => set('frequency', { rules: f.rules.filter((_, j) => j !== i) })}
-                                        className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50"><Trash2 size={14} /></button>
+                                        className="p-1.5 rounded-lg text-mut hover:text-rose-600 hover:bg-rose-500/10"><Trash2 size={14} /></button>
                                 )}
                             </div>
                         ))}
@@ -278,18 +278,18 @@ const CampaignRulesSettings: React.FC = () => {
                                 onChange={(n) => set('frequency', { skip_active_chat_hours: n })} />
                         </div>
                         <div className="space-y-1">
-                            <span className="text-[11px] font-bold text-gray-600">Never limit these groups</span>
+                            <span className="text-[11px] font-bold text-ink/80">Never limit these groups</span>
                             <div className="flex flex-wrap gap-2">
                                 {f.exempt_group_ids.map((id) => (
-                                    <span key={id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700">
+                                    <span key={id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-3/60 text-xs font-semibold text-ink/90">
                                         {groupName(id)}
-                                        {!ro && <button type="button" aria-label={`Remove ${groupName(id)}`} onClick={() => set('frequency', { exempt_group_ids: f.exempt_group_ids.filter((x) => x !== id) })} className="text-gray-400 hover:text-rose-600">×</button>}
+                                        {!ro && <button type="button" aria-label={`Remove ${groupName(id)}`} onClick={() => set('frequency', { exempt_group_ids: f.exempt_group_ids.filter((x) => x !== id) })} className="text-mut hover:text-rose-600">×</button>}
                                     </span>
                                 ))}
                                 {!ro && groups.length > 0 && (
                                     <select value="" aria-label="Add an exempt group"
                                         onChange={(e) => { const id = Number(e.target.value); if (id) set('frequency', { exempt_group_ids: [...f.exempt_group_ids, id] }); }}
-                                        className="px-2 py-1 rounded-lg border border-gray-200 text-xs">
+                                        className="px-2 py-1 rounded-lg border border-line text-xs">
                                         <option value="">+ Add group</option>
                                         {groups.filter((g) => !f.exempt_group_ids.includes(g.id)).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                                     </select>
@@ -297,7 +297,7 @@ const CampaignRulesSettings: React.FC = () => {
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <span className="text-[11px] font-bold text-gray-600">Never limit customers with these tags</span>
+                            <span className="text-[11px] font-bold text-ink/80">Never limit customers with these tags</span>
                             <ChipInput values={f.exempt_tags} onChange={(v) => set('frequency', { exempt_tags: v })} placeholder="e.g. vip, wholesale" disabled={ro} />
                         </div>
                     </div>
@@ -312,7 +312,7 @@ const CampaignRulesSettings: React.FC = () => {
                             {(['slow', 'medium', 'fast', 'custom'] as const).map((p) => (
                                 <button key={p} type="button" role="radio" aria-checked={w.preset === p} disabled={ro}
                                     onClick={() => set('warmup', p === 'custom' ? { preset: p } : { preset: p, ...(presets ? presets[p] : {}) })}
-                                    className={`px-3 py-1.5 rounded-full border text-xs font-bold capitalize ${w.preset === p ? 'border-wa-teal bg-wa-teal/10 text-wa-teal' : 'border-gray-200 text-gray-600'}`}>
+                                    className={`px-3 py-1.5 rounded-full border text-xs font-bold capitalize ${w.preset === p ? 'border-wa-teal bg-wa-teal/10 text-wa-teal' : 'border-line text-ink/80'}`}>
                                     {p}
                                 </button>
                             ))}
@@ -326,12 +326,12 @@ const CampaignRulesSettings: React.FC = () => {
                             {warmupPreview.map((n, i) => (
                                 <div key={i} className="text-center">
                                     <div className="w-10 rounded-t bg-wa-teal/70" style={{ height: `${Math.max(6, (n / Math.max(...warmupPreview)) * 48)}px` }} />
-                                    <div className="text-[10px] text-gray-500 tabular-nums">{n}</div>
-                                    <div className="text-[9px] text-gray-400">D{i + 1}</div>
+                                    <div className="text-[10px] text-mut tabular-nums">{n}</div>
+                                    <div className="text-[9px] text-mut">D{i + 1}</div>
                                 </div>
                             ))}
                         </div>
-                        <p className="text-xs text-gray-600">
+                        <p className="text-xs text-ink/80">
                             {saved?.warmup.enabled && warmupToday
                                 ? <>Started {saved.warmup.started_on}. Today is day <b>{warmupToday.day}</b>: limit <b className="tabular-nums">{warmupToday.limit}</b>{quota && typeof quota.sent === 'number' ? <> · sent today <b className="tabular-nums">{quota.sent}</b></> : null}.</>
                                 : 'Turning it on starts day 1 today. Turning it off and on again starts over.'}
@@ -352,7 +352,7 @@ const CampaignRulesSettings: React.FC = () => {
                             <Num label="Said STOP more than" value={s.max_opt_out_rate} min={1} max={100} suffix="%" disabled={ro} onChange={(n) => set('safety', { max_opt_out_rate: n })} />
                         </div>
                         <fieldset className="space-y-2">
-                            <legend className="text-[11px] font-bold text-gray-600">When it happens</legend>
+                            <legend className="text-[11px] font-bold text-ink/80">When it happens</legend>
                             <label className="flex items-center gap-2 text-sm">
                                 <input type="radio" name="safety-action" checked={s.action === 'pause'} disabled={ro} onChange={() => set('safety', { action: 'pause' })} />
                                 Pause the campaign (resume it yourself)
@@ -362,7 +362,7 @@ const CampaignRulesSettings: React.FC = () => {
                                 Pause and lower the daily limit to
                                 <input type="number" min={10} max={90} value={s.lower_limit_percent} disabled={ro || s.action !== 'pause_and_lower_limit'} aria-label="Lower the daily limit to percent"
                                     onChange={(e) => set('safety', { lower_limit_percent: Number(e.target.value) || 50 })}
-                                    className="w-16 px-2 py-1 rounded-lg border border-gray-200 tabular-nums" />% of it
+                                    className="w-16 px-2 py-1 rounded-lg border border-line tabular-nums" />% of it
                             </label>
                         </fieldset>
                     </div>
@@ -387,7 +387,7 @@ const CampaignRulesSettings: React.FC = () => {
                         <div className="space-y-2">
                             <ChipInput values={policy.tags.vocabulary} onChange={(v) => set('tags', { vocabulary: v })} placeholder="Add a tag word and press Enter" disabled={ro} />
                             {!ro && (
-                                <button type="button" onClick={() => set('tags', { vocabulary: defaults.tags.vocabulary })} className="text-xs font-bold text-gray-500 hover:text-wa-teal">
+                                <button type="button" onClick={() => set('tags', { vocabulary: defaults.tags.vocabulary })} className="text-xs font-bold text-mut hover:text-wa-teal">
                                     Reset to the default words
                                 </button>
                             )}

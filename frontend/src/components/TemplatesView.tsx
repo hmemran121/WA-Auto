@@ -45,7 +45,7 @@ import { apiFetch } from '../services/apiClient';
 import { formatWhatsAppHtml } from '../utils/whatsappPreview';
 
 const CATEGORY_COLORS: Record<string, string> = {
-    'General': 'bg-gray-100 text-gray-600',
+    'General': 'bg-surface-3/60 text-ink/80',
     'Welcome': 'bg-indigo-100 text-indigo-700',
     'Sales': 'bg-blue-100 text-blue-700',
     'Follow-up': 'bg-sky-100 text-sky-700',
@@ -103,7 +103,7 @@ const VoiceMessagePreview: React.FC<{ url: string; isTemplatePreview?: boolean }
     };
 
     return (
-        <div className={`flex items-center gap-3 p-3 ${isTemplatePreview ? 'bg-wa-teal/5' : 'bg-white'} rounded-2xl border border-wa-teal/10 shadow-sm w-full max-w-sm`}>
+        <div className={`flex items-center gap-3 p-3 ${isTemplatePreview ? 'bg-wa-teal/5' : 'bg-surface-2'} rounded-2xl border border-wa-teal/10 shadow-sm w-full max-w-sm`}>
             <button
                 onClick={togglePlay}
                 className="w-10 h-10 flex items-center justify-center bg-wa-teal text-white rounded-full hover:scale-105 active:scale-95 transition-all shadow-lg shadow-wa-teal/20"
@@ -494,7 +494,7 @@ const TemplatesView: React.FC = () => {
     };
 
     const generatePreviewHTML = (text: string) => {
-        if (!text) return { __html: '<span class="text-gray-400 italic">No content yet...</span>' };
+        if (!text) return { __html: '<span class="text-mut italic">No content yet...</span>' };
 
         const now = new Date();
         const dateStr = now.toLocaleDateString();
@@ -586,7 +586,7 @@ const TemplatesView: React.FC = () => {
                     exit={{ opacity: 0, scale: 0.95 }}
                     whileHover={{ y: -5 }}
                     onClick={() => setPreviewTemplate(template)}
-                    className={`group bg-white rounded-[2rem] shadow-xl border ${isPinnedSection ? 'border-orange-200 shadow-orange-500/10' : 'border-gray-100 hover:border-wa-teal/30 hover:shadow-wa-teal/5'} hover:shadow-2xl transition-all relative overflow-hidden flex cursor-pointer ${viewMode === 'grid' ? 'flex-col h-72 p-7' : 'flex-row items-center p-5 gap-6'}`}
+                    className={`group bg-surface-2 rounded-[2rem] shadow-xl border ${isPinnedSection ? 'border-orange-200 shadow-orange-500/10' : 'border-line hover:border-wa-teal/30 hover:shadow-wa-teal/5'} hover:shadow-2xl transition-all relative overflow-hidden flex cursor-pointer ${viewMode === 'grid' ? 'flex-col h-72 p-7' : 'flex-row items-center p-5 gap-6'}`}
                 >
                     {isPinnedSection && (
                         <div className="absolute top-0 right-0 border-[20px] border-transparent border-t-orange-100 border-r-orange-100 opacity-50"></div>
@@ -609,11 +609,11 @@ const TemplatesView: React.FC = () => {
                     </div>
                     <div className={`flex-1 min-w-0 ${viewMode === 'grid' ? '' : 'flex flex-row items-center gap-6 overflow-hidden'}`}>
                         <div className={`${viewMode === 'grid' ? 'mb-4' : 'flex-1 min-w-0'}`}>
-                            <h3 className={`font-black text-gray-800 flex items-center gap-2 ${viewMode === 'grid' ? 'text-xl mb-2 line-clamp-1' : 'text-lg truncate mb-0.5'}`}>
+                            <h3 className={`font-black text-ink flex items-center gap-2 ${viewMode === 'grid' ? 'text-xl mb-2 line-clamp-1' : 'text-lg truncate mb-0.5'}`}>
                                 {isPinnedSection && <Zap size={16} className="text-orange-500 fill-orange-500" />}
                                 {template.title}
                             </h3>
-                            <p className={`font-medium text-gray-500 italic leading-relaxed ${viewMode === 'grid' ? 'text-sm line-clamp-1' : 'text-sm line-clamp-1 whitespace-nowrap overflow-hidden text-ellipsis'}`}>
+                            <p className={`font-medium text-mut italic leading-relaxed ${viewMode === 'grid' ? 'text-sm line-clamp-1' : 'text-sm line-clamp-1 whitespace-nowrap overflow-hidden text-ellipsis'}`}>
                                 {template.content}
                             </p>
                         </div>
@@ -624,14 +624,14 @@ const TemplatesView: React.FC = () => {
                                 <div className="relative group/media-stack">
                                     {/* Background Stack Cards */}
                                     {((template.attachments?.length || 0) > 2) && (
-                                        <div className="absolute inset-0 bg-gray-200 rounded-xl transform rotate-6 scale-90 translate-x-1 origin-center shadow-sm border border-gray-100 opacity-50 block"></div>
+                                        <div className="absolute inset-0 bg-surface-3/40 rounded-xl transform rotate-6 scale-90 translate-x-1 origin-center shadow-sm border border-line opacity-50 block"></div>
                                     )}
                                     {((template.attachments?.length || 0) > 1) && (
-                                        <div className="absolute inset-0 bg-gray-100 rounded-xl transform rotate-3 scale-95 translate-x-0.5 origin-center shadow-sm border border-gray-100 block"></div>
+                                        <div className="absolute inset-0 bg-surface-3/60 rounded-xl transform rotate-3 scale-95 translate-x-0.5 origin-center shadow-sm border border-line block"></div>
                                     )}
 
                                     {/* Main Media Thumbnail */}
-                                    <div className={`rounded-xl overflow-hidden bg-white border border-gray-200 flex items-center justify-center relative z-10 shadow-sm ${viewMode === 'grid' ? 'w-full h-24' : 'w-14 h-14'}`}>
+                                    <div className={`rounded-xl overflow-hidden bg-surface-2 border border-line flex items-center justify-center relative z-10 shadow-sm ${viewMode === 'grid' ? 'w-full h-24' : 'w-14 h-14'}`}>
                                         {template.attachments && template.attachments.length > 0 ? (
                                             <>
                                                 {template.attachments[0].type?.startsWith('image/') ? (
@@ -688,16 +688,16 @@ const TemplatesView: React.FC = () => {
                                 e.stopPropagation();
                                 (window as any).setActiveTab?.('analytics');
                             }}
-                            className="p-3 bg-white text-gray-400 hover:text-wa-teal hover:bg-wa-teal/5 rounded-xl transition-all shadow-sm flex items-center justify-center border border-gray-100"
+                            className="p-3 bg-surface-2 text-mut hover:text-wa-teal hover:bg-wa-teal/5 rounded-xl transition-all shadow-sm flex items-center justify-center border border-line"
                             title="View Analytics"
                         >
                             <BarChart3 size={16} />
                         </button>
-                        <button onClick={(e) => handleTogglePin(template, e)} className={`p-3 rounded-xl transition-all shadow-sm flex items-center justify-center ${template.is_pinned ? 'bg-orange-50 text-orange-600 hover:bg-orange-100' : 'bg-gray-50 text-gray-400 hover:text-orange-500 hover:bg-orange-50'}`} title={template.is_pinned ? "Unpin Template" : "Pin Template"}>
+                        <button onClick={(e) => handleTogglePin(template, e)} className={`p-3 rounded-xl transition-all shadow-sm flex items-center justify-center ${template.is_pinned ? 'bg-orange-500/10 text-orange-600 hover:bg-orange-100' : 'bg-surface-3 text-mut hover:text-orange-500 hover:bg-orange-500/10'}`} title={template.is_pinned ? "Unpin Template" : "Pin Template"}>
                             {template.is_pinned ? <PinOff size={16} /> : <Pin size={16} />}
                         </button>
-                        <button onClick={(e) => openEdit(template, e)} className="p-3 bg-gray-50 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all shadow-sm flex items-center justify-center"><Edit2 size={16} /></button>
-                        <button onClick={(e) => handleDelete(template.id, e)} className="p-3 bg-gray-50 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all shadow-sm flex items-center justify-center"><Trash2 size={16} /></button>
+                        <button onClick={(e) => openEdit(template, e)} className="p-3 bg-surface-3 text-mut hover:text-indigo-600 hover:bg-indigo-500/10 rounded-xl transition-all shadow-sm flex items-center justify-center"><Edit2 size={16} /></button>
+                        <button onClick={(e) => handleDelete(template.id, e)} className="p-3 bg-surface-3 text-mut hover:text-red-600 hover:bg-red-500/10 rounded-xl transition-all shadow-sm flex items-center justify-center"><Trash2 size={16} /></button>
                     </div>
                 </motion.div>
             ))}
@@ -708,7 +708,7 @@ const TemplatesView: React.FC = () => {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                 <div>
-                    <h2 className="text-3xl font-black text-gray-800 flex items-center gap-3">
+                    <h2 className="text-3xl font-black text-ink flex items-center gap-3">
                         <Layout className="text-wa-teal" size={32} />
                         Templates
                     </h2>
@@ -716,11 +716,11 @@ const TemplatesView: React.FC = () => {
 
                 <div className="flex items-center gap-4 w-full md:w-auto">
                     {/* View Mode Toggle */}
-                    <div className="bg-gray-100 p-1 rounded-2xl flex items-center gap-1 shadow-inner border border-gray-200/50">
+                    <div className="bg-surface-3/60 p-1 rounded-2xl flex items-center gap-1 shadow-inner border border-line/50">
                         <div className="relative group">
                             <button
                                 onClick={() => setViewMode('grid')}
-                                className={`p-2.5 rounded-xl transition-all duration-300 ${viewMode === 'grid' ? 'bg-white text-wa-teal shadow-xl shadow-black/5' : 'text-gray-400 hover:text-gray-600 hover:bg-white/50'}`}
+                                className={`p-2.5 rounded-xl transition-all duration-300 ${viewMode === 'grid' ? 'bg-surface-2 text-wa-teal shadow-xl shadow-black/5' : 'text-mut hover:text-ink/80 hover:bg-surface-2/50'}`}
                             >
                                 <Layout size={18} />
                             </button>
@@ -733,7 +733,7 @@ const TemplatesView: React.FC = () => {
                         <div className="relative group">
                             <button
                                 onClick={() => setViewMode('list')}
-                                className={`p-2.5 rounded-xl transition-all duration-300 ${viewMode === 'list' ? 'bg-white text-wa-teal shadow-xl shadow-black/5' : 'text-gray-400 hover:text-gray-600 hover:bg-white/50'}`}
+                                className={`p-2.5 rounded-xl transition-all duration-300 ${viewMode === 'list' ? 'bg-surface-2 text-wa-teal shadow-xl shadow-black/5' : 'text-mut hover:text-ink/80 hover:bg-surface-2/50'}`}
                             >
                                 <FileText size={18} />
                             </button>
@@ -765,7 +765,7 @@ const TemplatesView: React.FC = () => {
                             <button
                                 onClick={() => setSortByUsage(!sortByUsage)}
                                 className={`w-12 h-12 rounded-2xl transition-all duration-300 border shadow-sm flex items-center justify-center
-                                    ${sortByUsage ? 'bg-orange-50 text-orange-600 border-orange-200' : 'bg-white text-gray-500 border-gray-100 hover:bg-gray-50'}`}
+                                    ${sortByUsage ? 'bg-orange-500/10 text-orange-600 border-orange-200' : 'bg-surface-2 text-mut border-line hover:bg-surface-3'}`}
                             >
                                 <BarChart3 size={20} className={sortByUsage ? "text-orange-500" : ""} />
                             </button>
@@ -780,7 +780,7 @@ const TemplatesView: React.FC = () => {
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.95 }}
                                 onClick={() => setShowLibraryModal(true)}
-                                className="w-12 h-12 rounded-2xl bg-white border-2 border-gray-100 hover:border-wa-teal hover:text-wa-teal text-gray-500 flex items-center justify-center shadow-lg shadow-black/5 transition-all"
+                                className="w-12 h-12 rounded-2xl bg-surface-2 border-2 border-line hover:border-wa-teal hover:text-wa-teal text-mut flex items-center justify-center shadow-lg shadow-black/5 transition-all"
                             >
                                 <Library size={20} />
                             </motion.button>
@@ -814,22 +814,22 @@ const TemplatesView: React.FC = () => {
 
             {/* Quick Stats & Search Bar Area */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className="bg-white p-6 rounded-[2rem] shadow-xl border border-gray-100 flex items-center gap-4 group hover:border-indigo-100 transition-colors">
-                    <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-all duration-500 shadow-inner">
+                <div className="bg-surface-2 p-6 rounded-[2rem] shadow-xl border border-line flex items-center gap-4 group hover:border-indigo-100 transition-colors">
+                    <div className="w-12 h-12 bg-indigo-500/10 text-indigo-600 rounded-2xl flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-all duration-500 shadow-inner">
                         <FileText size={24} />
                     </div>
                     <div>
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none mb-1">Total</p>
-                        <p className="text-2xl font-black text-gray-800">{templates.length}</p>
+                        <p className="text-[10px] font-black text-mut uppercase tracking-widest leading-none mb-1">Total</p>
+                        <p className="text-2xl font-black text-ink">{templates.length}</p>
                     </div>
                 </div>
 
-                <div className="md:col-span-3 bg-white p-4 rounded-[2rem] shadow-xl border border-gray-100 flex items-center px-6 focus-within:border-wa-teal/30 focus-within:shadow-2xl transition-all duration-500">
-                    <Search className="text-gray-300 mr-4" size={20} />
+                <div className="md:col-span-3 bg-surface-2 p-4 rounded-[2rem] shadow-xl border border-line flex items-center px-6 focus-within:border-wa-teal/30 focus-within:shadow-2xl transition-all duration-500">
+                    <Search className="text-mut/70 mr-4" size={20} />
                     <input
                         type="text"
                         placeholder="Search templates by title, content or category..."
-                        className="w-full bg-transparent outline-none font-bold text-gray-700 placeholder:text-gray-300"
+                        className="w-full bg-transparent outline-none font-bold text-ink/90 placeholder:text-mut/70"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
@@ -843,7 +843,7 @@ const TemplatesView: React.FC = () => {
                         <div className="p-2 bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-500/20 text-white">
                             <Zap size={20} className="fill-white" />
                         </div>
-                        <h3 className="text-xl font-black text-gray-800 tracking-tight">Top Templates</h3>
+                        <h3 className="text-xl font-black text-ink tracking-tight">Top Templates</h3>
                     </div>
                     <motion.div
                         layout
@@ -860,8 +860,8 @@ const TemplatesView: React.FC = () => {
             {(standardTemplates.length > 0 || pinnedTemplates.length > 0) && (
                 <div>
                     {pinnedTemplates.length > 0 && (
-                        <h3 className="text-xl font-black text-gray-800 tracking-tight mb-6 flex items-center gap-3">
-                            <div className="p-2 bg-gray-100 rounded-xl text-gray-400">
+                        <h3 className="text-xl font-black text-ink tracking-tight mb-6 flex items-center gap-3">
+                            <div className="p-2 bg-surface-3/60 rounded-xl text-mut">
                                 <Layout size={20} />
                             </div>
                             All Templates
@@ -880,12 +880,12 @@ const TemplatesView: React.FC = () => {
             )}
 
             {filteredTemplates.length === 0 && (
-                <div className="col-span-full py-20 text-center glass-card bg-white/50">
-                    <div className="w-20 h-20 bg-gray-100 text-gray-300 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-inner">
+                <div className="col-span-full py-20 text-center glass-card bg-surface-2/50">
+                    <div className="w-20 h-20 bg-surface-3/60 text-mut/70 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-inner">
                         <Zap size={40} />
                     </div>
-                    <h4 className="text-xl font-black text-gray-800 mb-2 uppercase tracking-tight">No Templates Found</h4>
-                    <p className="text-sm font-bold text-gray-400 italic">Adjust your search or start creating!</p>
+                    <h4 className="text-xl font-black text-ink mb-2 uppercase tracking-tight">No Templates Found</h4>
+                    <p className="text-sm font-bold text-mut italic">Adjust your search or start creating!</p>
                 </div>
             )}
 
@@ -905,7 +905,7 @@ const TemplatesView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.9, y: 30 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 30 }}
-                            className="relative bg-white rounded-[3rem] shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-white"
+                            className="relative bg-surface-2 rounded-[3rem] shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-white"
                         >
                             {/* Modal Header Wrap */}
                             <div className="p-10 pb-6 shrink-0">
@@ -914,13 +914,13 @@ const TemplatesView: React.FC = () => {
                                         <span className={`px-4 py-1.5 ${getCategoryColor(previewTemplate.category)} text-[11px] font-black uppercase tracking-[0.2em] rounded-full`}>
                                             {previewTemplate.category}
                                         </span>
-                                        <h3 className="text-4xl font-black text-gray-800 mt-4 tracking-tight leading-tight">
+                                        <h3 className="text-4xl font-black text-ink mt-4 tracking-tight leading-tight">
                                             {previewTemplate.title}
                                         </h3>
                                     </div>
                                     <button
                                         onClick={() => setPreviewTemplate(null)}
-                                        className="p-4 bg-gray-50 hover:bg-gray-100 rounded-[1.5rem] text-gray-400 hover:text-gray-800 transition-all shadow-sm"
+                                        className="p-4 bg-surface-3 hover:bg-surface-3/60 rounded-[1.5rem] text-mut hover:text-ink transition-all shadow-sm"
                                     >
                                         <X size={24} />
                                     </button>
@@ -930,8 +930,8 @@ const TemplatesView: React.FC = () => {
                             {/* Scrollable Content Body */}
                             <div className="px-10 pb-10 space-y-8 overflow-y-auto custom-scrollbar flex-1">
                                 <div className="space-y-8">
-                                    <div className="bg-gray-50/50 rounded-[2rem] p-8 border border-gray-100 shadow-inner">
-                                        <p className="text-gray-700 font-medium text-lg leading-relaxed whitespace-pre-wrap italic">
+                                    <div className="bg-surface-3/50 rounded-[2rem] p-8 border border-line shadow-inner">
+                                        <p className="text-ink/90 font-medium text-lg leading-relaxed whitespace-pre-wrap italic">
                                             {previewTemplate.content}
                                         </p>
                                     </div>
@@ -939,7 +939,7 @@ const TemplatesView: React.FC = () => {
                                     {(previewTemplate.attachments && previewTemplate.attachments.length > 0) ? (
                                         <div className="grid grid-cols-2 gap-4">
                                             {previewTemplate.attachments.map((attach, idx) => (
-                                                <div key={idx} className="rounded-[2rem] overflow-hidden border-4 border-white shadow-2xl bg-gray-50 flex flex-col relative group">
+                                                <div key={idx} className="rounded-[2rem] overflow-hidden border-4 border-white shadow-2xl bg-surface-3 flex flex-col relative group">
                                                     <div className="aspect-video relative overflow-hidden flex-1 shrink-0">
                                                         {attach.type?.startsWith('image/') ? (
                                                             <img
@@ -953,12 +953,12 @@ const TemplatesView: React.FC = () => {
                                                                 <span className="text-[10px] font-black text-wa-teal uppercase tracking-widest">Voice Note Template</span>
                                                             </div>
                                                         ) : attach.type === 'vcard' ? (
-                                                            <div className="w-full h-full flex flex-col items-center justify-center text-emerald-500 gap-4 bg-emerald-50/50">
+                                                            <div className="w-full h-full flex flex-col items-center justify-center text-emerald-500 gap-4 bg-emerald-500/50">
                                                                 <div className="p-4 bg-emerald-100 rounded-full shadow-inner">
                                                                     <UserCircle2 size={32} />
                                                                 </div>
                                                                 <span className="text-[10px] font-black uppercase tracking-widest opacity-80">Contact Card</span>
-                                                                <span className="font-bold text-[12px] text-gray-700 truncate max-w-[80%] px-4">{attach.name}</span>
+                                                                <span className="font-bold text-[12px] text-ink/90 truncate max-w-[80%] px-4">{attach.name}</span>
                                                             </div>
                                                         ) : (
                                                             <div className="w-full h-full flex flex-col items-center justify-center text-wa-teal gap-4">
@@ -966,20 +966,20 @@ const TemplatesView: React.FC = () => {
                                                                     <FileText size={32} />
                                                                 </div>
                                                                 <span className="text-[10px] font-black uppercase tracking-widest opacity-50">Attachment File</span>
-                                                                <span className="font-black text-[10px] uppercase tracking-widest text-gray-400 truncate max-w-[80%] px-4">{attach.type}</span>
+                                                                <span className="font-black text-[10px] uppercase tracking-widest text-mut truncate max-w-[80%] px-4">{attach.type}</span>
                                                             </div>
                                                         )}
                                                     </div>
                                                     {attach.caption && (
-                                                        <div className="bg-white px-5 py-4 shrink-0 border-t border-gray-100">
-                                                            <p className="text-xs font-bold text-gray-600 line-clamp-2 italic">{attach.caption}</p>
+                                                        <div className="bg-surface-2 px-5 py-4 shrink-0 border-t border-line">
+                                                            <p className="text-xs font-bold text-ink/80 line-clamp-2 italic">{attach.caption}</p>
                                                         </div>
                                                     )}
                                                 </div>
                                             ))}
                                         </div>
                                     ) : (previewTemplate.media_path && (
-                                        <div className="rounded-[2rem] overflow-hidden border-4 border-white shadow-2xl bg-gray-50 aspect-video relative group">
+                                        <div className="rounded-[2rem] overflow-hidden border-4 border-white shadow-2xl bg-surface-3 aspect-video relative group">
                                             {previewTemplate.media_type?.startsWith('image/') ? (
                                                 <img
                                                     src={previewTemplate.media_path.startsWith('http') ? previewTemplate.media_path : `${previewTemplate.media_path}`}
@@ -996,7 +996,7 @@ const TemplatesView: React.FC = () => {
                                                     <div className="p-6 bg-wa-teal/5 rounded-full shadow-inner">
                                                         <FileText size={48} />
                                                     </div>
-                                                    <span className="font-black text-[12px] uppercase tracking-widest text-gray-400">Attached Document</span>
+                                                    <span className="font-black text-[12px] uppercase tracking-widest text-mut">Attached Document</span>
                                                 </div>
                                             )}
                                         </div>
@@ -1005,10 +1005,10 @@ const TemplatesView: React.FC = () => {
                             </div>
 
                             {/* Modal Footer Actions */}
-                            <div className="p-10 pt-4 flex gap-4 bg-gray-50/30 border-t border-gray-100 shrink-0">
+                            <div className="p-10 pt-4 flex gap-4 bg-surface-3/30 border-t border-line shrink-0">
                                 <button
                                     onClick={() => openEdit(previewTemplate)}
-                                    className="flex-1 py-5 bg-white border-2 border-gray-100 rounded-[2rem] font-black text-gray-500 hover:border-wa-teal hover:text-wa-teal hover:bg-wa-teal/5 transition-all uppercase tracking-widest text-xs shadow-sm flex items-center justify-center gap-2"
+                                    className="flex-1 py-5 bg-surface-2 border-2 border-line rounded-[2rem] font-black text-mut hover:border-wa-teal hover:text-wa-teal hover:bg-wa-teal/5 transition-all uppercase tracking-widest text-xs shadow-sm flex items-center justify-center gap-2"
                                 >
                                     <Edit2 size={16} /> Edit Details
                                 </button>
@@ -1042,12 +1042,12 @@ const TemplatesView: React.FC = () => {
                                 initial={{ opacity: 0, scale: 0.9, y: 20 }}
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
                                 exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                                className="relative bg-white rounded-[3rem] shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col border border-white overflow-hidden"
+                                className="relative bg-surface-2 rounded-[3rem] shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col border border-white overflow-hidden"
                             >
                                 <div className="absolute top-4 right-4 z-50 lg:hidden">
                                     <button
                                         onClick={() => setShowModal(false)}
-                                        className="p-3 bg-white/80 backdrop-blur hover:bg-white rounded-2xl text-gray-500 shadow-md transition-all"
+                                        className="p-3 bg-surface-2/80 backdrop-blur hover:bg-surface-2 rounded-2xl text-mut shadow-md transition-all"
                                     >
                                         <X size={24} />
                                     </button>
@@ -1056,31 +1056,31 @@ const TemplatesView: React.FC = () => {
                                 <div className="flex flex-col lg:flex-row flex-1 overflow-hidden relative">
                                     <motion.div
                                         layout
-                                        className="flex-[3] flex flex-col h-full overflow-y-auto custom-scrollbar border-r border-gray-100 z-10 relative bg-white"
+                                        className="flex-[3] flex flex-col h-full overflow-y-auto custom-scrollbar border-r border-line z-10 relative bg-surface-2"
                                     >
                                         <div className="p-10 pb-6 border-b border-gray-50 flex justify-between items-center bg-gradient-to-r from-gray-50/50 to-white sticky top-0 z-20">
                                             <div>
-                                                <h3 className="text-3xl font-black text-gray-800 flex items-center gap-4">
+                                                <h3 className="text-3xl font-black text-ink flex items-center gap-4">
                                                     <div className="w-12 h-12 bg-wa-teal/10 rounded-2xl flex items-center justify-center text-wa-teal shadow-inner">
                                                         {editingTemplate ? <Edit2 size={24} /> : <Plus size={24} />}
                                                     </div>
                                                     {editingTemplate ? 'Edit Template' : 'Create Template'}
                                                 </h3>
-                                                <p className="text-gray-400 font-bold mt-1 text-xs uppercase tracking-widest ml-16 italic">
+                                                <p className="text-mut font-bold mt-1 text-xs uppercase tracking-widest ml-16 italic">
                                                     Customize your quick response
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-3">
                                                 <button
                                                     onClick={() => setShowLivePreview(!showLivePreview)}
-                                                    className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${showLivePreview ? 'bg-wa-teal text-white border-wa-teal' : 'bg-gray-50 text-gray-400 border-gray-100'}`}
+                                                    className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${showLivePreview ? 'bg-wa-teal text-white border-wa-teal' : 'bg-surface-3 text-mut border-line'}`}
                                                 >
                                                     <Zap size={14} className={showLivePreview ? 'fill-white' : ''} />
                                                     {showLivePreview ? 'Hide Preview' : 'Show Preview'}
                                                 </button>
                                                 <button
                                                     onClick={() => setShowModal(false)}
-                                                    className="hidden lg:flex p-4 hover:bg-gray-100 rounded-2xl text-gray-400 hover:text-gray-800 transition-all"
+                                                    className="hidden lg:flex p-4 hover:bg-surface-3/60 rounded-2xl text-mut hover:text-ink transition-all"
                                                 >
                                                     <X size={24} />
                                                 </button>
@@ -1090,29 +1090,29 @@ const TemplatesView: React.FC = () => {
                                         <div className="p-10 space-y-6">
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                                 <div>
-                                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-3 px-3">Template Title</label>
+                                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-3 px-3">Template Title</label>
                                                     <input
                                                         type="text"
                                                         placeholder="e.g., Welcome Message"
-                                                        className="w-full px-6 py-4 bg-gray-50 rounded-[1.5rem] border-2 border-transparent focus:border-wa-teal focus:bg-white outline-none transition-all font-bold text-gray-800 shadow-inner"
+                                                        className="w-full px-6 py-4 bg-surface-3 rounded-[1.5rem] border-2 border-transparent focus:border-wa-teal focus:bg-surface-2 outline-none transition-all font-bold text-ink shadow-inner"
                                                         value={formData.title}
                                                         onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                                                     />
                                                 </div>
 
                                                 <div>
-                                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-3 px-3">Category</label>
+                                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-3 px-3">Category</label>
                                                     <div className="relative">
                                                         <button
                                                             type="button"
                                                             onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                                                            className="w-full px-6 py-4 bg-gray-50 rounded-[1.5rem] border-2 border-transparent focus:border-wa-teal focus:bg-white focus:shadow-inner outline-none transition-all font-bold text-gray-800 flex justify-between items-center group"
+                                                            className="w-full px-6 py-4 bg-surface-3 rounded-[1.5rem] border-2 border-transparent focus:border-wa-teal focus:bg-surface-2 focus:shadow-inner outline-none transition-all font-bold text-ink flex justify-between items-center group"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <span className={`w-3 h-3 rounded-full ${getCategoryColor(formData.category).split(' ')[0]}`}></span>
                                                                 {formData.category}
                                                             </div>
-                                                            <ChevronDown size={20} className={`text-gray-400 transition-transform ${isCategoryDropdownOpen ? 'rotate-180' : ''}`} />
+                                                            <ChevronDown size={20} className={`text-mut transition-transform ${isCategoryDropdownOpen ? 'rotate-180' : ''}`} />
                                                         </button>
                                                         <AnimatePresence>
                                                             {isCategoryDropdownOpen && (
@@ -1122,7 +1122,7 @@ const TemplatesView: React.FC = () => {
                                                                         initial={{ opacity: 0, y: 10 }}
                                                                         animate={{ opacity: 1, y: 0 }}
                                                                         exit={{ opacity: 0, y: 10 }}
-                                                                        className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl p-2 z-50 grid grid-cols-2 gap-1 max-h-60 overflow-y-auto custom-scrollbar"
+                                                                        className="absolute top-full left-0 right-0 mt-2 bg-surface-2 border border-line rounded-[1.5rem] shadow-2xl p-2 z-50 grid grid-cols-2 gap-1 max-h-60 overflow-y-auto custom-scrollbar"
                                                                     >
                                                                         {Object.keys(CATEGORY_COLORS).filter(c => c !== 'default').map(cat => (
                                                                             <button
@@ -1132,8 +1132,8 @@ const TemplatesView: React.FC = () => {
                                                                                     setFormData({ ...formData, category: cat });
                                                                                     setIsCategoryDropdownOpen(false);
                                                                                 }}
-                                                                                className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-bold w-full text-left hover:bg-gray-50 hover:pl-5 
-                                                                                ${formData.category === cat ? getCategoryColor(cat) + ' border border-transparent/10' : 'text-gray-600'}`}
+                                                                                className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-bold w-full text-left hover:bg-surface-3 hover:pl-5 
+                                                                                ${formData.category === cat ? getCategoryColor(cat) + ' border border-transparent/10' : 'text-ink/80'}`}
                                                                             >
                                                                                 <span className={`w-2.5 h-2.5 rounded-full ${getCategoryColor(cat).split(' ')[0]}`}></span>
                                                                                 {cat}
@@ -1150,18 +1150,18 @@ const TemplatesView: React.FC = () => {
                                             <div>
                                                 <div className="flex flex-col gap-3 mb-3 px-3">
                                                     <div className="flex justify-between items-center">
-                                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Message Content</label>
+                                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block">Message Content</label>
                                                     </div>
                                                     <div className="flex flex-wrap gap-2">
                                                         {[
-                                                            { tag: '{{name}}', label: 'Name', color: 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100' },
-                                                            { tag: '{{first_name}}', label: 'First Name', color: 'bg-blue-50 text-blue-500 border-blue-100 hover:bg-blue-100' },
-                                                            { tag: '{{phone}}', label: 'Phone', color: 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100' },
-                                                            { tag: '{{date}}', label: 'Date', color: 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100' },
-                                                            { tag: '{{time}}', label: 'Time', color: 'bg-purple-50 text-purple-600 border-purple-200 hover:bg-purple-100' },
-                                                            { tag: '{{group}}', label: 'Group', color: 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100' },
-                                                            { tag: '{{city}}', label: 'City', color: 'bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-100' },
-                                                            { tag: '{{company}}', label: 'Company', color: 'bg-pink-50 text-pink-600 border-pink-200 hover:bg-pink-100' }
+                                                            { tag: '{{name}}', label: 'Name', color: 'bg-sky-500/10 text-blue-600 border-blue-200 hover:bg-blue-100' },
+                                                            { tag: '{{first_name}}', label: 'First Name', color: 'bg-sky-500/10 text-blue-500 border-blue-100 hover:bg-blue-100' },
+                                                            { tag: '{{phone}}', label: 'Phone', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-200 hover:bg-emerald-100' },
+                                                            { tag: '{{date}}', label: 'Date', color: 'bg-amber-500/10 text-amber-600 border-amber-200 hover:bg-amber-100' },
+                                                            { tag: '{{time}}', label: 'Time', color: 'bg-violet-500/10 text-purple-600 border-purple-200 hover:bg-purple-100' },
+                                                            { tag: '{{group}}', label: 'Group', color: 'bg-rose-500/10 text-rose-600 border-rose-200 hover:bg-rose-100' },
+                                                            { tag: '{{city}}', label: 'City', color: 'bg-indigo-500/10 text-indigo-600 border-indigo-200 hover:bg-indigo-100' },
+                                                            { tag: '{{company}}', label: 'Company', color: 'bg-pink-500/10 text-pink-600 border-pink-200 hover:bg-pink-100' }
                                                         ].map(v => (
                                                             <button
                                                                 key={v.tag}
@@ -1190,7 +1190,7 @@ const TemplatesView: React.FC = () => {
                                                             </button>
                                                         ))}
 
-                                                        <div className="w-px h-6 bg-gray-200 mx-1 mt-1"></div>
+                                                        <div className="w-px h-6 bg-surface-3/40 mx-1 mt-1"></div>
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
@@ -1210,7 +1210,7 @@ const TemplatesView: React.FC = () => {
                                                         id="template-content-textarea"
                                                         rows={5}
                                                         placeholder="Type your message here..."
-                                                        className="w-full px-8 py-6 bg-gray-50 rounded-[2rem] border-2 border-transparent focus:border-wa-teal focus:bg-white outline-none transition-all font-bold text-gray-800 resize-none shadow-inner"
+                                                        className="w-full px-8 py-6 bg-surface-3 rounded-[2rem] border-2 border-transparent focus:border-wa-teal focus:bg-surface-2 outline-none transition-all font-bold text-ink resize-none shadow-inner"
                                                         value={formData.content}
                                                         onMouseUp={handleSelectionChange}
                                                         onKeyUp={handleSelectionChange}
@@ -1237,15 +1237,15 @@ const TemplatesView: React.FC = () => {
 
                                             <div>
                                                 <div className="flex justify-between items-center mb-3 px-3">
-                                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Media Attachments</label>
+                                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block">Media Attachments</label>
                                                     <div className="flex items-center gap-2">
                                                         {isRecording ? (
-                                                            <div className="flex items-center gap-3 bg-red-50 text-red-600 px-4 py-2 rounded-full border border-red-100 shadow-sm animate-pulse">
+                                                            <div className="flex items-center gap-3 bg-red-500/10 text-red-600 px-4 py-2 rounded-full border border-red-100 shadow-sm animate-pulse">
                                                                 <div className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></div>
                                                                 <span className="text-[10px] font-black tracking-[0.2em] uppercase">Recording {Math.floor(recordingTime / 60)}:{(recordingTime % 60).toString().padStart(2, '0')}</span>
                                                                 <div className="flex items-center gap-2 ml-2 pl-2 border-l border-red-200">
                                                                     <button onClick={stopRecording} className="p-1.5 hover:bg-black/5 rounded-full transition-colors flex items-center justify-center" title="Stop and Save"><Square size={12} fill="currentColor" /></button>
-                                                                    <button onClick={cancelRecording} className="p-1.5 hover:bg-black/5 rounded-full transition-colors flex items-center justify-center text-gray-400 hover:text-red-600" title="Cancel"><X size={14} /></button>
+                                                                    <button onClick={cancelRecording} className="p-1.5 hover:bg-black/5 rounded-full transition-colors flex items-center justify-center text-mut hover:text-red-600" title="Cancel"><X size={14} /></button>
                                                                 </div>
                                                             </div>
                                                         ) : (
@@ -1264,7 +1264,7 @@ const TemplatesView: React.FC = () => {
                                                     {formData.attachments && formData.attachments.length > 0 && (
                                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                             {formData.attachments.map((attach, idx) => (
-                                                                <div key={idx} className="w-full flex-col px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl shadow-sm">
+                                                                <div key={idx} className="w-full flex-col px-4 py-3 bg-surface-3 border border-line rounded-2xl shadow-sm">
                                                                     <div className="flex items-center justify-between mb-3">
                                                                         <div className="flex items-center gap-4 truncate">
                                                                             {attach.type?.startsWith('image/') ? (
@@ -1278,17 +1278,17 @@ const TemplatesView: React.FC = () => {
                                                                                     <Mic size={20} />
                                                                                 </div>
                                                                             ) : attach.type === 'vcard' ? (
-                                                                                <div className="h-12 w-12 bg-emerald-50 rounded-xl shadow-sm flex items-center justify-center text-emerald-500 border border-white shrink-0">
+                                                                                <div className="h-12 w-12 bg-emerald-500/10 rounded-xl shadow-sm flex items-center justify-center text-emerald-500 border border-white shrink-0">
                                                                                     <UserCircle2 size={20} />
                                                                                 </div>
                                                                             ) : (
-                                                                                <div className="h-12 w-12 bg-white rounded-xl shadow-sm flex items-center justify-center text-wa-teal border border-white shrink-0">
+                                                                                <div className="h-12 w-12 bg-surface-2 rounded-xl shadow-sm flex items-center justify-center text-wa-teal border border-white shrink-0">
                                                                                     <FileText size={20} />
                                                                                 </div>
                                                                             )}
                                                                             <div className="truncate flex-1">
-                                                                                <p className="text-xs font-black text-gray-800 truncate">{attach.name || attach.url.split('/').pop() || (attach.type?.startsWith('audio/') ? 'Voice Template' : 'Attached File')}</p>
-                                                                                <p className="text-[9px] text-gray-400 font-bold uppercase tracking-tight truncate">{attach.type === 'vcard' ? attach.phone : attach.type}</p>
+                                                                                <p className="text-xs font-black text-ink truncate">{attach.name || attach.url.split('/').pop() || (attach.type?.startsWith('audio/') ? 'Voice Template' : 'Attached File')}</p>
+                                                                                <p className="text-[9px] text-mut font-bold uppercase tracking-tight truncate">{attach.type === 'vcard' ? attach.phone : attach.type}</p>
                                                                             </div>
                                                                         </div>
                                                                         <button
@@ -1299,7 +1299,7 @@ const TemplatesView: React.FC = () => {
                                                                                     attachments: prev.attachments.filter((_, i) => i !== idx)
                                                                                 }));
                                                                             }}
-                                                                            className="p-2 bg-white text-red-500 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all shadow-sm shrink-0"
+                                                                            className="p-2 bg-surface-2 text-red-500 hover:bg-red-500/10 hover:text-red-600 rounded-xl transition-all shadow-sm shrink-0"
                                                                         >
                                                                             <Trash2 size={16} />
                                                                         </button>
@@ -1309,7 +1309,7 @@ const TemplatesView: React.FC = () => {
                                                                         <input
                                                                             type="text"
                                                                             placeholder="Add a caption..."
-                                                                            className="w-full px-4 py-2 bg-white border border-gray-100 focus:border-wa-teal rounded-xl text-[11px] font-medium text-gray-700 outline-none transition-colors"
+                                                                            className="w-full px-4 py-2 bg-surface-2 border border-line focus:border-wa-teal rounded-xl text-[11px] font-medium text-ink/90 outline-none transition-colors"
                                                                             value={attach.caption || ''}
                                                                             onChange={(e) => {
                                                                                 const newAttachments = [...formData.attachments];
@@ -1331,7 +1331,7 @@ const TemplatesView: React.FC = () => {
                                                             </div>
                                                             <div className="flex-1">
                                                                 <p className="text-[10px] font-black text-wa-teal uppercase tracking-[0.2em] mb-1">যাচাই করা হচ্ছে...</p>
-                                                                <p className="text-xs font-bold text-gray-400 italic">আপনার ভয়েস নোটটি সেভ করা হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন।</p>
+                                                                <p className="text-xs font-bold text-mut italic">আপনার ভয়েস নোটটি সেভ করা হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন।</p>
                                                             </div>
                                                         </div>
                                                     )}
@@ -1341,7 +1341,7 @@ const TemplatesView: React.FC = () => {
                                                         {/* Upload Button */}
                                                         <div
                                                             onClick={() => fileInputRef.current?.click()}
-                                                            className={`w-full rounded-[2rem] border-2 border-dashed transition-all duration-500 flex flex-col items-center justify-center cursor-pointer relative overflow-hidden group/upload border-gray-200 hover:border-wa-teal/50 hover:bg-wa-teal/5 h-32`}
+                                                            className={`w-full rounded-[2rem] border-2 border-dashed transition-all duration-500 flex flex-col items-center justify-center cursor-pointer relative overflow-hidden group/upload border-line hover:border-wa-teal/50 hover:bg-wa-teal/5 h-32`}
                                                         >
                                                             <input type="file" ref={fileInputRef} className="hidden" onChange={handleFileUpload} />
 
@@ -1352,10 +1352,10 @@ const TemplatesView: React.FC = () => {
                                                                 </div>
                                                             ) : (
                                                                 <>
-                                                                    <div className="p-3 bg-gray-100 rounded-2xl text-gray-400 mb-2 group-hover/upload:bg-wa-teal group-hover/upload:text-white transition-all shadow-sm">
+                                                                    <div className="p-3 bg-surface-3/60 rounded-2xl text-mut mb-2 group-hover/upload:bg-wa-teal group-hover/upload:text-white transition-all shadow-sm">
                                                                         <Plus size={20} />
                                                                     </div>
-                                                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest group-hover/upload:text-wa-teal text-center px-2">Attach Media</p>
+                                                                    <p className="text-[10px] font-black text-mut uppercase tracking-widest group-hover/upload:text-wa-teal text-center px-2">Attach Media</p>
                                                                 </>
                                                             )}
                                                         </div>
@@ -1363,33 +1363,33 @@ const TemplatesView: React.FC = () => {
                                                         {/* Location Button */}
                                                         <div
                                                             onClick={() => setShowLocationModal(true)}
-                                                            className={`w-full rounded-[2rem] border-2 border-dashed transition-all duration-500 flex flex-col items-center justify-center cursor-pointer relative overflow-hidden group/loc border-gray-200 hover:border-blue-500/50 hover:bg-blue-50 h-32`}
+                                                            className={`w-full rounded-[2rem] border-2 border-dashed transition-all duration-500 flex flex-col items-center justify-center cursor-pointer relative overflow-hidden group/loc border-line hover:border-blue-500/50 hover:bg-sky-500/10 h-32`}
                                                         >
-                                                            <div className="p-3 bg-gray-100 rounded-2xl text-gray-400 mb-2 group-hover/loc:bg-blue-500 group-hover/loc:text-white transition-all shadow-sm">
+                                                            <div className="p-3 bg-surface-3/60 rounded-2xl text-mut mb-2 group-hover/loc:bg-blue-500 group-hover/loc:text-white transition-all shadow-sm">
                                                                 <Globe size={20} />
                                                             </div>
-                                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest group-hover/loc:text-blue-500 text-center px-2">Map Location</p>
+                                                            <p className="text-[10px] font-black text-mut uppercase tracking-widest group-hover/loc:text-blue-500 text-center px-2">Map Location</p>
                                                         </div>
 
                                                         {/* VCard Button */}
                                                         <div
                                                             onClick={() => setShowVCardModal(true)}
-                                                            className={`w-full rounded-[2rem] border-2 border-dashed transition-all duration-500 flex flex-col items-center justify-center cursor-pointer relative overflow-hidden group/vcard border-gray-200 hover:border-emerald-500/50 hover:bg-emerald-50 h-32`}
+                                                            className={`w-full rounded-[2rem] border-2 border-dashed transition-all duration-500 flex flex-col items-center justify-center cursor-pointer relative overflow-hidden group/vcard border-line hover:border-emerald-500/50 hover:bg-emerald-500/10 h-32`}
                                                         >
-                                                            <div className="p-3 bg-gray-100 rounded-2xl text-gray-400 mb-2 group-hover/vcard:bg-emerald-500 group-hover/vcard:text-white transition-all shadow-sm">
+                                                            <div className="p-3 bg-surface-3/60 rounded-2xl text-mut mb-2 group-hover/vcard:bg-emerald-500 group-hover/vcard:text-white transition-all shadow-sm">
                                                                 <UserCircle2 size={20} />
                                                             </div>
-                                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest group-hover/vcard:text-emerald-500 text-center px-2">Contact Card</p>
+                                                            <p className="text-[10px] font-black text-mut uppercase tracking-widest group-hover/vcard:text-emerald-500 text-center px-2">Contact Card</p>
                                                         </div>
                                                     </div>
                                                 </div>
                                             </div>
 
 
-                                            <div className="sticky bottom-0 p-10 pt-4 bg-white/90 backdrop-blur-md border-t border-gray-100 flex gap-4 z-30 -mx-10 -mb-10">
+                                            <div className="sticky bottom-0 p-10 pt-4 bg-surface-2/90 backdrop-blur-md border-t border-line flex gap-4 z-30 -mx-10 -mb-10">
                                                 <button
                                                     onClick={() => setShowModal(false)}
-                                                    className="flex-1 py-6 border-2 border-gray-100 rounded-[2rem] font-black text-gray-400 hover:bg-gray-50 hover:text-gray-600 transition-all uppercase tracking-widest text-xs"
+                                                    className="flex-1 py-6 border-2 border-line rounded-[2rem] font-black text-mut hover:bg-surface-3 hover:text-ink/80 transition-all uppercase tracking-widest text-xs"
                                                 >
                                                     Discard
                                                 </button>
@@ -1422,60 +1422,60 @@ const TemplatesView: React.FC = () => {
                                                 animate={{ x: 0, opacity: 1, width: 'auto' }}
                                                 exit={{ x: 100, opacity: 0, width: 0 }}
                                                 transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-                                                className="hidden lg:flex flex-[2] bg-[url('https://i.pinimg.com/736x/8c/98/99/8c98994518b575bfd8c949e91d20548b.jpg')] bg-cover bg-center flex-col h-full relative shrink-0 border-l border-gray-100 overflow-hidden"
+                                                className="hidden lg:flex flex-[2] bg-[url('https://i.pinimg.com/736x/8c/98/99/8c98994518b575bfd8c949e91d20548b.jpg')] bg-cover bg-center flex-col h-full relative shrink-0 border-l border-line overflow-hidden"
                                             >
-                                                <div className="absolute inset-0 bg-white/90 backdrop-blur-sm"></div>
-                                                <div className="relative p-6 px-8 border-b border-gray-200/50 bg-white/50 backdrop-blur-md sticky top-0 z-10 flex justify-between items-center bg-gradient-to-b from-white to-white/50">
+                                                <div className="absolute inset-0 bg-surface-2/90 backdrop-blur-sm"></div>
+                                                <div className="relative p-6 px-8 border-b border-line/50 bg-surface-2/50 backdrop-blur-md sticky top-0 z-10 flex justify-between items-center bg-gradient-to-b from-white to-white/50">
                                                     <div>
-                                                        <h4 className="font-black text-gray-800 flex items-center gap-2 text-lg"><Zap size={20} className="text-wa-teal fill-wa-teal/20" /> Live Preview</h4>
-                                                        <p className="text-[10px] uppercase tracking-widest text-gray-400 font-bold mt-1">Simulated delivery view</p>
+                                                        <h4 className="font-black text-ink flex items-center gap-2 text-lg"><Zap size={20} className="text-wa-teal fill-wa-teal/20" /> Live Preview</h4>
+                                                        <p className="text-[10px] uppercase tracking-widest text-mut font-bold mt-1">Simulated delivery view</p>
                                                     </div>
                                                 </div>
                                                 <div className="relative flex-1 p-6 px-10 overflow-y-auto custom-scrollbar flex flex-col gap-3 pb-10">
                                                     <div className="text-center my-4">
-                                                        <span className="bg-white/80 backdrop-blur text-[10px] font-black text-gray-500 uppercase tracking-widest px-4 py-2 rounded-full shadow-sm">Today</span>
+                                                        <span className="bg-surface-2/80 backdrop-blur text-[10px] font-black text-mut uppercase tracking-widest px-4 py-2 rounded-full shadow-sm">Today</span>
                                                     </div>
                                                     {(formData.content) && (
-                                                        <div className="bg-white p-4 pr-14 rounded-2xl rounded-tl-sm shadow-sm max-w-[85%] self-start relative border border-gray-100/50 hover:shadow-md transition-shadow">
+                                                        <div className="bg-surface-2 p-4 pr-14 rounded-2xl rounded-tl-sm shadow-sm max-w-[85%] self-start relative border border-line/50 hover:shadow-md transition-shadow">
                                                             <div
-                                                                className="text-gray-800 font-medium text-[15px] leading-relaxed break-words whitespace-pre-wrap select-text"
+                                                                className="text-ink font-medium text-[15px] leading-relaxed break-words whitespace-pre-wrap select-text"
                                                                 dangerouslySetInnerHTML={generatePreviewHTML(formData.content)}
                                                             />
                                                             <div className="absolute bottom-2 right-3 flex items-center gap-1 opacity-60">
-                                                                <span className="text-[10px] font-bold text-gray-400">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                                <span className="text-[10px] font-bold text-mut">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                                             </div>
                                                         </div>
                                                     )}
                                                     {(formData.attachments && formData.attachments.length > 0) ? (
                                                         <div className="flex flex-col gap-3 max-w-[85%] self-start">
                                                             {formData.attachments.map((attach, idx) => (
-                                                                <div key={idx} className="bg-white p-2 border-4 border-white rounded-2xl rounded-tl-sm shadow-sm relative group hover:shadow-md transition-shadow">
+                                                                <div key={idx} className="bg-surface-2 p-2 border-4 border-white rounded-2xl rounded-tl-sm shadow-sm relative group hover:shadow-md transition-shadow">
                                                                     {attach.type?.startsWith('image/') ? (
-                                                                        <img src={attach.url.startsWith('http') ? attach.url : `${attach.url}`} className="w-full max-h-56 object-cover rounded-xl border border-gray-100/50" alt="Preview" />
+                                                                        <img src={attach.url.startsWith('http') ? attach.url : `${attach.url}`} className="w-full max-h-56 object-cover rounded-xl border border-line/50" alt="Preview" />
                                                                     ) : attach.type?.startsWith('audio/') ? (
-                                                                        <div className="w-full p-4 bg-wa-teal/5 rounded-xl border border-gray-100/50 flex flex-col items-center gap-3">
+                                                                        <div className="w-full p-4 bg-wa-teal/5 rounded-xl border border-line/50 flex flex-col items-center gap-3">
                                                                             <VoiceMessagePreview url={attach.url} />
                                                                             <span className="text-[10px] font-black text-wa-teal uppercase tracking-widest">Voice Note</span>
                                                                         </div>
                                                                     ) : attach.type === 'vcard' ? (
-                                                                        <div className="w-full p-4 bg-white rounded-xl border flex items-center gap-4 text-gray-700">
-                                                                            <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-400 overflow-hidden shrink-0">
+                                                                        <div className="w-full p-4 bg-surface-2 rounded-xl border flex items-center gap-4 text-ink/90">
+                                                                            <div className="w-12 h-12 bg-surface-3/60 rounded-full flex items-center justify-center text-mut overflow-hidden shrink-0">
                                                                                 <UserCircle2 size={24} />
                                                                             </div>
                                                                             <div className="flex-1 truncate">
                                                                                 <p className="font-bold text-[15px] text-emerald-600 truncate">{attach.name}</p>
-                                                                                <p className="text-xs font-medium text-gray-500 mt-0.5 truncate">{attach.phone}</p>
+                                                                                <p className="text-xs font-medium text-mut mt-0.5 truncate">{attach.phone}</p>
                                                                             </div>
                                                                         </div>
                                                                     ) : (
-                                                                        <div className="h-20 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 gap-3 px-6 border border-gray-100/50">
+                                                                        <div className="h-20 bg-surface-3 rounded-xl flex items-center justify-center text-mut gap-3 px-6 border border-line/50">
                                                                             <FileText size={20} className="text-red-500" />
                                                                             <span className="text-sm font-bold truncate">Attachment File</span>
                                                                         </div>
                                                                     )}
-                                                                    {attach.caption && <p className="text-[15px] text-gray-700 mt-2 px-2 font-medium pb-2 whitespace-pre-wrap break-words">{attach.caption}</p>}
-                                                                    <div className="absolute bottom-2 right-3 flex items-center gap-1 opacity-60 bg-white/80 px-1 rounded backdrop-blur">
-                                                                        <span className="text-[10px] font-bold text-gray-400">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                                    {attach.caption && <p className="text-[15px] text-ink/90 mt-2 px-2 font-medium pb-2 whitespace-pre-wrap break-words">{attach.caption}</p>}
+                                                                    <div className="absolute bottom-2 right-3 flex items-center gap-1 opacity-60 bg-surface-2/80 px-1 rounded backdrop-blur">
+                                                                        <span className="text-[10px] font-bold text-mut">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                                                     </div>
                                                                 </div>
                                                             ))}
@@ -1509,32 +1509,32 @@ const TemplatesView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="relative w-full max-w-sm bg-white rounded-[3rem] shadow-2xl overflow-hidden"
+                            className="relative w-full max-w-sm bg-surface-2 rounded-[3rem] shadow-2xl overflow-hidden"
                         >
-                            <div className="p-8 pb-6 bg-gradient-to-br from-blue-50 to-white flex justify-between items-start border-b border-gray-100">
+                            <div className="p-8 pb-6 bg-gradient-to-br from-blue-50 to-white flex justify-between items-start border-b border-line">
                                 <div>
-                                    <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
+                                    <h3 className="text-2xl font-black text-ink flex items-center gap-3">
                                         <div className="p-3 bg-blue-500 text-white rounded-xl shadow-lg shadow-blue-500/20">
                                             <Globe size={20} />
                                         </div>
                                         Add Location
                                     </h3>
-                                    <p className="text-[10px] uppercase font-bold text-gray-400 mt-2 tracking-widest pl-16">Map Pinhole</p>
+                                    <p className="text-[10px] uppercase font-bold text-mut mt-2 tracking-widest pl-16">Map Pinhole</p>
                                 </div>
-                                <button onClick={() => setShowLocationModal(false)} className="p-2 text-gray-400 hover:text-gray-800 bg-white rounded-full shadow-sm">
+                                <button onClick={() => setShowLocationModal(false)} className="p-2 text-mut hover:text-ink bg-surface-2 rounded-full shadow-sm">
                                     <X size={20} />
                                 </button>
                             </div>
 
                             <div className="p-8 space-y-5">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 px-2">Location Name</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2 px-2">Location Name</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Office, Delivery Spot"
                                         value={locationData.name}
                                         onChange={e => setLocationData({ ...locationData, name: e.target.value })}
-                                        className="w-full px-5 py-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-white outline-none font-bold text-gray-800 text-sm mb-4"
+                                        className="w-full px-5 py-4 bg-surface-3 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-surface-2 outline-none font-bold text-ink text-sm mb-4"
                                     />
                                     <button
                                         type="button"
@@ -1592,36 +1592,36 @@ const TemplatesView: React.FC = () => {
                                                 fallbackToIPLocation();
                                             }
                                         }}
-                                        className="w-full py-3 px-4 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2 border border-blue-100"
+                                        className="w-full py-3 px-4 bg-sky-500/10 hover:bg-blue-100 text-blue-600 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2 border border-blue-100"
                                     >
                                         <MapPin size={14} /> Use My Current Location
                                     </button>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 px-2">Latitude</label>
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2 px-2">Latitude</label>
                                         <input
                                             type="text"
                                             placeholder="23.8103"
                                             value={locationData.lat}
                                             onChange={e => setLocationData({ ...locationData, lat: e.target.value })}
-                                            className="w-full px-5 py-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-white outline-none font-bold text-gray-800 text-sm"
+                                            className="w-full px-5 py-4 bg-surface-3 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-surface-2 outline-none font-bold text-ink text-sm"
                                         />
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 px-2">Longitude</label>
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2 px-2">Longitude</label>
                                         <input
                                             type="text"
                                             placeholder="90.4125"
                                             value={locationData.lng}
                                             onChange={e => setLocationData({ ...locationData, lng: e.target.value })}
-                                            className="w-full px-5 py-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-white outline-none font-bold text-gray-800 text-sm"
+                                            className="w-full px-5 py-4 bg-surface-3 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-surface-2 outline-none font-bold text-ink text-sm"
                                         />
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="p-8 pt-4 bg-gray-50/50 border-t border-gray-100 flex gap-4">
+                            <div className="p-8 pt-4 bg-surface-3/50 border-t border-line flex gap-4">
                                 <button
                                     onClick={() => {
                                         if (!locationData.lat || !locationData.lng) return;
@@ -1658,48 +1658,48 @@ const TemplatesView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="relative w-full max-w-sm bg-white rounded-[3rem] shadow-2xl overflow-hidden"
+                            className="relative w-full max-w-sm bg-surface-2 rounded-[3rem] shadow-2xl overflow-hidden"
                         >
-                            <div className="p-8 pb-6 bg-gradient-to-br from-emerald-50 to-white flex justify-between items-start border-b border-gray-100">
+                            <div className="p-8 pb-6 bg-gradient-to-br from-emerald-50 to-white flex justify-between items-start border-b border-line">
                                 <div>
-                                    <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
+                                    <h3 className="text-2xl font-black text-ink flex items-center gap-3">
                                         <div className="p-3 bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20">
                                             <UserCircle2 size={20} />
                                         </div>
                                         Add Contact
                                     </h3>
-                                    <p className="text-[10px] uppercase font-bold text-gray-400 mt-2 tracking-widest pl-16">Contact Card</p>
+                                    <p className="text-[10px] uppercase font-bold text-mut mt-2 tracking-widest pl-16">Contact Card</p>
                                 </div>
-                                <button onClick={() => setShowVCardModal(false)} className="p-2 text-gray-400 hover:text-gray-800 bg-white rounded-full shadow-sm">
+                                <button onClick={() => setShowVCardModal(false)} className="p-2 text-mut hover:text-ink bg-surface-2 rounded-full shadow-sm">
                                     <X size={20} />
                                 </button>
                             </div>
 
                             <div className="p-8 space-y-5">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 px-2">Contact Name</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2 px-2">Contact Name</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. John Doe, HR Dept"
                                         value={vcardData.name}
                                         onChange={e => setVcardData({ ...vcardData, name: e.target.value })}
-                                        className="w-full px-5 py-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-emerald-500 focus:bg-white outline-none font-bold text-gray-800 text-sm mb-4"
+                                        className="w-full px-5 py-4 bg-surface-3 rounded-2xl border-2 border-transparent focus:border-emerald-500 focus:bg-surface-2 outline-none font-bold text-ink text-sm mb-4"
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 px-2">Phone Number</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2 px-2">Phone Number</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. 8801700000000"
                                         value={vcardData.phone}
                                         onChange={e => setVcardData({ ...vcardData, phone: e.target.value.replace(/[^0-9+]/g, '') })}
-                                        className="w-full px-5 py-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-emerald-500 focus:bg-white outline-none font-bold text-gray-800 text-sm"
+                                        className="w-full px-5 py-4 bg-surface-3 rounded-2xl border-2 border-transparent focus:border-emerald-500 focus:bg-surface-2 outline-none font-bold text-ink text-sm"
                                     />
-                                    <p className="text-[10px] text-gray-400 font-medium px-2 mt-2">Include country code for best results (+880...)</p>
+                                    <p className="text-[10px] text-mut font-medium px-2 mt-2">Include country code for best results (+880...)</p>
                                 </div>
                             </div>
 
-                            <div className="p-8 pt-4 bg-gray-50/50 border-t border-gray-100 flex gap-4">
+                            <div className="p-8 pt-4 bg-surface-3/50 border-t border-line flex gap-4">
                                 <button
                                     onClick={() => {
                                         if (!vcardData.name || !vcardData.phone) return;
@@ -1743,7 +1743,7 @@ const TemplatesView: React.FC = () => {
                                 initial={{ opacity: 0, scale: 0.9, y: 20 }}
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
                                 exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                                className="relative w-full max-w-xl bg-white rounded-[3rem] shadow-2xl border border-white overflow-hidden"
+                                className="relative w-full max-w-xl bg-surface-2 rounded-[3rem] shadow-2xl border border-white overflow-hidden"
                             >
                                 <div className="p-10">
                                     <div className="flex justify-between items-start mb-10">
@@ -1752,13 +1752,13 @@ const TemplatesView: React.FC = () => {
                                                 <Zap size={28} className="fill-white animate-pulse" />
                                             </div>
                                             <div>
-                                                <h3 className="text-3xl font-black text-gray-800 tracking-tight">Magic AI Generator</h3>
-                                                <p className="text-sm font-bold text-gray-400 uppercase tracking-widest mt-1">Smart Template Writer</p>
+                                                <h3 className="text-3xl font-black text-ink tracking-tight">Magic AI Generator</h3>
+                                                <p className="text-sm font-bold text-mut uppercase tracking-widest mt-1">Smart Template Writer</p>
                                             </div>
                                         </div>
                                         <button
                                             onClick={() => setShowAIModal(false)}
-                                            className="p-3 bg-gray-50 text-gray-400 hover:bg-rose-50 hover:text-rose-600 rounded-2xl transition-all"
+                                            className="p-3 bg-surface-3 text-mut hover:bg-rose-500/10 hover:text-rose-600 rounded-2xl transition-all"
                                         >
                                             <X size={24} />
                                         </button>
@@ -1766,30 +1766,30 @@ const TemplatesView: React.FC = () => {
 
                                     <div className="space-y-8">
                                         <div>
-                                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-4 px-1">What should the message be about?</label>
+                                            <label className="block text-xs font-black text-mut uppercase tracking-widest mb-4 px-1">What should the message be about?</label>
                                             <textarea
                                                 placeholder="Example: Welcome message for new premium students with 10% discount code..."
-                                                className="w-full p-6 bg-gray-50 border-2 border-gray-100 rounded-[2rem] focus:bg-white focus:border-wa-teal focus:ring-0 outline-none transition-all font-bold text-gray-700 min-h-[150px] shadow-inner"
+                                                className="w-full p-6 bg-surface-3 border-2 border-line rounded-[2rem] focus:bg-surface-2 focus:border-wa-teal focus:ring-0 outline-none transition-all font-bold text-ink/90 min-h-[150px] shadow-inner"
                                                 value={aiPrompt}
                                                 onChange={(e) => setAIPrompt(e.target.value)}
                                             />
                                         </div>
 
                                         {/* Spintax Toggle */}
-                                        <div className="flex items-center justify-between p-6 bg-indigo-50/30 rounded-3xl border border-indigo-100/50 group hover:border-indigo-200 transition-all cursor-pointer" onClick={() => setUseSpintaxAI(!useSpintaxAI)}>
+                                        <div className="flex items-center justify-between p-6 bg-indigo-500/30 rounded-3xl border border-indigo-100/50 group hover:border-indigo-200 transition-all cursor-pointer" onClick={() => setUseSpintaxAI(!useSpintaxAI)}>
                                             <div className="flex items-center gap-4">
-                                                <div className={`p-3 rounded-2xl transition-all ${useSpintaxAI ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'bg-white text-gray-400 border border-gray-100'}`}>
+                                                <div className={`p-3 rounded-2xl transition-all ${useSpintaxAI ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'bg-surface-2 text-mut border border-line'}`}>
                                                     <Shuffle size={20} className={useSpintaxAI ? 'animate-spin-slow' : ''} />
                                                 </div>
                                                 <div>
-                                                    <h4 className="font-black text-gray-800 text-sm">Smart Spintax Mode</h4>
-                                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">AI will generate variations (Anti-Ban)</p>
+                                                    <h4 className="font-black text-ink text-sm">Smart Spintax Mode</h4>
+                                                    <p className="text-[10px] font-bold text-mut uppercase tracking-widest mt-0.5">AI will generate variations (Anti-Ban)</p>
                                                 </div>
                                             </div>
-                                            <div className={`w-14 h-8 rounded-full p-1 transition-all duration-300 ${useSpintaxAI ? 'bg-indigo-600' : 'bg-gray-200'}`}>
+                                            <div className={`w-14 h-8 rounded-full p-1 transition-all duration-300 ${useSpintaxAI ? 'bg-indigo-600' : 'bg-surface-3/40'}`}>
                                                 <motion.div
                                                     animate={{ x: useSpintaxAI ? 24 : 0 }}
-                                                    className="w-6 h-6 bg-white rounded-full shadow-md"
+                                                    className="w-6 h-6 bg-surface-2 rounded-full shadow-md"
                                                 />
                                             </div>
                                         </div>
@@ -1797,7 +1797,7 @@ const TemplatesView: React.FC = () => {
                                         <div className="flex gap-4">
                                             <button
                                                 onClick={() => setShowAIModal(false)}
-                                                className="px-8 py-4 bg-gray-100 text-gray-600 font-black rounded-2xl hover:bg-gray-200 transition-all uppercase tracking-widest text-xs"
+                                                className="px-8 py-4 bg-surface-3/60 text-ink/80 font-black rounded-2xl hover:bg-surface-3/40 transition-all uppercase tracking-widest text-xs"
                                             >
                                                 Cancel
                                             </button>
@@ -1817,7 +1817,7 @@ const TemplatesView: React.FC = () => {
                                             </motion.button>
                                         </div>
 
-                                        <div className="p-6 bg-indigo-50/50 rounded-2xl border border-indigo-100/50">
+                                        <div className="p-6 bg-indigo-500/50 rounded-2xl border border-indigo-100/50">
                                             <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-1 flex items-center gap-2">
                                                 <Info size={12} /> PRO TIP
                                             </p>
@@ -1848,16 +1848,16 @@ const TemplatesView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="relative w-full max-w-4xl h-[90vh] bg-white rounded-[3rem] shadow-2xl border border-white flex flex-col overflow-hidden"
+                            className="relative w-full max-w-4xl h-[90vh] bg-surface-2 rounded-[3rem] shadow-2xl border border-white flex flex-col overflow-hidden"
                         >
-                            <div className="p-10 pb-4 border-b border-gray-100 flex justify-between items-start">
+                            <div className="p-10 pb-4 border-b border-line flex justify-between items-start">
                                 <div>
-                                    <h3 className="text-3xl font-black text-gray-800 tracking-tight">Template Library</h3>
-                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-widest mt-1">Choose from pre-built templates</p>
+                                    <h3 className="text-3xl font-black text-ink tracking-tight">Template Library</h3>
+                                    <p className="text-sm font-bold text-mut uppercase tracking-widest mt-1">Choose from pre-built templates</p>
                                 </div>
                                 <button
                                     onClick={() => { setShowLibraryModal(false); setSelectedLibraryTemplate(null); }}
-                                    className="p-3 bg-gray-50 text-gray-400 hover:bg-rose-50 hover:text-rose-600 rounded-2xl transition-all"
+                                    className="p-3 bg-surface-3 text-mut hover:bg-rose-500/10 hover:text-rose-600 rounded-2xl transition-all"
                                 >
                                     <X size={24} />
                                 </button>
@@ -1868,15 +1868,15 @@ const TemplatesView: React.FC = () => {
                                     <input
                                         type="text"
                                         placeholder="Search templates..."
-                                        className="w-full p-4 pl-12 bg-gray-50 border-2 border-gray-100 rounded-[2rem] focus:bg-white focus:border-wa-teal focus:ring-0 outline-none transition-all font-bold text-gray-700 shadow-inner"
+                                        className="w-full p-4 pl-12 bg-surface-3 border-2 border-line rounded-[2rem] focus:bg-surface-2 focus:border-wa-teal focus:ring-0 outline-none transition-all font-bold text-ink/90 shadow-inner"
                                         value={librarySearchTerm}
                                         onChange={(e) => { setLibrarySearchTerm(e.target.value); setCurrentPage(1); }}
                                     />
-                                    <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" />
                                 </div>
 
                                 {filteredLibraryTemplates.length === 0 ? (
-                                    <div className="text-center py-10 text-gray-500 font-bold">No templates found matching your search.</div>
+                                    <div className="text-center py-10 text-mut font-bold">No templates found matching your search.</div>
                                 ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         {currentTemplates.map((template) => (
@@ -1887,7 +1887,7 @@ const TemplatesView: React.FC = () => {
                                                 animate={{ opacity: 1, y: 0 }}
                                                 exit={{ opacity: 0, y: 20 }}
                                                 transition={{ duration: 0.2 }}
-                                                className={`bg-white rounded-3xl shadow-lg border-2 p-4 cursor-pointer transition-all ${selectedLibraryTemplate?.id === template.id ? 'border-wa-teal ring-4 ring-wa-teal/20' : 'border-gray-100 hover:border-gray-200'}`}
+                                                className={`bg-surface-2 rounded-3xl shadow-lg border-2 p-4 cursor-pointer transition-all ${selectedLibraryTemplate?.id === template.id ? 'border-wa-teal ring-4 ring-wa-teal/20' : 'border-line hover:border-line'}`}
                                                 onClick={() => handleSelectTemplate(template)}
                                             >
                                                 <div className="relative h-40 w-full rounded-2xl overflow-hidden mb-4 bg-wa-teal/5 flex items-center justify-center">
@@ -1898,10 +1898,10 @@ const TemplatesView: React.FC = () => {
                                                         </div>
                                                     )}
                                                 </div>
-                                                <h4 className="font-black text-gray-800 text-lg mb-2">{template.title}</h4>
-                                                <p className="text-sm text-gray-600 line-clamp-3" dangerouslySetInnerHTML={generatePreviewHTML(template.content || '')}></p>
+                                                <h4 className="font-black text-ink text-lg mb-2">{template.title}</h4>
+                                                <p className="text-sm text-ink/80 line-clamp-3" dangerouslySetInnerHTML={generatePreviewHTML(template.content || '')}></p>
                                                 <div className="mt-3 flex flex-wrap gap-2">
-                                                    <span className="text-xs font-bold text-gray-500 bg-gray-100 px-3 py-1 rounded-full">{template.category}</span>
+                                                    <span className="text-xs font-bold text-mut bg-surface-3/60 px-3 py-1 rounded-full">{template.category}</span>
                                                 </div>
                                             </motion.div>
                                         ))}
@@ -1913,15 +1913,15 @@ const TemplatesView: React.FC = () => {
                                         <button
                                             onClick={() => handlePageChange(currentPage - 1)}
                                             disabled={currentPage === 1}
-                                            className="p-3 bg-gray-100 rounded-full text-gray-600 hover:bg-gray-200 disabled:opacity-50 transition-all"
+                                            className="p-3 bg-surface-3/60 rounded-full text-ink/80 hover:bg-surface-3/40 disabled:opacity-50 transition-all"
                                         >
                                             <ChevronLeft size={20} />
                                         </button>
-                                        <span className="font-bold text-gray-700">{currentPage} / {totalPages}</span>
+                                        <span className="font-bold text-ink/90">{currentPage} / {totalPages}</span>
                                         <button
                                             onClick={() => handlePageChange(currentPage + 1)}
                                             disabled={currentPage === totalPages}
-                                            className="p-3 bg-gray-100 rounded-full text-gray-600 hover:bg-gray-200 disabled:opacity-50 transition-all"
+                                            className="p-3 bg-surface-3/60 rounded-full text-ink/80 hover:bg-surface-3/40 disabled:opacity-50 transition-all"
                                         >
                                             <ChevronRight size={20} />
                                         </button>
@@ -1929,10 +1929,10 @@ const TemplatesView: React.FC = () => {
                                 )}
                             </div>
 
-                            <div className="p-6 border-t border-gray-100 flex justify-end gap-4 bg-white/90 backdrop-blur-md">
+                            <div className="p-6 border-t border-line flex justify-end gap-4 bg-surface-2/90 backdrop-blur-md">
                                 <button
                                     onClick={() => { setShowLibraryModal(false); setSelectedLibraryTemplate(null); }}
-                                    className="px-8 py-4 bg-gray-100 text-gray-600 font-black rounded-2xl hover:bg-gray-200 transition-all uppercase tracking-widest text-xs"
+                                    className="px-8 py-4 bg-surface-3/60 text-ink/80 font-black rounded-2xl hover:bg-surface-3/40 transition-all uppercase tracking-widest text-xs"
                                 >
                                     Cancel
                                 </button>
@@ -1963,30 +1963,30 @@ const TemplatesView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white p-8"
+                            className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white p-8"
                         >
                             <div className="flex justify-between items-center mb-6">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl shadow-inner">
+                                    <div className="p-3 bg-indigo-500/10 text-indigo-600 rounded-2xl shadow-inner">
                                         <Shuffle size={20} />
                                     </div>
-                                    <h3 className="text-xl font-black text-gray-800 uppercase tracking-tight">Spintax Builder</h3>
+                                    <h3 className="text-xl font-black text-ink uppercase tracking-tight">Spintax Builder</h3>
                                 </div>
-                                <button onClick={() => setShowSpintaxModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
+                                <button onClick={() => setShowSpintaxModal(false)} className="text-mut hover:text-ink/80 transition-colors">
                                     <X size={24} />
                                 </button>
                             </div>
 
                             <div className="space-y-4">
-                                <p className="text-xs font-bold text-gray-500 italic">ব্যবহৃত আইটেমগুলোর মধ্যে বিরতি দিতে (comma) অথবা নতুন লাইন (Enter) ব্যবহার করুন।</p>
+                                <p className="text-xs font-bold text-mut italic">ব্যবহৃত আইটেমগুলোর মধ্যে বিরতি দিতে (comma) অথবা নতুন লাইন (Enter) ব্যবহার করুন।</p>
                                 <textarea
-                                    className="w-full h-32 p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-700 transition-all resize-none shadow-inner"
+                                    className="w-full h-32 p-4 bg-surface-3 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-ink/90 transition-all resize-none shadow-inner"
                                     placeholder="e.g. Hi, Hello, Hey"
                                     value={spintaxInput}
                                     onChange={(e) => setSpintaxInput(e.target.value)}
                                     autoFocus
                                 />
-                                <div className="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100">
+                                <div className="p-4 bg-indigo-500/50 rounded-2xl border border-indigo-100">
                                     <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Preview of Spintax Block:</p>
                                     <code className="text-sm font-black text-indigo-600 block truncate">
                                         {'{'}{spintaxInput.split(/[,|\n]+/).map(s => s.trim()).filter(Boolean).join('|')}{'}'}
@@ -1997,7 +1997,7 @@ const TemplatesView: React.FC = () => {
                             <div className="flex gap-4 mt-8">
                                 <button
                                     onClick={() => setShowSpintaxModal(false)}
-                                    className="flex-1 py-4 font-black uppercase tracking-widest text-xs text-gray-400 hover:bg-gray-50 rounded-2xl transition-all"
+                                    className="flex-1 py-4 font-black uppercase tracking-widest text-xs text-mut hover:bg-surface-3 rounded-2xl transition-all"
                                 >
                                     Cancel
                                 </button>

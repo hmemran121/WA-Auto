@@ -49,7 +49,7 @@ export const VoiceMessage: React.FC<{ url: string; isSystem: boolean }> = ({ url
     };
 
     return (
-        <div className={`flex items-center gap-3 p-2 rounded-xl min-w-[200px] sm:min-w-[280px] ${isSystem ? 'bg-wa-teal/10' : 'bg-gray-50'}`}>
+        <div className={`flex items-center gap-3 p-2 rounded-xl min-w-[200px] sm:min-w-[280px] ${isSystem ? 'bg-wa-teal/10' : 'bg-surface-3'}`}>
             <audio
                 ref={audioRef}
                 src={url}
@@ -67,7 +67,7 @@ export const VoiceMessage: React.FC<{ url: string; isSystem: boolean }> = ({ url
             </button>
 
             <div className="flex-1 flex flex-col gap-1">
-                <div className="relative w-full h-1 bg-gray-200 rounded-full overflow-hidden group">
+                <div className="relative w-full h-1 bg-surface-3/40 rounded-full overflow-hidden group">
                     <input
                         type="range"
                         min="0"
@@ -80,14 +80,14 @@ export const VoiceMessage: React.FC<{ url: string; isSystem: boolean }> = ({ url
                         <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-wa-teal rounded-full shadow-md scale-0 group-hover:scale-100 transition-transform"></div>
                     </div>
                 </div>
-                <div className="flex justify-between items-center text-[10px] font-bold text-gray-400">
+                <div className="flex justify-between items-center text-[10px] font-bold text-mut">
                     <span>{formatTime(currentTime)}</span>
                     <span>{formatTime(duration)}</span>
                 </div>
             </div>
 
             <div className="flex flex-col items-center justify-center opacity-40">
-                <Mic size={14} className={isSystem ? 'text-wa-teal' : 'text-gray-400'} />
+                <Mic size={14} className={isSystem ? 'text-wa-teal' : 'text-mut'} />
             </div>
         </div>
     );

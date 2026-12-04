@@ -143,7 +143,7 @@ export const MessageList: React.FC<Props> = ({ chatKey, rows, header, onReachTop
     return (
         <div className="relative flex-1 min-h-0">
             {topDate && (
-                <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 bg-white/90 backdrop-blur-md shadow-sm border border-black/5 text-gray-600 text-[11px] font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">
+                <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 bg-surface-2/90 backdrop-blur-md shadow-sm border border-black/5 text-ink/80 text-[11px] font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">
                     {topDate}
                 </div>
             )}

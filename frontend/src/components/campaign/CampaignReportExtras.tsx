@@ -45,25 +45,25 @@ export const SaveAsGroup: React.FC<{ campaignId: number | string; filter: string
     return (
         <div className="flex flex-wrap items-center gap-2">
             {!open ? (
-                <button onClick={() => setOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-200 bg-white text-indigo-700 text-xs font-bold hover:bg-indigo-50">
+                <button onClick={() => setOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-200 bg-surface-2 text-indigo-700 text-xs font-bold hover:bg-indigo-500/10">
                     <FolderPlus size={14} /> Save “{filterLabel}” as a group
                 </button>
             ) : (
-                <div className="flex flex-wrap items-center gap-2 p-2 rounded-xl border border-indigo-100 bg-indigo-50/40">
-                    <span className="text-xs text-gray-600">Put “{filterLabel}” ({count.toLocaleString()}) into</span>
-                    <select value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="Group" className="px-2 py-1.5 rounded-lg border border-gray-200 text-xs bg-white">
+                <div className="flex flex-wrap items-center gap-2 p-2 rounded-xl border border-indigo-100 bg-indigo-500/40">
+                    <span className="text-xs text-ink/80">Put “{filterLabel}” ({count.toLocaleString()}) into</span>
+                    <select value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="Group" className="px-2 py-1.5 rounded-lg border border-line text-xs bg-surface-2">
                         <option value="new">a new group…</option>
                         {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </select>
                     {groupId === 'new' && (
                         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={150} placeholder="Group name" aria-label="New group name"
-                            className="px-2 py-1.5 rounded-lg border border-gray-200 text-xs w-48" />
+                            className="px-2 py-1.5 rounded-lg border border-line text-xs w-48" />
                     )}
                     <button onClick={save} disabled={busy || (groupId === 'new' && !name.trim())}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-50">
                         {busy && <Loader2 size={12} className="animate-spin" />} Save
                     </button>
-                    <button onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-gray-500">Cancel</button>
+                    <button onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-mut">Cancel</button>
                 </div>
             )}
             {msg && <span role="status" className={`flex items-center gap-1 text-xs ${msg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>{msg.ok && <CheckCircle2 size={12} />}{msg.text}</span>}
@@ -97,28 +97,28 @@ export const FollowupProgress: React.FC<{ campaignId: number | string; refreshKe
     }
 
     return (
-        <div className="bg-white rounded-xl border border-gray-100 p-4 space-y-3">
-            <p className="flex items-center gap-2 text-sm font-black text-gray-800"><CalendarClock size={16} className="text-indigo-500" /> Follow-ups</p>
+        <div className="bg-surface-2 rounded-xl border border-line p-4 space-y-3">
+            <p className="flex items-center gap-2 text-sm font-black text-ink"><CalendarClock size={16} className="text-indigo-500" /> Follow-ups</p>
             <div className="flex flex-wrap gap-2 text-xs">
                 {[...atStep.entries()].sort((a, b) => a[0] - b[0]).map(([step, n]) => (
-                    <span key={step} className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 font-semibold">
+                    <span key={step} className="px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-700 font-semibold">
                         {step === 0 ? 'Waiting for follow-up 1' : `Got follow-up ${step}`}: <b className="tabular-nums">{n}</b>
                     </span>
                 ))}
                 {[...stopped.entries()].map(([why, n]) => (
-                    <span key={why} className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                    <span key={why} className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 font-semibold">
                         Stopped, {STOP_LABEL[why] || why}: <b className="tabular-nums">{n}</b>
                     </span>
                 ))}
             </div>
             {runs.length > 0 && (
-                <ul className="text-xs text-gray-600 divide-y divide-gray-100">
+                <ul className="text-xs text-ink/80 divide-y divide-line/60">
                     {runs.map((r) => (
                         <li key={r.id} className="py-1.5 flex flex-wrap gap-x-3">
-                            <span className="font-semibold text-gray-800">{r.name}</span>
+                            <span className="font-semibold text-ink">{r.name}</span>
                             <span className="capitalize">{r.status}</span>
                             <span className="tabular-nums">{r.sent_count}/{r.total_recipients} sent{r.fail_count ? `, ${r.fail_count} failed` : ''}</span>
-                            <span className="ml-auto text-gray-400">#{r.id}</span>
+                            <span className="ml-auto text-mut">#{r.id}</span>
                         </li>
                     ))}
                 </ul>
@@ -144,23 +144,23 @@ export const ABCard: React.FC<{ campaignId: number | string; refreshKey?: number
 
     const max = Math.max(...data.variants.map((v) => v.replied), 1);
     return (
-        <div className="bg-white rounded-xl border border-violet-100 p-4 space-y-3">
+        <div className="bg-surface-2 rounded-xl border border-violet-100 p-4 space-y-3">
             <div className="flex items-center justify-between">
-                <p className="flex items-center gap-2 text-sm font-black text-gray-800"><Trophy size={16} className="text-violet-500" /> A / B split</p>
-                {data.winner && <span className="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-black">Variant {data.winner} leads on replies</span>}
+                <p className="flex items-center gap-2 text-sm font-black text-ink"><Trophy size={16} className="text-violet-500" /> A / B split</p>
+                {data.winner && <span className="px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 text-[11px] font-black">Variant {data.winner} leads on replies</span>}
             </div>
             <div className={`grid gap-3 ${data.variants.length > 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
                 {data.variants.map((v) => (
-                    <div key={v.campaignId} className={`rounded-xl border p-3 space-y-2 ${v.label === data.winner ? 'border-violet-300 ring-2 ring-violet-100' : 'border-gray-100'}`}>
+                    <div key={v.campaignId} className={`rounded-xl border p-3 space-y-2 ${v.label === data.winner ? 'border-violet-300 ring-2 ring-violet-100' : 'border-line'}`}>
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-black text-gray-800">{v.label}</span>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">#{v.campaignId}</span>
+                            <span className="text-sm font-black text-ink">{v.label}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-mut">#{v.campaignId}</span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden"><div className={`h-full ${v.label === data.winner ? 'bg-violet-500' : 'bg-gray-300'}`} style={{ width: `${Math.round((v.replied / max) * 100)}%` }} /></div>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 tabular-nums">
+                        <div className="h-1.5 rounded-full bg-surface-3/60 overflow-hidden"><div className={`h-full ${v.label === data.winner ? 'bg-violet-500' : 'bg-surface-3/30'}`} style={{ width: `${Math.round((v.replied / max) * 100)}%` }} /></div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-mut tabular-nums">
                             <span>{v.sent}/{v.total} sent</span>
                             <span>{v.read} seen</span>
-                            <span className="font-bold text-gray-800">{v.replied} replied</span>
+                            <span className="font-bold text-ink">{v.replied} replied</span>
                         </div>
                     </div>
                 ))}
@@ -184,22 +184,22 @@ export const RevenueCard: React.FC<{ campaignId: number | string; refreshKey?: n
     if (!data || data.ordersCount === 0) return null;
 
     return (
-        <div className="bg-white rounded-xl border border-emerald-100 p-4 space-y-3">
+        <div className="bg-surface-2 rounded-xl border border-emerald-100 p-4 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
-                <p className="flex items-center gap-2 text-sm font-black text-gray-800">
+                <p className="flex items-center gap-2 text-sm font-black text-ink">
                     <Banknote size={16} className="text-emerald-600" /> Revenue from this campaign
-                    <span className="font-medium text-gray-400 text-xs">(orders within {data.windowDays} days of the message)</span>
+                    <span className="font-medium text-mut text-xs">(orders within {data.windowDays} days of the message)</span>
                 </p>
                 <div className="flex gap-4 text-xs">
-                    <div><div className="text-lg font-black text-emerald-700 tabular-nums">৳{Number(data.revenueTotal).toLocaleString('en-US')}</div><div className="text-gray-400">amount paid</div></div>
-                    <div><div className="text-lg font-black text-gray-800 tabular-nums">{data.ordersCount}</div><div className="text-gray-400">orders</div></div>
+                    <div><div className="text-lg font-black text-emerald-700 tabular-nums">৳{Number(data.revenueTotal).toLocaleString('en-US')}</div><div className="text-mut">amount paid</div></div>
+                    <div><div className="text-lg font-black text-ink tabular-nums">{data.ordersCount}</div><div className="text-mut">orders</div></div>
                 </div>
             </div>
             {data.byRecipient.filter((r) => r.ordersCount > 0).length > 0 && (
-                <ul className="text-xs text-gray-600 divide-y divide-gray-100 max-h-56 overflow-y-auto custom-scrollbar">
+                <ul className="text-xs text-ink/80 divide-y divide-line/60 max-h-56 overflow-y-auto custom-scrollbar">
                     {data.byRecipient.filter((r) => r.ordersCount > 0).map((r) => (
                         <li key={r.phone} className="py-1.5 flex items-center gap-2">
-                            <span className="font-semibold text-gray-800 flex-1">{r.name && r.name !== 'Unknown' ? r.name : `+${r.phone}`}</span>
+                            <span className="font-semibold text-ink flex-1">{r.name && r.name !== 'Unknown' ? r.name : `+${r.phone}`}</span>
                             <span className="tabular-nums">{r.ordersCount} order{r.ordersCount > 1 ? 's' : ''}</span>
                             <span className="tabular-nums font-bold text-emerald-700">৳{r.amount.toLocaleString('en-US')}</span>
                         </li>
@@ -225,21 +225,21 @@ export const HotLeadsCard: React.FC<{ campaignId: number | string; refreshKey?: 
     if (!leads || leads.length === 0) return null;
 
     return (
-        <div className="bg-white rounded-xl border border-amber-100 p-4 space-y-3">
-            <p className="flex items-center gap-2 text-sm font-black text-gray-800"><Flame size={16} className="text-amber-500" /> Hot leads <span className="font-medium text-gray-400 text-xs">· {leads.length} shown</span></p>
-            <ul className="text-xs text-gray-600 divide-y divide-gray-100 max-h-72 overflow-y-auto custom-scrollbar">
+        <div className="bg-surface-2 rounded-xl border border-amber-100 p-4 space-y-3">
+            <p className="flex items-center gap-2 text-sm font-black text-ink"><Flame size={16} className="text-amber-500" /> Hot leads <span className="font-medium text-mut text-xs">· {leads.length} shown</span></p>
+            <ul className="text-xs text-ink/80 divide-y divide-line/60 max-h-72 overflow-y-auto custom-scrollbar">
                 {leads.map((l, i) => (
                     <li key={l.phone} className="py-1.5 flex items-center gap-2">
                         {i === 0 && <Trophy size={13} className="text-amber-500" />}
-                        <span className="font-semibold text-gray-800 flex-1">{l.name && l.name !== 'Unknown' ? l.name : `+${l.phone}`}</span>
-                        <span className={`px-1.5 py-0.5 rounded font-bold ${l.hot === 'ordered' ? 'bg-emerald-50 text-emerald-700' : 'bg-teal-50 text-teal-700'}`}>
+                        <span className="font-semibold text-ink flex-1">{l.name && l.name !== 'Unknown' ? l.name : `+${l.phone}`}</span>
+                        <span className={`px-1.5 py-0.5 rounded font-bold ${l.hot === 'ordered' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-emerald-500/10 text-teal-700'}`}>
                             {l.hot === 'ordered' ? 'ordered' : l.hot === 'replied' ? 'replied' : 'engaged'}
                         </span>
                         {l.orderAmount ? <span className="tabular-nums text-emerald-700 font-bold">৳{Number(l.orderAmount).toLocaleString('en-US')}</span> : null}
                     </li>
                 ))}
             </ul>
-            <div className="border-t border-gray-100 pt-2">
+            <div className="border-t border-line pt-2">
                 <SaveAsGroup campaignId={campaignId} filter="hot_leads" filterLabel="Hot leads" count={leads.length} />
             </div>
         </div>

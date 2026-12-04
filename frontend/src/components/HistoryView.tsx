@@ -350,15 +350,15 @@ const HistoryView: React.FC = () => {
       className="space-y-6 max-w-[1600px] mx-auto pb-24"
     >
       {/* Header Panel */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-surface-2 p-6 rounded-3xl shadow-sm border border-line">
         <div>
           <div className="flex items-center gap-3">
             <div className="p-3 bg-wa-teal/10 rounded-2xl text-wa-teal">
               <History size={28} />
             </div>
             <div>
-              <h2 className="text-2xl font-black text-gray-800">Message Memory</h2>
-              <p className="text-gray-500 text-sm font-medium">Managing {total} total records with high-fidelity filtering</p>
+              <h2 className="text-2xl font-black text-ink">Message Memory</h2>
+              <p className="text-mut text-sm font-medium">Managing {total} total records with high-fidelity filtering</p>
             </div>
           </div>
         </div>
@@ -367,8 +367,8 @@ const HistoryView: React.FC = () => {
           <button
             onClick={() => setLiveSync(!liveSync)}
             className={`flex items-center gap-2 px-5 py-3 rounded-2xl font-bold text-xs transition-all border ${liveSync
-              ? 'bg-emerald-50 text-emerald-600 border-emerald-100 shadow-sm'
-              : 'bg-gray-50 text-gray-400 border-gray-100'
+              ? 'bg-emerald-500/10 text-emerald-600 border-emerald-100 shadow-sm'
+              : 'bg-surface-3 text-mut border-line'
               }`}
           >
             <RefreshCcw size={16} className={liveSync ? 'animate-spin-slow' : ''} />
@@ -389,11 +389,11 @@ const HistoryView: React.FC = () => {
         {/* Search & Main Filter Trigger */}
         <div className="flex-1 flex gap-2">
           <div className="relative flex-1 group">
-            <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-wa-teal transition-colors" size={20} />
+            <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-mut group-focus-within:text-wa-teal transition-colors" size={20} />
             <input
               type="text"
               placeholder="Search recipient, number or message..."
-              className="w-full bg-white border-2 border-gray-100/50 focus:border-wa-teal rounded-2xl py-4 pl-14 pr-6 font-bold text-sm outline-none shadow-sm transition-all placeholder:text-gray-300"
+              className="w-full bg-surface-2 border-2 border-line/50 focus:border-wa-teal rounded-2xl py-4 pl-14 pr-6 font-bold text-sm outline-none shadow-sm transition-all placeholder:text-mut/70"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -402,7 +402,7 @@ const HistoryView: React.FC = () => {
             onClick={() => setIsFilterOpen(!isFilterOpen)}
             className={`px-6 rounded-2xl flex items-center gap-3 font-black text-xs uppercase tracking-widest transition-all ${isFilterOpen || status || dateFrom || dateTo || mediaType
               ? 'bg-wa-teal text-white shadow-wa-teal/20'
-              : 'bg-white text-gray-800 border-2 border-gray-100 shadow-sm hover:border-wa-teal'
+              : 'bg-surface-2 text-ink border-2 border-line shadow-sm hover:border-wa-teal'
               }`}
           >
             <Filter size={18} /> Filters
@@ -426,7 +426,7 @@ const HistoryView: React.FC = () => {
               setPage(1);
             }}
             title="Reset Filters"
-            className="p-4 bg-white border-2 border-gray-100 rounded-2xl text-gray-400 hover:text-red-500 hover:border-red-100 transition-all shadow-sm"
+            className="p-4 bg-surface-2 border-2 border-line rounded-2xl text-mut hover:text-red-500 hover:border-red-100 transition-all shadow-sm"
           >
             <RotateCcw size={20} />
           </button>
@@ -442,7 +442,7 @@ const HistoryView: React.FC = () => {
             exit={{ height: 0, opacity: 0 }}
             className="relative z-50"
           >
-            <div className="bg-white border-2 border-gray-50 rounded-[2.5rem] p-8 shadow-xl mt-4 space-y-8 overflow-visible">
+            <div className="bg-surface-2 border-2 border-gray-50 rounded-[2.5rem] p-8 shadow-xl mt-4 space-y-8 overflow-visible">
               {/* Ultra-Hybrid Filter Row */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 relative z-30">
                 <PremiumSelect
@@ -534,27 +534,27 @@ const HistoryView: React.FC = () => {
               </div>
 
               {/* Date Range Row */}
-              <div className="pt-8 border-t border-gray-100/60 grid grid-cols-1 md:grid-cols-2 gap-8 relative z-20">
+              <div className="pt-8 border-t border-line/60 grid grid-cols-1 md:grid-cols-2 gap-8 relative z-20">
                 <div className="space-y-4">
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Date Range: From</label>
+                  <label className="block text-[10px] font-black text-mut uppercase tracking-[0.2em] ml-1">Date Range: From</label>
                   <button
                     onClick={() => setShowDatePickerFrom(true)}
-                    className="w-full flex items-center justify-between p-5 bg-gray-50/50 hover:bg-white rounded-[1.5rem] border border-gray-100 hover:border-emerald-200 hover:shadow-lg hover:shadow-emerald-500/5 transition-all group relative overflow-hidden"
+                    className="w-full flex items-center justify-between p-5 bg-surface-3/50 hover:bg-surface-2 rounded-[1.5rem] border border-line hover:border-emerald-200 hover:shadow-lg hover:shadow-emerald-500/5 transition-all group relative overflow-hidden"
                   >
                     <div className="flex items-center gap-4 relative z-10">
-                      <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center text-gray-400 group-hover:text-emerald-500 transition-colors">
+                      <div className="w-10 h-10 rounded-xl bg-surface-2 shadow-sm flex items-center justify-center text-mut group-hover:text-emerald-500 transition-colors">
                         <Calendar size={18} />
                       </div>
                       <div className="text-left">
-                        <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest leading-none mb-1">Start Point</p>
-                        <p className="font-bold text-sm text-gray-700">
+                        <p className="text-[9px] font-black text-mut uppercase tracking-widest leading-none mb-1">Start Point</p>
+                        <p className="font-bold text-sm text-ink/90">
                           {dateFrom ? new Date(dateFrom).toLocaleDateString() : 'Select Start Date'}
                         </p>
                       </div>
                     </div>
                     {dateFrom && (
                       <div
-                        className="p-2 bg-rose-50 text-rose-500 rounded-lg hover:bg-rose-500 hover:text-white transition-all relative z-20"
+                        className="p-2 bg-rose-500/10 text-rose-500 rounded-lg hover:bg-rose-500 hover:text-white transition-all relative z-20"
                         onClick={(e) => {
                           e.stopPropagation();
                           setDateFrom('');
@@ -568,25 +568,25 @@ const HistoryView: React.FC = () => {
                 </div>
 
                 <div className="space-y-4">
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Date Range: To</label>
+                  <label className="block text-[10px] font-black text-mut uppercase tracking-[0.2em] ml-1">Date Range: To</label>
                   <button
                     onClick={() => setShowDatePickerTo(true)}
-                    className="w-full flex items-center justify-between p-5 bg-gray-50/50 hover:bg-white rounded-[1.5rem] border border-gray-100 hover:border-wa-teal/30 hover:shadow-lg hover:shadow-wa-teal/5 transition-all group relative overflow-hidden"
+                    className="w-full flex items-center justify-between p-5 bg-surface-3/50 hover:bg-surface-2 rounded-[1.5rem] border border-line hover:border-wa-teal/30 hover:shadow-lg hover:shadow-wa-teal/5 transition-all group relative overflow-hidden"
                   >
                     <div className="flex items-center gap-4 relative z-10">
-                      <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center text-gray-400 group-hover:text-wa-teal transition-colors">
+                      <div className="w-10 h-10 rounded-xl bg-surface-2 shadow-sm flex items-center justify-center text-mut group-hover:text-wa-teal transition-colors">
                         <Calendar size={18} />
                       </div>
                       <div className="text-left">
-                        <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest leading-none mb-1">End Point</p>
-                        <p className="font-bold text-sm text-gray-700">
+                        <p className="text-[9px] font-black text-mut uppercase tracking-widest leading-none mb-1">End Point</p>
+                        <p className="font-bold text-sm text-ink/90">
                           {dateTo ? new Date(dateTo).toLocaleDateString() : 'Select End Date'}
                         </p>
                       </div>
                     </div>
                     {dateTo && (
                       <div
-                        className="p-2 bg-rose-50 text-rose-500 rounded-lg hover:bg-rose-500 hover:text-white transition-all relative z-20"
+                        className="p-2 bg-rose-500/10 text-rose-500 rounded-lg hover:bg-rose-500 hover:text-white transition-all relative z-20"
                         onClick={(e) => {
                           e.stopPropagation();
                           setDateTo('');
@@ -638,7 +638,7 @@ const HistoryView: React.FC = () => {
             initial={{ y: -20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -20, opacity: 0 }}
-            className="bg-red-50/50 border-2 border-red-100 rounded-2xl p-4 flex items-center justify-between"
+            className="bg-red-500/50 border-2 border-red-100 rounded-2xl p-4 flex items-center justify-between"
           >
             <div className="flex items-center gap-4">
               <div className="p-2 bg-red-100 text-red-600 rounded-lg">
@@ -649,7 +649,7 @@ const HistoryView: React.FC = () => {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setSelectedIds([])}
-                className="text-gray-500 font-bold text-xs hover:text-gray-800 transition-colors"
+                className="text-mut font-bold text-xs hover:text-ink transition-colors"
               >
                 Clear Selection
               </button>
@@ -667,26 +667,26 @@ const HistoryView: React.FC = () => {
       </AnimatePresence>
 
       {/* Main Content Area */}
-      <div className="glass-card bg-white/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white overflow-hidden">
+      <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="bg-gray-50/30 text-left">
+              <tr className="bg-surface-3/30 text-left">
                 <th className="px-8 py-6 w-16">
                   <button
                     onClick={toggleSelectAll}
-                    className="p-2 hover:bg-white rounded-lg transition-all text-gray-400 hover:text-wa-teal"
+                    className="p-2 hover:bg-surface-2 rounded-lg transition-all text-mut hover:text-wa-teal"
                   >
                     {selectedIds.length === logs.length && logs.length > 0 ? <CheckSquare size={20} className="text-wa-teal" /> : <Square size={20} />}
                   </button>
                 </th>
-                <th className="px-4 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Recipient</th>
-                <th className="px-8 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Message Memory</th>
-                <th className="px-8 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Temporal Log</th>
-                <th className="px-8 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Verification</th>
+                <th className="px-4 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Recipient</th>
+                <th className="px-8 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Message Memory</th>
+                <th className="px-8 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Temporal Log</th>
+                <th className="px-8 py-6 text-[10px] font-black text-mut uppercase tracking-widest text-right">Verification</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50 italic font-medium">
+            <tbody className="divide-y divide-line/40 italic font-medium">
               <AnimatePresence mode="popLayout">
                 {loading ? (
                   <tr>
@@ -705,12 +705,12 @@ const HistoryView: React.FC = () => {
                   >
                     <td colSpan={5} className="px-8 py-32 text-center">
                       <div className="flex flex-col items-center gap-6 group">
-                        <div className="p-8 bg-gray-50 rounded-[2.5rem] text-gray-200 group-hover:scale-110 group-hover:text-gray-300 transition-all duration-700">
+                        <div className="p-8 bg-surface-3 rounded-[2.5rem] text-gray-200 group-hover:scale-110 group-hover:text-mut/70 transition-all duration-700">
                           <XCircle size={64} strokeWidth={1.5} />
                         </div>
                         <div className="space-y-1">
-                          <p className="text-gray-800 font-black text-lg">No records matched your search</p>
-                          <p className="text-gray-400 text-sm">Try adjusting your filters or search keywords</p>
+                          <p className="text-ink font-black text-lg">No records matched your search</p>
+                          <p className="text-mut text-sm">Try adjusting your filters or search keywords</p>
                         </div>
                       </div>
                     </td>
@@ -725,7 +725,7 @@ const HistoryView: React.FC = () => {
                       animate="visible"
                       exit={{ opacity: 0, x: 20 }}
                       onClick={() => setSelectedLogForSidebar(log)}
-                      className={`transition-all group cursor-pointer ${selectedIds.includes(log.id) ? 'bg-wa-teal/[0.03]' : 'hover:bg-gray-50/50'} ${selectedLogForSidebar?.id === log.id ? 'bg-wa-teal/5' : ''}`}
+                      className={`transition-all group cursor-pointer ${selectedIds.includes(log.id) ? 'bg-wa-teal/[0.03]' : 'hover:bg-surface-3/50'} ${selectedLogForSidebar?.id === log.id ? 'bg-wa-teal/5' : ''}`}
                     >
                       <td className="px-8 py-6">
                         <button
@@ -733,7 +733,7 @@ const HistoryView: React.FC = () => {
                             e.stopPropagation();
                             toggleSelect(log.id);
                           }}
-                          className={`p-2 rounded-lg transition-all ${selectedIds.includes(log.id) ? 'text-wa-teal' : 'text-gray-200 group-hover:text-gray-300'}`}
+                          className={`p-2 rounded-lg transition-all ${selectedIds.includes(log.id) ? 'text-wa-teal' : 'text-gray-200 group-hover:text-mut/70'}`}
                         >
                           {selectedIds.includes(log.id) ? <CheckSquare size={18} /> : <Square size={18} />}
                         </button>
@@ -741,12 +741,12 @@ const HistoryView: React.FC = () => {
 
                       <td className="px-4 py-6">
                         <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center text-gray-400 group-hover:text-wa-teal group-hover:scale-110 transition-all duration-500 shadow-sm">
+                          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center text-mut group-hover:text-wa-teal group-hover:scale-110 transition-all duration-500 shadow-sm">
                             <Smartphone size={20} />
                           </div>
                           <div className="min-w-[120px]">
-                            <p className="text-sm font-black text-gray-800 leading-none mb-1.5">{log.contactName || 'Anonymous'}</p>
-                            <p className="text-[10px] text-gray-400 font-bold tracking-widest">{log.phone}</p>
+                            <p className="text-sm font-black text-ink leading-none mb-1.5">{log.contactName || 'Anonymous'}</p>
+                            <p className="text-[10px] text-mut font-bold tracking-widest">{log.phone}</p>
                           </div>
                         </div>
                       </td>
@@ -763,13 +763,13 @@ const HistoryView: React.FC = () => {
                           })() : log.mediaType === 'location' ? (() => {
                             const meta = log.metadata ? (typeof log.metadata === 'string' ? JSON.parse(log.metadata) : log.metadata) : {};
                             return (
-                              <div className="flex items-center gap-3 text-blue-600 font-black text-xs bg-blue-50 p-3 rounded-2xl border border-blue-100 shadow-sm">
+                              <div className="flex items-center gap-3 text-blue-600 font-black text-xs bg-sky-500/10 p-3 rounded-2xl border border-blue-100 shadow-sm">
                                 <MapPin size={16} /> Location: {(meta.name && meta.name !== 'Location') ? meta.name : `${meta.lat}, ${meta.lng}`}
                               </div>
                             );
                           })() : (
-                            <p className="text-sm text-gray-600 line-clamp-2 leading-relaxed font-medium">
-                              {log.content || <span className="text-gray-300 italic">No text content</span>}
+                            <p className="text-sm text-ink/80 line-clamp-2 leading-relaxed font-medium">
+                              {log.content || <span className="text-mut/70 italic">No text content</span>}
                             </p>
                           )}
                         </div>
@@ -777,12 +777,12 @@ const HistoryView: React.FC = () => {
 
                       <td className="px-8 py-6">
                         <div className="flex flex-col gap-1.5">
-                          <div className="flex items-center gap-2 text-xs font-black text-gray-700">
+                          <div className="flex items-center gap-2 text-xs font-black text-ink/90">
                             <Calendar size={13} className="text-wa-teal" />
                             {formatDate(log.timestamp)}
                           </div>
-                          <div className="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em]">
-                            <Clock size={11} className="text-gray-300" />
+                          <div className="flex items-center gap-2 text-[10px] font-bold text-mut uppercase tracking-[0.15em]">
+                            <Clock size={11} className="text-mut/70" />
                             {formatTime(log.timestamp)}
                           </div>
                         </div>
@@ -795,15 +795,15 @@ const HistoryView: React.FC = () => {
                               e.stopPropagation();
                               handleDeleteMessage(log);
                             }}
-                            className="p-2.5 bg-white hover:bg-red-50 text-gray-300 hover:text-red-500 rounded-xl transition-all opacity-0 group-hover:opacity-100 shadow-sm border border-gray-100 hover:border-red-100"
+                            className="p-2.5 bg-surface-2 hover:bg-red-500/10 text-mut/70 hover:text-red-500 rounded-xl transition-all opacity-0 group-hover:opacity-100 shadow-sm border border-line hover:border-red-100"
                             title="Delete Record"
                           >
                             <Trash2 size={16} />
                           </button>
 
-                          <div className={`flex items-center gap-3 px-5 py-2.5 rounded-full border-2 transition-all ${log.status === 'read' ? 'bg-emerald-50 text-emerald-600 border-emerald-100/50' :
-                            log.status === 'error' || log.status?.includes('error') ? 'bg-rose-50 text-rose-600 border-rose-100/50' :
-                              'bg-gray-50 text-gray-500 border-gray-100/50'
+                          <div className={`flex items-center gap-3 px-5 py-2.5 rounded-full border-2 transition-all ${log.status === 'read' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-100/50' :
+                            log.status === 'error' || log.status?.includes('error') ? 'bg-rose-500/10 text-rose-600 border-rose-100/50' :
+                              'bg-surface-3 text-mut border-line/50'
                             }`}>
                             <span className="text-[10px] font-black uppercase tracking-[0.2em]">
                               {log.status === 'read' ? 'Read' :
@@ -831,9 +831,9 @@ const HistoryView: React.FC = () => {
 
         {/* Dynamic Pagination Overlay */}
         {!loading && total > 0 && (
-          <div className="bg-gray-50/50 p-6 flex flex-col md:flex-row items-center justify-between gap-6 border-t border-gray-100">
+          <div className="bg-surface-3/50 p-6 flex flex-col md:flex-row items-center justify-between gap-6 border-t border-line">
             <div className="flex items-center gap-4">
-              <span className="text-xs font-black text-gray-400 uppercase tracking-widest">
+              <span className="text-xs font-black text-mut uppercase tracking-widest">
                 Displaying {((page - 1) * limit) + 1} - {Math.min(page * limit, total)} of {total} records
               </span>
             </div>
@@ -842,7 +842,7 @@ const HistoryView: React.FC = () => {
               <button
                 disabled={page === 1}
                 onClick={() => setPage(page - 1)}
-                className="p-3 bg-white border-2 border-gray-100 rounded-2xl text-gray-800 disabled:opacity-30 hover:border-wa-teal transition-all shadow-sm"
+                className="p-3 bg-surface-2 border-2 border-line rounded-2xl text-ink disabled:opacity-30 hover:border-wa-teal transition-all shadow-sm"
               >
                 <ChevronLeft size={20} />
               </button>
@@ -855,20 +855,20 @@ const HistoryView: React.FC = () => {
                       <button
                         key={p}
                         onClick={() => setPage(p)}
-                        className={`w-10 h-10 rounded-xl font-bold text-xs transition-all ${page === p ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-gray-400 hover:text-wa-teal hover:bg-wa-teal/5'}`}
+                        className={`w-10 h-10 rounded-xl font-bold text-xs transition-all ${page === p ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-mut hover:text-wa-teal hover:bg-wa-teal/5'}`}
                       >
                         {p}
                       </button>
                     );
                   }
-                  if (p === page - 3 || p === page + 3) return <span key={p} className="text-gray-300">...</span>;
+                  if (p === page - 3 || p === page + 3) return <span key={p} className="text-mut/70">...</span>;
                   return null;
                 })}
               </div>
               <button
                 disabled={page === totalPages}
                 onClick={() => setPage(page + 1)}
-                className="p-3 bg-white border-2 border-gray-100 rounded-2xl text-gray-800 disabled:opacity-30 hover:border-wa-teal transition-all shadow-sm"
+                className="p-3 bg-surface-2 border-2 border-line rounded-2xl text-ink disabled:opacity-30 hover:border-wa-teal transition-all shadow-sm"
               >
                 <ChevronRight size={20} />
               </button>
@@ -893,17 +893,17 @@ const HistoryView: React.FC = () => {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative w-full max-w-xl h-full bg-white shadow-2xl overflow-hidden flex flex-col"
+              className="relative w-full max-w-xl h-full bg-surface-2 shadow-2xl overflow-hidden flex flex-col"
             >
               {/* Sidebar Header */}
-              <div className="p-8 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50/50 to-white">
+              <div className="p-8 border-b border-line flex items-center justify-between bg-gradient-to-r from-gray-50/50 to-white">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 rounded-2xl bg-wa-teal/10 flex items-center justify-center text-wa-teal shadow-inner">
                     <History size={24} />
                   </div>
                   <div>
-                    <h3 className="text-xl font-black text-gray-800">Contact Journal</h3>
-                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Temporal Metadata Analysis</p>
+                    <h3 className="text-xl font-black text-ink">Contact Journal</h3>
+                    <p className="text-mut text-[10px] font-bold uppercase tracking-widest">Temporal Metadata Analysis</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -915,7 +915,7 @@ const HistoryView: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setSelectedLogForSidebar(null)}
-                    className="p-3 hover:bg-gray-100 rounded-2xl text-gray-400 hover:text-gray-800 transition-all"
+                    className="p-3 hover:bg-surface-3/60 rounded-2xl text-mut hover:text-ink transition-all"
                   >
                     <X size={24} />
                   </button>
@@ -925,15 +925,15 @@ const HistoryView: React.FC = () => {
               {/* Sidebar Content */}
               <div className="flex-1 overflow-y-auto p-8 space-y-8 custom-scrollbar">
                 {/* Contact Quick Info */}
-                <div className="bg-gray-50/50 rounded-[2rem] p-6 border border-gray-100 space-y-6">
+                <div className="bg-surface-3/50 rounded-[2rem] p-6 border border-line space-y-6">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-4">
-                      <div className="w-16 h-16 rounded-[1.5rem] bg-white shadow-sm flex items-center justify-center text-wa-teal text-2xl font-black border border-gray-100">
+                      <div className="w-16 h-16 rounded-[1.5rem] bg-surface-2 shadow-sm flex items-center justify-center text-wa-teal text-2xl font-black border border-line">
                         {selectedLogForSidebar.contactName?.charAt(0) || 'A'}
                       </div>
                       <div>
-                        <h4 className="text-lg font-black text-gray-800 leading-none mb-1">{selectedLogForSidebar.contactName || 'Anonymous'}</h4>
-                        <p className="text-sm font-bold text-gray-400 flex items-center gap-1.5">
+                        <h4 className="text-lg font-black text-ink leading-none mb-1">{selectedLogForSidebar.contactName || 'Anonymous'}</h4>
+                        <p className="text-sm font-bold text-mut flex items-center gap-1.5">
                           <Smartphone size={14} className="text-wa-teal" /> {selectedLogForSidebar.phone}
                         </p>
                       </div>
@@ -955,19 +955,19 @@ const HistoryView: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-                      <div className="flex items-center gap-3 text-gray-400 mb-2">
+                    <div className="bg-surface-2 p-4 rounded-2xl border border-line shadow-sm">
+                      <div className="flex items-center gap-3 text-mut mb-2">
                         <Activity size={16} className="text-emerald-500" />
                         <span className="text-[9px] font-black uppercase tracking-widest">Enagement Level</span>
                       </div>
-                      <p className="text-lg font-black text-gray-800">{journalData?.contact?.engagement_score || 0}%</p>
+                      <p className="text-lg font-black text-ink">{journalData?.contact?.engagement_score || 0}%</p>
                     </div>
-                    <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-                      <div className="flex items-center gap-3 text-gray-400 mb-2">
+                    <div className="bg-surface-2 p-4 rounded-2xl border border-line shadow-sm">
+                      <div className="flex items-center gap-3 text-mut mb-2">
                         <Calendar size={16} className="text-indigo-500" />
                         <span className="text-[9px] font-black uppercase tracking-widest">Last Interaction</span>
                       </div>
-                      <p className="text-lg font-black text-gray-800">
+                      <p className="text-lg font-black text-ink">
                         {selectedLogForSidebar.timestamp ? new Date(selectedLogForSidebar.timestamp).toLocaleDateString() : 'N/A'}
                       </p>
                     </div>
@@ -976,29 +976,29 @@ const HistoryView: React.FC = () => {
 
                 {/* Message Details Section */}
                 <div className="space-y-4">
-                  <h4 className="flex items-center gap-2 text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-2">
+                  <h4 className="flex items-center gap-2 text-[11px] font-black text-mut uppercase tracking-[0.2em] ml-2">
                     <Info size={14} className="text-wa-teal" /> Incident Details
                   </h4>
-                  <div className="bg-white border-2 border-gray-100 rounded-[2rem] p-6 space-y-6 shadow-sm">
+                  <div className="bg-surface-2 border-2 border-line rounded-[2rem] p-6 space-y-6 shadow-sm">
                     <div className="space-y-2">
-                      <label className="text-[9px] font-black text-gray-300 uppercase tracking-widest block">Core Content</label>
-                      <div className="p-5 bg-gray-50 rounded-2xl text-gray-700 text-sm font-medium leading-relaxed italic border border-gray-100">
+                      <label className="text-[9px] font-black text-mut/70 uppercase tracking-widest block">Core Content</label>
+                      <div className="p-5 bg-surface-3 rounded-2xl text-ink/90 text-sm font-medium leading-relaxed italic border border-line">
                         {selectedLogForSidebar.content}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-6 pt-4 border-t border-gray-50">
                       <div>
-                        <label className="text-[9px] font-black text-gray-300 uppercase tracking-widest block mb-2">Media Type</label>
-                        <div className="flex items-center gap-2 text-sm font-bold text-gray-700">
+                        <label className="text-[9px] font-black text-mut/70 uppercase tracking-widest block mb-2">Media Type</label>
+                        <div className="flex items-center gap-2 text-sm font-bold text-ink/90">
                           <FileText size={16} className="text-purple-500" />
                           {selectedLogForSidebar.mediaType || 'Text Only'}
                         </div>
                       </div>
                       <div>
-                        <label className="text-[9px] font-black text-gray-300 uppercase tracking-widest block mb-2">Status</label>
-                        <div className="flex items-center gap-2 text-sm font-bold text-gray-700">
-                          {selectedLogForSidebar.status === 'read' ? <CheckCircle2 size={16} className="text-[#34B7F1]" /> : <Clock size={16} className="text-gray-400" />}
+                        <label className="text-[9px] font-black text-mut/70 uppercase tracking-widest block mb-2">Status</label>
+                        <div className="flex items-center gap-2 text-sm font-bold text-ink/90">
+                          {selectedLogForSidebar.status === 'read' ? <CheckCircle2 size={16} className="text-[#34B7F1]" /> : <Clock size={16} className="text-mut" />}
                           <span className="capitalize">{selectedLogForSidebar.status}</span>
                         </div>
                       </div>
@@ -1006,8 +1006,8 @@ const HistoryView: React.FC = () => {
 
                     {selectedLogForSidebar.whatsappId && (
                       <div className="pt-4 border-t border-gray-50">
-                        <label className="text-[9px] font-black text-gray-300 uppercase tracking-widest block mb-2">External Reference ID</label>
-                        <p className="text-[10px] font-mono text-gray-400 break-all bg-gray-50 p-3 rounded-xl border border-gray-100">
+                        <label className="text-[9px] font-black text-mut/70 uppercase tracking-widest block mb-2">External Reference ID</label>
+                        <p className="text-[10px] font-mono text-mut break-all bg-surface-3 p-3 rounded-xl border border-line">
                           {selectedLogForSidebar.whatsappId}
                         </p>
                       </div>
@@ -1018,7 +1018,7 @@ const HistoryView: React.FC = () => {
                 {/* Conversation Timeline */}
                 <div className="space-y-6 pb-12">
                   <div className="flex items-center justify-between ml-2">
-                    <h4 className="flex items-center gap-2 text-[11px] font-black text-gray-400 uppercase tracking-[0.2em]">
+                    <h4 className="flex items-center gap-2 text-[11px] font-black text-mut uppercase tracking-[0.2em]">
                       <MessageSquare size={14} className="text-wa-teal" /> Timeline History
                     </h4>
                     {loadingJournal && <RefreshCcw size={14} className="animate-spin text-wa-teal" />}
@@ -1028,32 +1028,32 @@ const HistoryView: React.FC = () => {
                     {loadingJournal ? (
                       <div className="py-12 flex flex-col items-center gap-3">
                         <div className="w-8 h-8 border-2 border-wa-teal/20 border-t-wa-teal rounded-full animate-spin" />
-                        <p className="text-[10px] font-black text-gray-300 uppercase tracking-widest">Rewinding Time...</p>
+                        <p className="text-[10px] font-black text-mut/70 uppercase tracking-widest">Rewinding Time...</p>
                       </div>
                     ) : !journalData?.history || journalData.history.length === 0 ? (
-                      <div className="p-8 bg-gray-50 rounded-2xl text-center">
-                        <p className="text-sm font-bold text-gray-400 italic">No historical data available</p>
+                      <div className="p-8 bg-surface-3 rounded-2xl text-center">
+                        <p className="text-sm font-bold text-mut italic">No historical data available</p>
                       </div>
                     ) : (
                       journalData.history.map((msg: any, idx: number) => (
                         <div key={idx} className="relative group">
                           <div className={`absolute -left-[30px] top-1 w-3 h-3 rounded-full border-2 border-white shadow-sm z-10 transition-transform group-hover:scale-125 ${msg.type === 'sent' ? 'bg-wa-teal' : 'bg-gray-400'}`} />
-                          <div className={`p-5 rounded-[1.5rem] border shadow-sm transition-all group-hover:shadow-md ${msg.type === 'sent' ? 'bg-white border-wa-teal/10 hover:border-wa-teal/30' : 'bg-gray-50 border-gray-200/50 hover:border-gray-300'}`}>
+                          <div className={`p-5 rounded-[1.5rem] border shadow-sm transition-all group-hover:shadow-md ${msg.type === 'sent' ? 'bg-surface-2 border-wa-teal/10 hover:border-wa-teal/30' : 'bg-surface-3 border-line/50 hover:border-line/70'}`}>
                             <div className="flex justify-between items-start mb-2">
-                              <span className={`text-[9px] font-black uppercase tracking-widest ${msg.type === 'sent' ? 'text-wa-teal' : 'text-gray-400'}`}>
+                              <span className={`text-[9px] font-black uppercase tracking-widest ${msg.type === 'sent' ? 'text-wa-teal' : 'text-mut'}`}>
                                 {msg.type === 'sent' ? 'Dispatched' : 'Received'}
                               </span>
-                              <span className="text-[9px] font-bold text-gray-400">
+                              <span className="text-[9px] font-bold text-mut">
                                 {new Date(msg.timestamp).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
                               </span>
                             </div>
-                            <p className="text-sm text-gray-700 font-medium leading-relaxed">
+                            <p className="text-sm text-ink/90 font-medium leading-relaxed">
                               {msg.text || msg.content}
                             </p>
                             {msg.status && msg.type === 'sent' && (
                               <div className="flex items-center justify-end gap-1 mt-2">
-                                {msg.status === 'read' ? <CheckCircle2 size={12} className="text-[#34B7F1]" /> : <CheckCircle2 size={12} className="text-gray-300" />}
-                                <span className="text-[8px] font-black uppercase text-gray-300 tracking-tighter">{msg.status}</span>
+                                {msg.status === 'read' ? <CheckCircle2 size={12} className="text-[#34B7F1]" /> : <CheckCircle2 size={12} className="text-mut/70" />}
+                                <span className="text-[8px] font-black uppercase text-mut/70 tracking-tighter">{msg.status}</span>
                               </div>
                             )}
                           </div>
@@ -1065,7 +1065,7 @@ const HistoryView: React.FC = () => {
               </div>
 
               {/* Sidebar Footer */}
-              <div className="p-8 border-t border-gray-100 bg-gray-50/30">
+              <div className="p-8 border-t border-line bg-surface-3/30">
                 <button
                   onClick={() => setSelectedLogForSidebar(null)}
                   className="w-full py-4 bg-gray-900 text-white rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl hover:bg-black transition-all flex items-center justify-center gap-3"

@@ -153,7 +153,7 @@ const SuppliersView: React.FC = () => {
                     <h1 className="text-4xl font-black tracking-tight mb-2 flex items-center gap-4">
                         Suppliers & Ledger <Truck className="text-wa-teal" />
                     </h1>
-                    <p className="text-gray-400 font-medium max-w-md">Manage accounts payable, track buying history, and coordinate payments.</p>
+                    <p className="text-mut font-medium max-w-md">Manage accounts payable, track buying history, and coordinate payments.</p>
                     
                     <button 
                         onClick={() => setIsAddModalOpen(true)}
@@ -165,9 +165,9 @@ const SuppliersView: React.FC = () => {
                 
                 <div className="flex gap-4 relative z-10">
                    {/* Summary Quick Stats in Header */}
-                   <div className="bg-white/5 border border-white/10 p-5 rounded-3xl backdrop-blur-xl">
+                   <div className="bg-surface-2/5 border border-white/10 p-5 rounded-3xl backdrop-blur-xl">
                         <p className="text-[10px] font-black text-wa-teal uppercase tracking-widest mb-1">Total Outstanding</p>
-                        <p className="text-2xl font-black">{totalStats.debt.toLocaleString()} <span className="text-xs text-gray-500">Tk</span></p>
+                        <p className="text-2xl font-black">{totalStats.debt.toLocaleString()} <span className="text-xs text-mut">Tk</span></p>
                    </div>
                 </div>
 
@@ -177,8 +177,8 @@ const SuppliersView: React.FC = () => {
             <div className="grid grid-cols-12 gap-8">
                 {/* Supplier List */}
                 <div className="col-span-12 lg:col-span-5 space-y-6">
-                    <div className="bg-white p-6 rounded-[2.5rem] shadow-sm border border-gray-100 flex items-center gap-4">
-                        <Search className="text-gray-400" size={20} />
+                    <div className="bg-surface-2 p-6 rounded-[2.5rem] shadow-sm border border-line flex items-center gap-4">
+                        <Search className="text-mut" size={20} />
                         <input 
                             type="text" 
                             placeholder="Find supplier by name or phone..."
@@ -198,16 +198,16 @@ const SuppliersView: React.FC = () => {
                                 className={`w-full text-left p-6 rounded-[2rem] border transition-all flex items-center justify-between group ${
                                     selectedSupplier?.id === s.id 
                                     ? 'bg-gray-900 border-gray-900 text-white shadow-xl shadow-gray-200' 
-                                    : 'bg-white border-gray-100 hover:border-wa-teal/30 hover:shadow-lg'
+                                    : 'bg-surface-2 border-line hover:border-wa-teal/30 hover:shadow-lg'
                                 }`}
                             >
                                 <div className="flex items-center gap-4">
-                                    <div className={`p-3 rounded-2xl ${selectedSupplier?.id === s.id ? 'bg-wa-teal text-white' : 'bg-gray-50 text-gray-400 group-hover:bg-wa-teal/10 group-hover:text-wa-teal'}`}>
+                                    <div className={`p-3 rounded-2xl ${selectedSupplier?.id === s.id ? 'bg-wa-teal text-white' : 'bg-surface-3 text-mut group-hover:bg-wa-teal/10 group-hover:text-wa-teal'}`}>
                                         <Truck size={20} />
                                     </div>
                                     <div>
                                         <p className="font-black text-[14px]">{s.name}</p>
-                                        <p className={`text-[10px] ${selectedSupplier?.id === s.id ? 'text-gray-400' : 'text-gray-500'}`}>{s.phone || 'No phone'}</p>
+                                        <p className={`text-[10px] ${selectedSupplier?.id === s.id ? 'text-mut' : 'text-mut'}`}>{s.phone || 'No phone'}</p>
                                     </div>
                                 </div>
                                 <div className="text-right">
@@ -233,12 +233,12 @@ const SuppliersView: React.FC = () => {
                                 className="space-y-6"
                             >
                                 {/* Active Supplier Card */}
-                                <div className="bg-white p-8 rounded-[3rem] shadow-xl shadow-gray-100 border border-gray-100 relative overflow-hidden">
+                                <div className="bg-surface-2 p-8 rounded-[3rem] shadow-xl shadow-gray-100 border border-line relative overflow-hidden">
                                      <div className="flex justify-between items-start relative z-10">
                                          <div>
                                             <span className="bg-wa-teal/10 text-wa-teal px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest mb-4 inline-block">Active Ledger</span>
-                                            <h2 className="text-3xl font-black text-gray-900">{selectedSupplier.name}</h2>
-                                            <p className="text-gray-500 text-sm mt-1">{selectedSupplier.address || 'No address registered'}</p>
+                                            <h2 className="text-3xl font-black text-ink">{selectedSupplier.name}</h2>
+                                            <p className="text-mut text-sm mt-1">{selectedSupplier.address || 'No address registered'}</p>
                                          </div>
                                          <button 
                                             onClick={() => setIsPaymentModalOpen(true)}
@@ -249,11 +249,11 @@ const SuppliersView: React.FC = () => {
                                      </div>
 
                                      <div className="grid grid-cols-2 gap-4 mt-8">
-                                         <div className="bg-gray-50 p-6 rounded-[2rem]">
-                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Total Liability</p>
-                                            <p className="text-2xl font-black text-gray-900">{selectedSupplier.total_purchased.toLocaleString()} <span className="text-xs">Tk</span></p>
+                                         <div className="bg-surface-3 p-6 rounded-[2rem]">
+                                            <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-2">Total Liability</p>
+                                            <p className="text-2xl font-black text-ink">{selectedSupplier.total_purchased.toLocaleString()} <span className="text-xs">Tk</span></p>
                                          </div>
-                                         <div className="bg-emerald-50 p-6 rounded-[2rem]">
+                                         <div className="bg-emerald-500/10 p-6 rounded-[2rem]">
                                             <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-2">Total Paid</p>
                                             <p className="text-2xl font-black text-emerald-700">{selectedSupplier.total_paid.toLocaleString()} <span className="text-xs">Tk</span></p>
                                          </div>
@@ -261,9 +261,9 @@ const SuppliersView: React.FC = () => {
                                 </div>
 
                                 {/* Transaction List */}
-                                <div className="bg-white rounded-[3rem] border border-gray-100 overflow-hidden">
-                                    <div className="p-8 border-b border-gray-100 flex justify-between items-center">
-                                        <h3 className="font-black text-gray-900 flex items-center gap-3"><ReceiptText size={20} className="text-wa-teal" /> Transaction History</h3>
+                                <div className="bg-surface-2 rounded-[3rem] border border-line overflow-hidden">
+                                    <div className="p-8 border-b border-line flex justify-between items-center">
+                                        <h3 className="font-black text-ink flex items-center gap-3"><ReceiptText size={20} className="text-wa-teal" /> Transaction History</h3>
                                         <div className="flex gap-2">
                                             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white shadow-sm"></span>
                                             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white shadow-sm"></span>
@@ -271,28 +271,28 @@ const SuppliersView: React.FC = () => {
                                     </div>
                                     <div className="max-h-[500px] overflow-y-auto">
                                         {ledger.length === 0 ? (
-                                            <div className="p-12 text-center text-gray-400 font-medium">No transactions found for this supplier.</div>
+                                            <div className="p-12 text-center text-mut font-medium">No transactions found for this supplier.</div>
                                         ) : (
                                             <table className="w-full">
-                                                <thead className="bg-gray-50 text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                                <thead className="bg-surface-3 text-[10px] font-black text-mut uppercase tracking-widest">
                                                     <tr>
                                                         <th className="px-8 py-4 text-left">Date</th>
                                                         <th className="px-8 py-4 text-left">Ref / Note</th>
                                                         <th className="px-8 py-4 text-right">Amount</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody className="divide-y divide-gray-50">
+                                                <tbody className="divide-y divide-line/40">
                                                     {ledger.map(entry => {
                                                         const isBatch = entry.type === 'purchase' && entry.reference_id;
                                                         return (
                                                             <tr 
                                                                 key={entry.id} 
                                                                 onClick={() => { if (isBatch) setManifestBatchId(entry.reference_id); }}
-                                                                className={`transition-colors ${isBatch ? 'cursor-pointer hover:bg-purple-50 group/row' : 'hover:bg-gray-50/50'}`}
+                                                                className={`transition-colors ${isBatch ? 'cursor-pointer hover:bg-violet-500/10 group/row' : 'hover:bg-surface-3/50'}`}
                                                             >
                                                                 <td className="px-8 py-6">
-                                                                    <p className="text-xs font-black text-gray-900">{new Date(entry.date).toLocaleDateString()}</p>
-                                                                    <p className="text-[9px] text-gray-400 font-bold uppercase">{new Date(entry.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                                                                    <p className="text-xs font-black text-ink">{new Date(entry.date).toLocaleDateString()}</p>
+                                                                    <p className="text-[9px] text-mut font-bold uppercase">{new Date(entry.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                                                                 </td>
                                                                 <td className="px-8 py-6">
                                                                     <div className="flex items-center gap-3">
@@ -303,10 +303,10 @@ const SuppliersView: React.FC = () => {
                                                                         )}
                                                                         <div className="flex flex-col">
                                                                             <div className="flex items-center gap-2">
-                                                                                <p className="text-[11px] font-black text-gray-800">{entry.note}</p>
+                                                                                <p className="text-[11px] font-black text-ink">{entry.note}</p>
                                                                                 {isBatch && <span className="text-[8px] font-black bg-purple-100 text-purple-600 px-1.5 py-0.5 rounded-md uppercase tracking-tighter opacity-0 group-hover/row:opacity-100 transition-opacity">View Details</span>}
                                                                             </div>
-                                                                            <p className="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">REF: {entry.reference_id}</p>
+                                                                            <p className="text-[9px] text-mut font-bold uppercase tracking-tighter">REF: {entry.reference_id}</p>
                                                                         </div>
                                                                     </div>
                                                                 </td>
@@ -325,12 +325,12 @@ const SuppliersView: React.FC = () => {
                                 </div>
                             </motion.div>
                         ) : (
-                            <div className="h-full flex flex-col items-center justify-center bg-gray-50/50 rounded-[4rem] border-2 border-dashed border-gray-200 p-12 text-center">
-                                <div className="bg-white p-6 rounded-[2rem] shadow-xl shadow-gray-200/50 mb-6">
+                            <div className="h-full flex flex-col items-center justify-center bg-surface-3/50 rounded-[4rem] border-2 border-dashed border-line p-12 text-center">
+                                <div className="bg-surface-2 p-6 rounded-[2rem] shadow-xl shadow-gray-200/50 mb-6">
                                     <Truck size={48} className="text-gray-200" />
                                 </div>
-                                <h3 className="text-xl font-black text-gray-400">Select a supplier to view history</h3>
-                                <p className="text-gray-400 text-sm max-w-[280px] mt-2 font-medium">Click on a supplier from the list to see their detailed transaction logs.</p>
+                                <h3 className="text-xl font-black text-mut">Select a supplier to view history</h3>
+                                <p className="text-mut text-sm max-w-[280px] mt-2 font-medium">Click on a supplier from the list to see their detailed transaction logs.</p>
                             </div>
                         )}
                     </AnimatePresence>
@@ -352,36 +352,36 @@ const SuppliersView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.95, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                            className="bg-white w-full max-w-lg rounded-[3rem] shadow-2xl relative z-10 overflow-hidden"
+                            className="bg-surface-2 w-full max-w-lg rounded-[3rem] shadow-2xl relative z-10 overflow-hidden"
                         >
-                            <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+                            <div className="p-8 border-b border-line flex justify-between items-center bg-surface-3/50">
                                 <div className="flex items-center gap-3">
                                     <div className="bg-wa-teal p-3 rounded-2xl text-white">
                                         <HandCoins size={20} />
                                     </div>
                                     <div>
-                                        <h3 className="font-black text-gray-900">Record Payment</h3>
+                                        <h3 className="font-black text-ink">Record Payment</h3>
                                         <p className="text-[10px] font-black text-wa-teal uppercase tracking-widest">Clearing Debt For: {selectedSupplier?.name}</p>
                                     </div>
                                 </div>
-                                <button onClick={() => setIsPaymentModalOpen(false)} className="p-3 hover:bg-gray-100 rounded-2xl text-gray-400 transition-all">
+                                <button onClick={() => setIsPaymentModalOpen(false)} className="p-3 hover:bg-surface-3/60 rounded-2xl text-mut transition-all">
                                     <X size={20} />
                                 </button>
                             </div>
 
                             <div className="p-10 space-y-6">
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2">Allocate Payment To</label>
-                                    <div className="grid grid-cols-2 gap-2 bg-gray-50 p-1 rounded-2xl border border-gray-100">
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2">Allocate Payment To</label>
+                                    <div className="grid grid-cols-2 gap-2 bg-surface-3 p-1 rounded-2xl border border-line">
                                         <button 
                                             onClick={() => { setSelectedBatchId(null); setPaymentData({ ...paymentData, amount: '' }); }}
-                                            className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${!selectedBatchId ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                                            className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${!selectedBatchId ? 'bg-surface-2 text-ink shadow-sm' : 'text-mut hover:text-ink/80'}`}
                                         >
                                             General Balance
                                         </button>
                                         <button 
                                             onClick={() => { if (pendingBatches.length > 0) setSelectedBatchId(pendingBatches[0].reference_id); }}
-                                            className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${selectedBatchId ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                                            className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${selectedBatchId ? 'bg-surface-2 text-purple-600 shadow-sm' : 'text-mut hover:text-ink/80'}`}
                                         >
                                             Specific Batch
                                         </button>
@@ -397,7 +397,7 @@ const SuppliersView: React.FC = () => {
                                                     const batch = pendingBatches.find(b => b.reference_id === batchId);
                                                     if (batch) setPaymentData({ ...paymentData, amount: batch.balance.toString() });
                                                 }}
-                                                className="w-full px-5 py-4 bg-purple-50 border border-purple-100 rounded-2xl text-xs font-black text-purple-700 outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
+                                                className="w-full px-5 py-4 bg-violet-500/10 border border-purple-100 rounded-2xl text-xs font-black text-purple-700 outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
                                             >
                                                 {pendingBatches.map(batch => (
                                                     <option key={batch.reference_id} value={batch.reference_id}>
@@ -413,40 +413,40 @@ const SuppliersView: React.FC = () => {
                                 </div>
 
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2">Amount to Pay (Tk)</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2">Amount to Pay (Tk)</label>
                                     <div className="relative group">
-                                        <Wallet className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-wa-teal transition-colors" size={20} />
+                                        <Wallet className="absolute left-6 top-1/2 -translate-y-1/2 text-mut/70 group-focus-within:text-wa-teal transition-colors" size={20} />
                                         <input 
                                             type="number" 
                                             placeholder="Enter amount..."
                                             value={paymentData.amount}
                                             onChange={e => setPaymentData({ ...paymentData, amount: e.target.value })}
-                                            className="w-full pl-16 pr-8 py-5 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-2xl font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-gray-200"
+                                            className="w-full pl-16 pr-8 py-5 bg-surface-3 border border-line rounded-[1.5rem] text-2xl font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-gray-200"
                                         />
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2 text-center">Payment Date</label>
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2 text-center">Payment Date</label>
                                         <div className="relative group">
-                                            <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-300 pointer-events-none" size={18} />
+                                            <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-mut/70 pointer-events-none" size={18} />
                                             <input 
                                                 type="date" 
                                                 value={paymentData.date}
                                                 onChange={e => setPaymentData({ ...paymentData, date: e.target.value })}
-                                                className="w-full pl-14 pr-6 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                                className="w-full pl-14 pr-6 py-4 bg-surface-3 border border-line rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                             />
                                         </div>
                                     </div>
                                     <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2 text-center">Reference / Note</label>
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2 text-center">Reference / Note</label>
                                         <input 
                                             type="text" 
                                             placeholder="Method, Bank, etc."
                                             value={paymentData.note}
                                             onChange={e => setPaymentData({ ...paymentData, note: e.target.value })}
-                                            className="w-full px-6 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                            className="w-full px-6 py-4 bg-surface-3 border border-line rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                         />
                                     </div>
                                 </div>
@@ -479,53 +479,53 @@ const SuppliersView: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.95, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                            className="bg-white w-full max-w-lg rounded-[3rem] shadow-2xl relative z-10 overflow-hidden"
+                            className="bg-surface-2 w-full max-w-lg rounded-[3rem] shadow-2xl relative z-10 overflow-hidden"
                         >
-                            <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+                            <div className="p-8 border-b border-line flex justify-between items-center bg-surface-3/50">
                                 <div className="flex items-center gap-3">
                                     <div className="bg-wa-teal p-3 rounded-2xl text-white">
                                         <Truck size={20} />
                                     </div>
                                     <div>
-                                        <h3 className="font-black text-gray-900">Register Supplier</h3>
+                                        <h3 className="font-black text-ink">Register Supplier</h3>
                                         <p className="text-[10px] font-black text-wa-teal uppercase tracking-widest">Add new wholesaler or factory profile</p>
                                     </div>
                                 </div>
-                                <button onClick={() => setIsAddModalOpen(false)} className="p-3 hover:bg-gray-100 rounded-2xl text-gray-400 transition-all">
+                                <button onClick={() => setIsAddModalOpen(false)} className="p-3 hover:bg-surface-3/60 rounded-2xl text-mut transition-all">
                                     <X size={20} />
                                 </button>
                             </div>
 
                             <div className="p-10 space-y-6">
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2">Supplier Name *</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2">Supplier Name *</label>
                                     <input 
                                         type="text" 
                                         placeholder="E.g. Green Textile Ltd."
                                         value={newSupplierData.name}
                                         onChange={e => setNewSupplierData({ ...newSupplierData, name: e.target.value })}
-                                        className="w-full px-6 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                        className="w-full px-6 py-4 bg-surface-3 border border-line rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                     />
                                 </div>
 
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2">Phone Number</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2">Phone Number</label>
                                     <input 
                                         type="text" 
                                         placeholder="017xxxxxxxx"
                                         value={newSupplierData.phone}
                                         onChange={e => setNewSupplierData({ ...newSupplierData, phone: e.target.value })}
-                                        className="w-full px-6 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                        className="w-full px-6 py-4 bg-surface-3 border border-line rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                     />
                                 </div>
 
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2">Full Address</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2">Full Address</label>
                                     <textarea 
                                         placeholder="Market, Shop No, City..."
                                         value={newSupplierData.address}
                                         onChange={e => setNewSupplierData({ ...newSupplierData, address: e.target.value })}
-                                        className="w-full px-6 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all min-h-[100px] resize-none"
+                                        className="w-full px-6 py-4 bg-surface-3 border border-line rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all min-h-[100px] resize-none"
                                     />
                                 </div>
 

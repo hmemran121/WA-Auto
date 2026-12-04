@@ -28,38 +28,38 @@ const ALERT_THEMES = {
     success: {
         icon: CheckCircle2,
         iconColor: 'text-emerald-500',
-        bg: 'bg-white',
+        bg: 'bg-surface-2',
         border: 'border-l-4 border-emerald-400',
         title: 'Success',
         progressColor: 'bg-emerald-400',
-        iconBg: 'bg-emerald-50',
+        iconBg: 'bg-emerald-500/10',
     },
     error: {
         icon: XCircle,
         iconColor: 'text-red-500',
-        bg: 'bg-white',
+        bg: 'bg-surface-2',
         border: 'border-l-4 border-red-400',
         title: 'Error',
         progressColor: 'bg-red-400',
-        iconBg: 'bg-red-50',
+        iconBg: 'bg-red-500/10',
     },
     warning: {
         icon: AlertTriangle,
         iconColor: 'text-amber-500',
-        bg: 'bg-white',
+        bg: 'bg-surface-2',
         border: 'border-l-4 border-amber-400',
         title: 'Warning',
         progressColor: 'bg-amber-400',
-        iconBg: 'bg-amber-50',
+        iconBg: 'bg-amber-500/10',
     },
     info: {
         icon: Info,
         iconColor: 'text-teal-500',
-        bg: 'bg-white',
+        bg: 'bg-surface-2',
         border: 'border-l-4 border-teal-400',
         title: 'Information',
         progressColor: 'bg-teal-400',
-        iconBg: 'bg-teal-50',
+        iconBg: 'bg-emerald-500/10',
     },
 };
 
@@ -107,17 +107,17 @@ const AlertModal: React.FC<AlertModalProps> = ({
 
                         {/* Text */}
                         <div className="flex-1 min-w-0">
-                            <p className="font-black text-gray-900 text-sm mb-0.5">{displayTitle}</p>
-                            <p className="text-xs text-gray-500 font-medium leading-relaxed break-words">{message}</p>
+                            <p className="font-black text-ink text-sm mb-0.5">{displayTitle}</p>
+                            <p className="text-xs text-mut font-medium leading-relaxed break-words">{message}</p>
                         </div>
 
                         {/* Close button */}
                         <button
                             onClick={onClose}
-                            className="flex-shrink-0 w-7 h-7 flex items-center justify-center hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors -mt-0.5 -mr-0.5"
+                            className="flex-shrink-0 w-7 h-7 flex items-center justify-center hover:bg-surface-3/60 active:bg-surface-3/40 rounded-lg transition-colors -mt-0.5 -mr-0.5"
                             aria-label="Close notification"
                         >
-                            <X size={14} className="text-gray-400" />
+                            <X size={14} className="text-mut" />
                         </button>
                     </div>
 

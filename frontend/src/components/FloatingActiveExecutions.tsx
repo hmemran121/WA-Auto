@@ -99,21 +99,21 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
                         initial={{ opacity: 0, y: 20, scale: 0.95 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                        className="mb-4 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden pointer-events-auto"
+                        className="mb-4 w-80 bg-surface-2 rounded-2xl shadow-2xl border border-line overflow-hidden pointer-events-auto"
                     >
                         <div className="bg-wa-teal p-4 text-white flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <Activity size={18} />
                                 <span className="font-bold">Active Background Tasks</span>
                             </div>
-                            <span className="bg-white/20 px-2 py-0.5 rounded text-[10px] font-bold">
+                            <span className="bg-surface-2/20 px-2 py-0.5 rounded text-[10px] font-bold">
                                 {executions.length} TOTAL
                             </span>
                         </div>
 
-                        <div className="max-h-96 overflow-y-auto p-2 space-y-2 bg-gray-50/50">
+                        <div className="max-h-96 overflow-y-auto p-2 space-y-2 bg-surface-3/50">
                             {executions.map((exe) => (
-                                <div key={exe.id} className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm space-y-2">
+                                <div key={exe.id} className="bg-surface-2 p-3 rounded-xl border border-line shadow-sm space-y-2">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 shrink-0">
                                             {exe.status === 'running' ? (
@@ -124,21 +124,21 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
                                             ) : (
                                                 <Clock size={14} className="text-amber-500" />
                                             )}
-                                            <span className="text-xs font-bold text-gray-700 truncate max-w-[120px]">
+                                            <span className="text-xs font-bold text-ink/90 truncate max-w-[120px]">
                                                 {exe.id.replace('instant_campaign_', 'Campaign #')}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1">
                                             <button
                                                 onClick={() => handleToggleStatus(exe)}
-                                                className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 transition-all"
+                                                className="p-1.5 hover:bg-surface-3/60 rounded-lg text-mut transition-all"
                                                 title={exe.status === 'running' ? 'Pause' : 'Resume'}
                                             >
                                                 {exe.status === 'running' ? <Pause size={14} /> : <Play size={14} />}
                                             </button>
                                             <button
                                                 onClick={() => handleCancel(exe.id)}
-                                                className="p-1.5 hover:bg-red-50 text-red-400 hover:text-red-500 rounded-lg transition-all"
+                                                className="p-1.5 hover:bg-red-500/10 text-red-400 hover:text-red-500 rounded-lg transition-all"
                                                 title="Cancel"
                                             >
                                                 <X size={14} />
@@ -147,18 +147,18 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
                                     </div>
 
                                     <div className="space-y-1">
-                                        <div className="flex justify-between text-[10px] font-bold text-gray-400">
+                                        <div className="flex justify-between text-[10px] font-bold text-mut">
                                             <span>PROGRESS</span>
                                             <span>{Math.round((exe.current_index / exe.total_count) * 100)}%</span>
                                         </div>
-                                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                        <div className="h-1.5 bg-surface-3/60 rounded-full overflow-hidden">
                                             <motion.div
                                                 initial={{ width: 0 }}
                                                 animate={{ width: `${(exe.current_index / exe.total_count) * 100}%` }}
                                                 className={`h-full ${exe.status === 'running' ? 'bg-wa-teal' : 'bg-amber-400'}`}
                                             />
                                         </div>
-                                        <div className="flex justify-between text-[9px] text-gray-400">
+                                        <div className="flex justify-between text-[9px] text-mut">
                                             <span>{exe.current_index} / {exe.total_count} sent</span>
                                             <span className="font-bold text-wa-teal">
                                                 {exe.status_detail === 'batch_break' ? '☕ Break' :
@@ -180,19 +180,19 @@ const FloatingActiveExecutions: React.FC<{ socket: any }> = ({ socket }) => {
                 onClick={() => setIsExpanded(!isExpanded)}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="pointer-events-auto bg-white border border-gray-100 shadow-xl rounded-full px-6 py-3 flex items-center gap-3 group hover:border-wa-teal transition-all"
+                className="pointer-events-auto bg-surface-2 border border-line shadow-xl rounded-full px-6 py-3 flex items-center gap-3 group hover:border-wa-teal transition-all"
             >
                 <div className="relative">
                     <Activity size={20} className="text-wa-teal group-hover:scale-110 transition-transform" />
                     <div className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></div>
                 </div>
                 <div className="text-left">
-                    <p className="text-[10px] font-bold text-gray-400 leading-none mb-1">SYSTEM MONITOR</p>
-                    <p className="text-sm font-bold text-gray-700 leading-none">
+                    <p className="text-[10px] font-bold text-mut leading-none mb-1">SYSTEM MONITOR</p>
+                    <p className="text-sm font-bold text-ink/90 leading-none">
                         {executions.filter(e => e.status === 'running').length} Active Tasks
                     </p>
                 </div>
-                {isExpanded ? <ChevronDown size={18} className="text-gray-400" /> : <ChevronUp size={18} className="text-gray-400" />}
+                {isExpanded ? <ChevronDown size={18} className="text-mut" /> : <ChevronUp size={18} className="text-mut" />}
             </motion.button>
         </div>
     );

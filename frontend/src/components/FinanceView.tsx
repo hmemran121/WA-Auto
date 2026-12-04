@@ -234,20 +234,20 @@ export default function FinanceView() {
                                 </div>
                                 <h3 className="text-4xl font-black tracking-tighter">Finance Hub</h3>
                             </div>
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em] ml-1">Enterprise Yield & P&L Oversight</p>
+                            <p className="text-[10px] font-black text-mut uppercase tracking-[0.3em] ml-1">Enterprise Yield & P&L Oversight</p>
                         </div>
 
                         <div className="flex flex-col gap-2">
                              <div className="flex items-center gap-3">
-                                <div className="flex items-center gap-2 bg-white/5 py-1.5 px-3 rounded-full border border-white/10">
+                                <div className="flex items-center gap-2 bg-surface-2/5 py-1.5 px-3 rounded-full border border-white/10">
                                     <Calendar size={10} className="text-purple-400" />
-                                    <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">{startDate}</span>
-                                    <span className="text-[10px] font-black text-gray-600">→</span>
-                                    <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">{endDate}</span>
+                                    <span className="text-[9px] font-black text-mut/70 uppercase tracking-widest">{startDate}</span>
+                                    <span className="text-[10px] font-black text-ink/80">→</span>
+                                    <span className="text-[9px] font-black text-mut/70 uppercase tracking-widest">{endDate}</span>
                                 </div>
                                 <div className="text-[10px] font-bold text-emerald-400/80 uppercase tracking-widest animate-pulse">● System Live</div>
                             </div>
-                            <p className="text-xs font-bold text-gray-400/90 tracking-tight leading-relaxed max-w-sm italic">
+                            <p className="text-xs font-bold text-mut/90 tracking-tight leading-relaxed max-w-sm italic">
                                 "{getHealthInsight()}"
                             </p>
                         </div>
@@ -268,7 +268,7 @@ export default function FinanceView() {
                                 <button 
                                     key={p.id}
                                     onClick={() => handlePeriodChange(p.id)}
-                                    className={`px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${selectedPeriod === p.id ? 'bg-white text-gray-900 shadow-[0_10px_20px_rgba(255,255,255,0.1)]' : 'text-gray-500 hover:text-white hover:bg-white/5'}`}
+                                    className={`px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${selectedPeriod === p.id ? 'bg-surface-2 text-ink shadow-[0_10px_20px_rgba(255,255,255,0.1)]' : 'text-mut hover:text-white hover:bg-surface-2/5'}`}
                                 >
                                     {p.label}
                                 </button>
@@ -277,7 +277,7 @@ export default function FinanceView() {
 
                         <button 
                             onClick={() => setAdding(true)}
-                            className="group relative overflow-hidden bg-gradient-to-r from-white to-white/90 text-gray-900 px-10 py-5 rounded-[2rem] font-black text-[12px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all flex items-center gap-3 shadow-2xl shadow-white/5"
+                            className="group relative overflow-hidden bg-gradient-to-r from-white to-white/90 text-ink px-10 py-5 rounded-[2rem] font-black text-[12px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all flex items-center gap-3 shadow-2xl shadow-white/5"
                         >
                             <div className="absolute inset-0 bg-gradient-to-r from-purple-400 to-emerald-400 opacity-0 group-hover:opacity-10 transition-opacity" />
                             <Plus size={18} className="transition-transform group-hover:rotate-90" /> 
@@ -294,9 +294,9 @@ export default function FinanceView() {
                             exit={{ opacity: 0, y: -20, height: 0 }}
                             className="pt-10 relative z-10"
                         >
-                            <div className="bg-white/5 backdrop-blur-xl border border-white/10 p-8 rounded-[2.5rem] grid grid-cols-2 gap-8 max-w-2xl">
+                            <div className="bg-surface-2/5 backdrop-blur-xl border border-white/10 p-8 rounded-[2.5rem] grid grid-cols-2 gap-8 max-w-2xl">
                                 <div>
-                                    <label className="text-[9px] font-black text-gray-500 uppercase tracking-[0.3em] mb-3 block">Primary Audit Date (From)</label>
+                                    <label className="text-[9px] font-black text-mut uppercase tracking-[0.3em] mb-3 block">Primary Audit Date (From)</label>
                                     <input 
                                         type="date" 
                                         value={startDate}
@@ -305,7 +305,7 @@ export default function FinanceView() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[9px] font-black text-gray-500 uppercase tracking-[0.3em] mb-3 block">Secondary Audit Date (To)</label>
+                                    <label className="text-[9px] font-black text-mut uppercase tracking-[0.3em] mb-3 block">Secondary Audit Date (To)</label>
                                     <input 
                                         type="date" 
                                         value={endDate}
@@ -320,17 +320,17 @@ export default function FinanceView() {
             </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mt-8">
-                        <div className="bg-white/5 backdrop-blur-md rounded-[2.5rem] p-6 border border-white/10 flex flex-col justify-between">
+                        <div className="bg-surface-2/5 backdrop-blur-md rounded-[2.5rem] p-6 border border-white/10 flex flex-col justify-between">
                             <div className="flex justify-between items-start">
-                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                                <span className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                                     <TrendingUp size={12} className="text-emerald-400" /> Booked Revenue
                                 </span>
                                 <TrendBadge current={stats?.totalRevenue} previous={prevStats?.totalRevenue} />
                             </div>
                             <div className="mt-4">
                                 <span className="text-2xl font-black tracking-tighter">{(stats?.totalRevenue || 0).toLocaleString()}</span>
-                                <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
-                                <p className="text-[8px] font-black text-gray-500 uppercase mt-2 tracking-tighter italic">Total order value (Accrual)</p>
+                                <span className="text-xs font-bold text-mut ml-2">Tk</span>
+                                <p className="text-[8px] font-black text-mut uppercase mt-2 tracking-tighter italic">Total order value (Accrual)</p>
                             </div>
                         </div>
 
@@ -343,8 +343,8 @@ export default function FinanceView() {
                             </div>
                             <div className="mt-4">
                                 <span className="text-2xl font-black tracking-tighter text-emerald-400">{(stats?.realizedCash || 0).toLocaleString()}</span>
-                                <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
-                                <div className="mt-2 h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                                <span className="text-xs font-bold text-mut ml-2">Tk</span>
+                                <div className="mt-2 h-1.5 w-full bg-surface-2/5 rounded-full overflow-hidden">
                                     <div 
                                         className="h-full bg-emerald-500 transition-all duration-1000" 
                                         style={{ width: `${Math.min(100, ((stats?.realizedCash || 0) / (stats?.totalRevenue || 1)) * 100)}%` }}
@@ -356,7 +356,7 @@ export default function FinanceView() {
                             </div>
                         </div>
 
-                        <div className="bg-white/10 backdrop-blur-xl rounded-[2.5rem] p-6 border border-white/20 flex flex-col justify-between shadow-xl shadow-purple-500/10">
+                        <div className="bg-surface-2/10 backdrop-blur-xl rounded-[2.5rem] p-6 border border-white/20 flex flex-col justify-between shadow-xl shadow-purple-500/10">
                             <div className="flex justify-between items-start">
                                 <span className="text-[10px] font-black text-purple-300 uppercase tracking-widest flex items-center gap-2">
                                     <DollarSign size={12} /> Net Profit
@@ -367,7 +367,7 @@ export default function FinanceView() {
                                 <span className={`text-3xl font-black tracking-tighter ${(stats?.netProfit || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                                     {(stats?.netProfit || 0).toLocaleString()}
                                 </span>
-                                <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                                <span className="text-xs font-bold text-mut ml-2">Tk</span>
                             </div>
                         </div>
 
@@ -380,14 +380,14 @@ export default function FinanceView() {
                             </div>
                             <div className="mt-4 space-y-3">
                                 <div>
-                                    <span className="text-[9px] font-black text-gray-400 uppercase block">Daily Burn Rate</span>
+                                    <span className="text-[9px] font-black text-mut uppercase block">Daily Burn Rate</span>
                                     <span className="text-lg font-black text-gray-200">৳{(stats?.burnRate || 0).toLocaleString()}</span>
                                 </div>
                                 <div>
-                                    <span className="text-[9px] font-black text-gray-400 uppercase block">Projected Runway</span>
+                                    <span className="text-[9px] font-black text-mut uppercase block">Projected Runway</span>
                                     <span className="text-xl font-black text-emerald-400">
                                         {stats?.burnRate ? Math.floor((stats?.realizedCash || 0) / stats.burnRate) : '∞'} 
-                                        <span className="text-[10px] text-gray-400 ml-1">Days</span>
+                                        <span className="text-[10px] text-mut ml-1">Days</span>
                                     </span>
                                 </div>
                             </div>
@@ -401,9 +401,9 @@ export default function FinanceView() {
                             </span>
                             <div className="mt-2">
                                 <span className="text-2xl font-black tracking-tighter text-emerald-400">{(stats?.inventoryValue || 0).toLocaleString()}</span>
-                                <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                                <span className="text-xs font-bold text-mut ml-2">Tk</span>
                             </div>
-                            <p className="text-[8px] font-black text-gray-500 uppercase mt-2 tracking-tighter leading-none italic">Value of physical stock (Landed)</p>
+                            <p className="text-[8px] font-black text-mut uppercase mt-2 tracking-tighter leading-none italic">Value of physical stock (Landed)</p>
                         </div>
 
                         <div className="bg-rose-600/10 backdrop-blur-md rounded-[2.5rem] p-6 border border-rose-500/20 flex flex-col justify-between">
@@ -412,7 +412,7 @@ export default function FinanceView() {
                             </span>
                             <div className="mt-2">
                                 <span className="text-2xl font-black tracking-tighter text-rose-400">{(stats?.totalExpenses || 0).toLocaleString()}</span>
-                                <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                                <span className="text-xs font-bold text-mut ml-2">Tk</span>
                             </div>
                         </div>
 
@@ -422,9 +422,9 @@ export default function FinanceView() {
                             </span>
                             <div className="mt-2">
                                 <span className="text-2xl font-black tracking-tighter text-amber-400">{(stats?.taxLiability || 0).toLocaleString()}</span>
-                                <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                                <span className="text-xs font-bold text-mut ml-2">Tk</span>
                             </div>
-                            <p className="text-[8px] font-black text-gray-500 uppercase mt-2 tracking-tighter leading-none italic">Projected liability for current profit</p>
+                            <p className="text-[8px] font-black text-mut uppercase mt-2 tracking-tighter leading-none italic">Projected liability for current profit</p>
                         </div>
 
                         <div className="bg-indigo-600/20 backdrop-blur-md rounded-[2.5rem] p-6 border border-indigo-500/20 flex flex-col justify-between">
@@ -436,10 +436,10 @@ export default function FinanceView() {
                                     <span className="text-2xl font-black tracking-tighter text-indigo-400">{(stats?.periodLandedSpend || 0).toLocaleString()}</span>
                                     <span className="text-[8px] font-bold text-indigo-300 uppercase">Landed</span>
                                 </div>
-                                <div className="text-[8px] font-bold text-gray-500 mt-1 uppercase">
+                                <div className="text-[8px] font-bold text-mut mt-1 uppercase">
                                     Goods: ৳{(stats?.periodBaseSpend || 0).toLocaleString()} 
                                 </div>
-                                <div className="text-[8px] font-bold text-gray-400 mt-0.5 uppercase">
+                                <div className="text-[8px] font-bold text-mut mt-0.5 uppercase">
                                     Logs: ৳{((stats?.periodLandedSpend || 0) - (stats?.periodBaseSpend || 0)).toLocaleString()}
                                 </div>
                             </div>
@@ -450,20 +450,20 @@ export default function FinanceView() {
             <div className="flex items-center gap-4 px-4 overflow-x-auto pb-2 no-scrollbar">
                 <button 
                     onClick={() => setFilter('all')}
-                    className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === 'all' ? 'bg-gray-900 text-white shadow-lg' : 'bg-white text-gray-400 border border-gray-100 hover:border-gray-300'}`}
+                    className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === 'all' ? 'bg-gray-900 text-white shadow-lg' : 'bg-surface-2 text-mut border border-line hover:border-line/70'}`}
                 >
                     All Entries
                 </button>
-                <div className="w-px h-6 bg-gray-200 mx-2" />
+                <div className="w-px h-6 bg-surface-3/40 mx-2" />
                 <button 
                     onClick={() => setFilter('direct')}
-                    className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === 'direct' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-200' : 'bg-white text-gray-400 border border-gray-100'}`}
+                    className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === 'direct' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-200' : 'bg-surface-2 text-mut border border-line'}`}
                 >
                     Direct / Landed
                 </button>
                 <button 
                     onClick={() => setFilter('indirect')}
-                    className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === 'indirect' ? 'bg-purple-600 text-white shadow-lg shadow-purple-200' : 'bg-white text-gray-400 border border-gray-100'}`}
+                    className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === 'indirect' ? 'bg-purple-600 text-white shadow-lg shadow-purple-200' : 'bg-surface-2 text-mut border border-line'}`}
                 >
                     Indirect (Overhead)
                 </button>
@@ -471,7 +471,7 @@ export default function FinanceView() {
                     <button 
                         key={cat}
                         onClick={() => setFilter(cat)}
-                        className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === cat ? 'bg-gray-700 text-white shadow-lg' : 'bg-white text-gray-400 border border-gray-100'}`}
+                        className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all whitespace-nowrap ${filter === cat ? 'bg-gray-700 text-white shadow-lg' : 'bg-surface-2 text-mut border border-line'}`}
                     >
                         {cat}
                     </button>
@@ -479,12 +479,12 @@ export default function FinanceView() {
             </div>
 
             {/* Ledger Table */}
-            <div className="bg-white rounded-[3.5rem] border border-gray-100 shadow-sm overflow-hidden">
+            <div className="bg-surface-2 rounded-[3.5rem] border border-line shadow-sm overflow-hidden">
                 <div className="p-8 border-b border-gray-50 flex justify-between items-center">
-                    <h4 className="text-lg font-black text-gray-900 uppercase tracking-tighter flex items-center gap-2">
-                        <FileText className="text-gray-400" /> Daily Expense Ledger
+                    <h4 className="text-lg font-black text-ink uppercase tracking-tighter flex items-center gap-2">
+                        <FileText className="text-mut" /> Daily Expense Ledger
                     </h4>
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    <span className="text-[10px] font-black text-mut uppercase tracking-widest">
                         Showing {filteredExpenses.length} Records
                     </span>
                 </div>
@@ -492,12 +492,12 @@ export default function FinanceView() {
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="bg-gray-50/50">
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Date</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Category</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Description</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Amount (Tk)</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">Type</th>
+                            <tr className="bg-surface-3/50">
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Date</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Category</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Description</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest text-right">Amount (Tk)</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest text-center">Type</th>
                                 <th className="px-10 py-6"></th>
                             </tr>
                         </thead>
@@ -509,38 +509,38 @@ export default function FinanceView() {
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
                                         exit={{ opacity: 0 }}
-                                        className="group hover:bg-gray-50/50 transition-all border-b border-gray-50 last:border-0"
+                                        className="group hover:bg-surface-3/50 transition-all border-b border-gray-50 last:border-0"
                                     >
                                         <td className="px-10 py-6">
-                                            <div className="text-xs font-black text-gray-400 uppercase flex items-center gap-2">
+                                            <div className="text-xs font-black text-mut uppercase flex items-center gap-2">
                                                 <Calendar size={12} /> {new Date(e.expense_date).toLocaleDateString()}
                                             </div>
                                         </td>
                                         <td className="px-10 py-6">
-                                            <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-lg text-[10px] font-black uppercase tracking-wider">
+                                            <span className="px-3 py-1 bg-surface-3/60 text-ink/80 rounded-lg text-[10px] font-black uppercase tracking-wider">
                                                 {e.category}
                                             </span>
                                         </td>
                                         <td className="px-10 py-6">
                                             <div className="flex flex-col">
-                                                <span className="text-[13px] font-bold text-gray-900 group-hover:text-purple-600 transition-colors uppercase tracking-tight">{e.description}</span>
+                                                <span className="text-[13px] font-bold text-ink group-hover:text-purple-600 transition-colors uppercase tracking-tight">{e.description}</span>
                                                 {e.reference_id && (
-                                                    <span className="text-[9px] font-black text-gray-400 tracking-widest flex items-center gap-1 mt-1">
+                                                    <span className="text-[9px] font-black text-mut tracking-widest flex items-center gap-1 mt-1">
                                                         <Tag size={10} /> {e.reference_id}
                                                     </span>
                                                 )}
                                             </div>
                                         </td>
                                         <td className="px-10 py-6 text-right">
-                                            <span className="text-sm font-black text-gray-900 tracking-tighter">
+                                            <span className="text-sm font-black text-ink tracking-tighter">
                                                 {e.amount.toLocaleString()}
                                             </span>
                                         </td>
                                         <td className="px-10 py-6 text-center">
                                             <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${
-                                                e.type === 'direct' ? 'bg-emerald-50 text-emerald-600' : 
-                                                e.type === 'landed_logistics' ? 'bg-indigo-50 text-indigo-600' : 
-                                                'bg-purple-50 text-purple-600'
+                                                e.type === 'direct' ? 'bg-emerald-500/10 text-emerald-600' : 
+                                                e.type === 'landed_logistics' ? 'bg-indigo-500/10 text-indigo-600' : 
+                                                'bg-violet-500/10 text-purple-600'
                                             }`}>
                                                 {e.type.replace('_', ' ')}
                                             </span>
@@ -548,7 +548,7 @@ export default function FinanceView() {
                                         <td className="px-10 py-6 text-right">
                                             <button 
                                                 onClick={() => handleDeleteExpense(e.id)}
-                                                className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl opacity-0 group-hover:opacity-100 transition-all"
+                                                className="p-2 text-mut/70 hover:text-red-500 hover:bg-red-500/10 rounded-xl opacity-0 group-hover:opacity-100 transition-all"
                                             >
                                                 <Trash2 size={16} />
                                             </button>
@@ -580,14 +580,14 @@ export default function FinanceView() {
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.95 }}
-                            className="bg-white w-full max-w-xl rounded-[3rem] shadow-2xl overflow-hidden border border-gray-100"
+                            className="bg-surface-2 w-full max-w-xl rounded-[3rem] shadow-2xl overflow-hidden border border-line"
                         >
-                            <div className="px-10 py-8 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
+                            <div className="px-10 py-8 bg-surface-3 border-b border-line flex justify-between items-center">
                                 <div>
-                                    <h2 className="text-xl font-black text-gray-900 tracking-tight">Record Manual Outlet</h2>
-                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Add non-procurement business costs</p>
+                                    <h2 className="text-xl font-black text-ink tracking-tight">Record Manual Outlet</h2>
+                                    <p className="text-[10px] font-black text-mut uppercase tracking-widest">Add non-procurement business costs</p>
                                 </div>
-                                <button onClick={() => setAdding(false)} className="p-2.5 bg-white border border-gray-100 text-gray-400 rounded-xl hover:text-gray-900 transition-all">
+                                <button onClick={() => setAdding(false)} className="p-2.5 bg-surface-2 border border-line text-mut rounded-xl hover:text-ink transition-all">
                                     <X size={20} />
                                 </button>
                             </div>
@@ -595,45 +595,45 @@ export default function FinanceView() {
                             <div className="p-10 space-y-6">
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block ml-2">Category</label>
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block ml-2">Category</label>
                                         <select 
                                             value={newExpense.category}
                                             onChange={e => setNewExpense({...newExpense, category: e.target.value})}
-                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
+                                            className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
                                         >
                                             {categories.map(c => <option key={c} value={c}>{c}</option>)}
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block ml-2">Amount (Tk)</label>
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block ml-2">Amount (Tk)</label>
                                         <input 
                                             type="number" 
                                             placeholder="0.00"
                                             value={newExpense.amount}
                                             onChange={e => setNewExpense({...newExpense, amount: e.target.value})}
-                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                            className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                         />
                                     </div>
                                 </div>
 
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block ml-2">Description</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block ml-2">Description</label>
                                     <input 
                                         type="text" 
                                         placeholder="e.g. Office Rent for April"
                                         value={newExpense.description}
                                         onChange={e => setNewExpense({...newExpense, description: e.target.value})}
-                                        className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                        className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block ml-2">Date</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block ml-2">Date</label>
                                     <input 
                                         type="date" 
                                         value={newExpense.date}
                                         onChange={e => setNewExpense({...newExpense, date: e.target.value})}
-                                        className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all font-mono"
+                                        className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-xs font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all font-mono"
                                     />
                                 </div>
 

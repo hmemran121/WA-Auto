@@ -228,42 +228,42 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
         <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-black text-gray-900">AI Key Pool</h2>
-                    <p className="text-xs text-gray-500 max-w-xl">
+                    <h2 className="text-xl font-black text-ink">AI Key Pool</h2>
+                    <p className="text-xs text-mut max-w-xl">
                         একটা key-এর কোটা শেষ হলে সেটা বিশ্রামে যায় আর পরের key কাজ নেয়; কোটা ফিরলে সে আবার চক্রে ফেরে।
                         যে key ছবি বা অডিও বোঝে না, সে শুধু লেখার কাজ পায়।
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <div className="flex bg-gray-100 rounded-xl p-1 text-[11px] font-bold">
-                        <button disabled={busy.mode} onClick={() => setRotation('failover')} className={`px-3 py-1.5 rounded-lg ${mode === 'failover' ? 'bg-white shadow text-purple-700' : 'text-gray-500'}`} title="একটা key কোটা শেষ না হওয়া পর্যন্ত, তারপর পরেরটা">ক্রম অনুযায়ী</button>
-                        <button disabled={busy.mode} onClick={() => setRotation('round_robin')} className={`px-3 py-1.5 rounded-lg ${mode === 'round_robin' ? 'bg-white shadow text-purple-700' : 'text-gray-500'}`} title="প্রতিবার সবচেয়ে কম ব্যবহৃত key">পালা করে</button>
+                    <div className="flex bg-surface-3/60 rounded-xl p-1 text-[11px] font-bold">
+                        <button disabled={busy.mode} onClick={() => setRotation('failover')} className={`px-3 py-1.5 rounded-lg ${mode === 'failover' ? 'bg-surface-2 shadow text-purple-700' : 'text-mut'}`} title="একটা key কোটা শেষ না হওয়া পর্যন্ত, তারপর পরেরটা">ক্রম অনুযায়ী</button>
+                        <button disabled={busy.mode} onClick={() => setRotation('round_robin')} className={`px-3 py-1.5 rounded-lg ${mode === 'round_robin' ? 'bg-surface-2 shadow text-purple-700' : 'text-mut'}`} title="প্রতিবার সবচেয়ে কম ব্যবহৃত key">পালা করে</button>
                     </div>
-                    <button onClick={load} className="p-2.5 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-purple-600" title="রিফ্রেশ"><RefreshCw size={16} /></button>
+                    <button onClick={load} className="p-2.5 rounded-xl border border-line bg-surface-2 text-mut hover:text-purple-600" title="রিফ্রেশ"><RefreshCw size={16} /></button>
                     <button onClick={openAdd} className="flex items-center gap-1.5 bg-gray-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-black"><Plus size={14} /> নতুন key</button>
                 </div>
             </div>
 
             <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">✅ চালু {counts.ready}</span>
-                <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">😴 বিশ্রামে {counts.resting}</span>
-                <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700">⛔ বন্ধ {counts.disabled}</span>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700">✅ চালু {counts.ready}</span>
+                <span className="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700">😴 বিশ্রামে {counts.resting}</span>
+                <span className="px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-700">⛔ বন্ধ {counts.disabled}</span>
                 {env && (
-                    <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600" title={env.last_error || ''}>
+                    <span className="px-2.5 py-1 rounded-full bg-surface-3/60 text-ink/80" title={env.last_error || ''}>
                         .env key (শেষ ভরসা): {env.resting_until ? `😴 ${untilText(env.resting_until)}` : 'প্রস্তুত'}
                     </span>
                 )}
             </div>
 
             {error && (
-                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">
+                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-rose-500/10 text-rose-700 text-xs">
                     <span>{error}</span>
                     <button onClick={() => setError(null)}><X size={14} /></button>
                 </div>
             )}
 
             {keys.length === 0 ? (
-                <div className="p-10 rounded-3xl border-2 border-dashed border-gray-200 text-center text-sm text-gray-500">
+                <div className="p-10 rounded-3xl border-2 border-dashed border-line text-center text-sm text-mut">
                     এখনো কোনো key যোগ হয়নি। এখন শুধু .env-এর Gemini key ব্যবহার হচ্ছে। "নতুন key" দিয়ে Gemini, Groq, GitHub Models ইত্যাদির key যোগ করুন।
                 </div>
             ) : (
@@ -272,27 +272,27 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
                         const p = providerOf(k.provider);
                         const t = tests[k.id];
                         const stateBadge = k.state === 'ready'
-                            ? <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">✅ চালু</span>
+                            ? <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">✅ চালু</span>
                             : k.state === 'resting'
-                                ? <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">😴 বিশ্রামে · ফিরবে {untilText(k.resting_until)}</span>
-                                : <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">⛔ বন্ধ</span>;
+                                ? <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700">😴 বিশ্রামে · ফিরবে {untilText(k.resting_until)}</span>
+                                : <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700">⛔ বন্ধ</span>;
                         return (
-                            <div key={k.id} className="p-4 rounded-2xl border border-gray-100 bg-white shadow-sm">
+                            <div key={k.id} className="p-4 rounded-2xl border border-line bg-surface-2 shadow-sm">
                                 <div className="flex flex-wrap items-start gap-3">
-                                    <div className="flex flex-col items-center gap-1 text-gray-400">
+                                    <div className="flex flex-col items-center gap-1 text-mut">
                                         <button disabled={i === 0 || busy.order} onClick={() => move(i, -1)} className="disabled:opacity-30 hover:text-purple-600" title="উপরে"><ArrowUp size={14} /></button>
-                                        <span className="text-[11px] font-black text-gray-500">#{i + 1}</span>
+                                        <span className="text-[11px] font-black text-mut">#{i + 1}</span>
                                         <button disabled={i === keys.length - 1 || busy.order} onClick={() => move(i, 1)} className="disabled:opacity-30 hover:text-purple-600" title="নিচে"><ArrowDown size={14} /></button>
                                     </div>
                                     <div className="flex-1 min-w-[220px] space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-black text-gray-900">{k.name}</span>
-                                            {!!k.is_primary && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700">প্রথম পছন্দ</span>}
-                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{p ? p.label : k.provider}</span>
+                                            <span className="font-black text-ink">{k.name}</span>
+                                            {!!k.is_primary && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/10 text-purple-700">প্রথম পছন্দ</span>}
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-3/60 text-ink/80">{p ? p.label : k.provider}</span>
                                             <span className="text-[11px] font-bold">{stateBadge}</span>
                                         </div>
-                                        <div className="text-[11px] text-gray-500 flex flex-wrap gap-x-3 gap-y-0.5">
-                                            <span>model: <b className="text-gray-700">{k.model}</b></span>
+                                        <div className="text-[11px] text-mut flex flex-wrap gap-x-3 gap-y-0.5">
+                                            <span>model: <b className="text-ink/90">{k.model}</b></span>
                                             <span>key: <code>{k.api_key_masked}</code></span>
                                             <span>পারে: {(k.capabilities || ['text']).map((c) => CAP_LABEL[c] || c).join(', ')}</span>
                                             <span>সফল {k.success_count ?? 0} · ব্যর্থ {k.failure_count ?? 0}</span>
@@ -307,17 +307,17 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
                                         )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                        <button disabled={busy[`test-${k.id}-text`]} onClick={() => test(k, 'text')} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-[11px] font-bold hover:bg-gray-50 disabled:opacity-50" title="একটা ছোট লেখা পাঠিয়ে দেখুন"><FlaskConical size={13} /> {busy[`test-${k.id}-text`] ? '…' : 'Test'}</button>
+                                        <button disabled={busy[`test-${k.id}-text`]} onClick={() => test(k, 'text')} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-line text-[11px] font-bold hover:bg-surface-3 disabled:opacity-50" title="একটা ছোট লেখা পাঠিয়ে দেখুন"><FlaskConical size={13} /> {busy[`test-${k.id}-text`] ? '…' : 'Test'}</button>
                                         {(k.capabilities || []).includes('image') && (
-                                            <button disabled={busy[`test-${k.id}-image`]} onClick={() => test(k, 'image')} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-[11px] font-bold hover:bg-gray-50 disabled:opacity-50" title="একটা ছোট ছবি পাঠিয়ে দেখুন"><ImageIcon size={13} /> {busy[`test-${k.id}-image`] ? '…' : 'ছবি'}</button>
+                                            <button disabled={busy[`test-${k.id}-image`]} onClick={() => test(k, 'image')} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-line text-[11px] font-bold hover:bg-surface-3 disabled:opacity-50" title="একটা ছোট ছবি পাঠিয়ে দেখুন"><ImageIcon size={13} /> {busy[`test-${k.id}-image`] ? '…' : 'ছবি'}</button>
                                         )}
                                         {k.state !== 'ready' && (
-                                            <button disabled={busy[`reset-${k.id}`]} onClick={() => reset(k)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-700 text-[11px] font-bold hover:bg-amber-50" title="বিশ্রাম/বন্ধ অবস্থা মুছে এখনই চালু"><RotateCcw size={13} /> চালু করুন</button>
+                                            <button disabled={busy[`reset-${k.id}`]} onClick={() => reset(k)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-700 text-[11px] font-bold hover:bg-amber-500/10" title="বিশ্রাম/বন্ধ অবস্থা মুছে এখনই চালু"><RotateCcw size={13} /> চালু করুন</button>
                                         )}
-                                        {!k.is_primary && <button onClick={() => makePrimary(k)} className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600" title="প্রথম পছন্দ বানান"><Star size={15} /></button>}
-                                        <button onClick={() => openEdit(k)} className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600" title="বদলান"><Pencil size={15} /></button>
-                                        {onViewLogs && <button onClick={() => onViewLogs(k)} className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600" title="ব্যবহারের log"><History size={15} /></button>}
-                                        <button onClick={() => remove(k)} className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600" title="মুছুন"><Trash2 size={15} /></button>
+                                        {!k.is_primary && <button onClick={() => makePrimary(k)} className="p-1.5 rounded-lg text-mut hover:text-purple-600" title="প্রথম পছন্দ বানান"><Star size={15} /></button>}
+                                        <button onClick={() => openEdit(k)} className="p-1.5 rounded-lg text-mut hover:text-purple-600" title="বদলান"><Pencil size={15} /></button>
+                                        {onViewLogs && <button onClick={() => onViewLogs(k)} className="p-1.5 rounded-lg text-mut hover:text-purple-600" title="ব্যবহারের log"><History size={15} /></button>}
+                                        <button onClick={() => remove(k)} className="p-1.5 rounded-lg text-mut hover:text-rose-600" title="মুছুন"><Trash2 size={15} /></button>
                                     </div>
                                 </div>
                             </div>
@@ -328,14 +328,14 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
 
             {form && (
                 <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-gray-900/60">
-                    <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+                    <div className="bg-surface-2 w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between">
-                            <h3 className="text-lg font-black text-gray-900">{form.id ? 'Key বদলান' : 'নতুন AI key'}</h3>
-                            <button onClick={() => setForm(null)} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+                            <h3 className="text-lg font-black text-ink">{form.id ? 'Key বদলান' : 'নতুন AI key'}</h3>
+                            <button onClick={() => setForm(null)} className="text-mut hover:text-ink/90"><X size={18} /></button>
                         </div>
 
-                        <label className="block text-xs font-bold text-gray-600">Provider
-                            <select value={form.provider} onChange={(e) => pickProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-sm">
+                        <label className="block text-xs font-bold text-ink/80">Provider
+                            <select value={form.provider} onChange={(e) => pickProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-line p-2.5 text-sm">
                                 {providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                             </select>
                         </label>
@@ -345,45 +345,45 @@ const AIKeyPool: React.FC<Props> = ({ onViewLogs, onChanged }) => {
                             </a>
                         )}
 
-                        <label className="block text-xs font-bold text-gray-600">নাম (ঐচ্ছিক)
-                            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: Groq account 1" className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-sm" />
+                        <label className="block text-xs font-bold text-ink/80">নাম (ঐচ্ছিক)
+                            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: Groq account 1" className="mt-1 w-full rounded-xl border border-line p-2.5 text-sm" />
                         </label>
 
-                        <label className="block text-xs font-bold text-gray-600">API key
-                            <input type="password" autoComplete="off" value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} placeholder={form.id ? 'খালি রাখলে আগের key থাকবে' : 'key এখানে পেস্ট করুন'} className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-sm font-mono" />
+                        <label className="block text-xs font-bold text-ink/80">API key
+                            <input type="password" autoComplete="off" value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} placeholder={form.id ? 'খালি রাখলে আগের key থাকবে' : 'key এখানে পেস্ট করুন'} className="mt-1 w-full rounded-xl border border-line p-2.5 text-sm font-mono" />
                         </label>
 
                         {!form.id && (
-                            <label className="block text-xs font-bold text-gray-600">একসাথে অনেক key (ঐচ্ছিক: প্রতি লাইনে একটা, বা কমা দিয়ে আলাদা)
-                                <textarea rows={3} value={form.bulk_keys} onChange={(e) => setForm({ ...form, bulk_keys: e.target.value })} placeholder="একই provider আর model-এর একাধিক key" className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-xs font-mono" />
+                            <label className="block text-xs font-bold text-ink/80">একসাথে অনেক key (ঐচ্ছিক: প্রতি লাইনে একটা, বা কমা দিয়ে আলাদা)
+                                <textarea rows={3} value={form.bulk_keys} onChange={(e) => setForm({ ...form, bulk_keys: e.target.value })} placeholder="একই provider আর model-এর একাধিক key" className="mt-1 w-full rounded-xl border border-line p-2.5 text-xs font-mono" />
                             </label>
                         )}
 
-                        <label className="block text-xs font-bold text-gray-600">Model
-                            <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-sm font-mono" />
-                            <span className="block mt-1 font-normal text-[10px] text-gray-400">Groq-এ voice note-এর জন্য আলাদা key বানিয়ে model দিন whisper-large-v3 আর শুধু "অডিও" বাছুন।</span>
+                        <label className="block text-xs font-bold text-ink/80">Model
+                            <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className="mt-1 w-full rounded-xl border border-line p-2.5 text-sm font-mono" />
+                            <span className="block mt-1 font-normal text-[10px] text-mut">Groq-এ voice note-এর জন্য আলাদা key বানিয়ে model দিন whisper-large-v3 আর শুধু "অডিও" বাছুন।</span>
                         </label>
 
                         {formProvider && formProvider.kind === 'openai' && (
-                            <label className="block text-xs font-bold text-gray-600">API address (base URL)
-                                <input value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder="https://.../v1" className="mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-sm font-mono" />
+                            <label className="block text-xs font-bold text-ink/80">API address (base URL)
+                                <input value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder="https://.../v1" className="mt-1 w-full rounded-xl border border-line p-2.5 text-sm font-mono" />
                             </label>
                         )}
 
-                        <div className="text-xs font-bold text-gray-600">এই key কী কী বোঝে
+                        <div className="text-xs font-bold text-ink/80">এই key কী কী বোঝে
                             <div className="mt-1 flex gap-2">
                                 {(['text', 'image', 'audio'] as Capability[]).map((c) => (
-                                    <button key={c} type="button" onClick={() => toggleCap(c)} className={`px-3 py-1.5 rounded-lg border text-[11px] ${form.capabilities.includes(c) ? 'bg-purple-50 border-purple-300 text-purple-700' : 'border-gray-200 text-gray-500'}`}>{CAP_LABEL[c]}</button>
+                                    <button key={c} type="button" onClick={() => toggleCap(c)} className={`px-3 py-1.5 rounded-lg border text-[11px] ${form.capabilities.includes(c) ? 'bg-violet-500/10 border-purple-300 text-purple-700' : 'border-line text-mut'}`}>{CAP_LABEL[c]}</button>
                                 ))}
                             </div>
                         </div>
 
-                        <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
+                        <label className="flex items-center gap-2 text-xs font-bold text-ink/80">
                             <input type="checkbox" checked={form.is_primary} onChange={(e) => setForm({ ...form, is_primary: e.target.checked })} /> প্রথম পছন্দ (সবার আগে চেষ্টা)
                         </label>
 
                         <div className="flex justify-end gap-2 pt-2">
-                            <button onClick={() => setForm(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-50">বাতিল</button>
+                            <button onClick={() => setForm(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-mut hover:bg-surface-3">বাতিল</button>
                             <button disabled={busy.save} onClick={save} className="px-5 py-2 rounded-xl text-xs font-bold bg-gray-900 text-white hover:bg-black disabled:opacity-50">{busy.save ? 'সেভ হচ্ছে…' : 'সেভ করুন'}</button>
                         </div>
                     </div>

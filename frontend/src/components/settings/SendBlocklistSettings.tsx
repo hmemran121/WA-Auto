@@ -17,9 +17,9 @@ interface Item {
 type Counts = Record<Reason, number>;
 
 const REASON: Record<Reason, { label: string; hint: string; badge: string }> = {
-    opt_out: { label: 'Said STOP', hint: 'নিজে মেসেজ বন্ধ করতে বলেছেন', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
-    not_on_whatsapp: { label: 'Not on WhatsApp', hint: '৬০ দিন পর আবার যাচাই হবে', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
-    manual: { label: 'Added by staff', hint: 'হাতে যোগ করা', badge: 'bg-gray-100 text-gray-700 border-gray-200' },
+    opt_out: { label: 'Said STOP', hint: 'নিজে মেসেজ বন্ধ করতে বলেছেন', badge: 'bg-rose-500/10 text-rose-700 border-rose-200' },
+    not_on_whatsapp: { label: 'Not on WhatsApp', hint: '৬০ দিন পর আবার যাচাই হবে', badge: 'bg-amber-500/10 text-amber-700 border-amber-200' },
+    manual: { label: 'Added by staff', hint: 'হাতে যোগ করা', badge: 'bg-surface-3/60 text-ink/90 border-line' },
 };
 
 const fmtDate = (s: string) => {
@@ -120,13 +120,13 @@ const SendBlocklistSettings: React.FC = () => {
     ];
 
     return (
-        <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-5">
+        <section className="bg-surface-2 rounded-3xl border border-line shadow-sm p-6 space-y-5">
             <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                    <h2 className="flex items-center gap-2 font-black text-gray-900 text-2xl uppercase tracking-tighter">
+                    <h2 className="flex items-center gap-2 font-black text-ink text-2xl uppercase tracking-tighter">
                         <Ban size={22} className="text-rose-500" /> Campaign Blocklist
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1 max-w-2xl">
+                    <p className="text-sm text-mut mt-1 max-w-2xl">
                         Campaigns skip these numbers. Customers who reply “STOP” or “মেসেজ দিবেন না” are added automatically,
                         and so are numbers that are not on WhatsApp. A customer who writes to you first is still answered.
                     </p>
@@ -134,7 +134,7 @@ const SendBlocklistSettings: React.FC = () => {
                 <button
                     onClick={load}
                     disabled={busy}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-50 disabled:opacity-50"
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-line text-ink/90 text-xs font-bold hover:bg-surface-3 disabled:opacity-50"
                 >
                     <RefreshCw size={14} /> Refresh
                 </button>
@@ -147,7 +147,7 @@ const SendBlocklistSettings: React.FC = () => {
                         role="tab"
                         aria-selected={filter === t.id}
                         onClick={() => setFilter(t.id)}
-                        className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-colors ${filter === t.id ? 'border-wa-teal bg-wa-teal/10 text-wa-teal' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}
+                        className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-colors ${filter === t.id ? 'border-wa-teal bg-wa-teal/10 text-wa-teal' : 'border-line text-ink/80 hover:border-line/70'}`}
                     >
                         {t.label} <span className="ml-1 tabular-nums opacity-70">{t.n}</span>
                     </button>
@@ -156,13 +156,13 @@ const SendBlocklistSettings: React.FC = () => {
 
             <div className="flex flex-wrap gap-3">
                 <label className="relative flex-1 min-w-[12rem]">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mut" />
                     <input
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search number or name"
                         aria-label="Search number or name"
-                        className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-wa-teal"
+                        className="w-full pl-9 pr-3 py-2 rounded-xl border border-line text-sm focus:outline-none focus:border-wa-teal"
                     />
                 </label>
                 {canManage && (
@@ -173,7 +173,7 @@ const SendBlocklistSettings: React.FC = () => {
                             placeholder="01XXXXXXXXX"
                             aria-label="Number to block"
                             inputMode="tel"
-                            className="w-40 px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-wa-teal"
+                            className="w-40 px-3 py-2 rounded-xl border border-line text-sm focus:outline-none focus:border-wa-teal"
                         />
                         <button
                             type="submit"
@@ -188,21 +188,21 @@ const SendBlocklistSettings: React.FC = () => {
 
             {error && <p className="text-sm text-rose-600">{error}</p>}
 
-            <div className="border border-gray-100 rounded-2xl divide-y divide-gray-100 max-h-[28rem] overflow-y-auto">
-                {!loaded && <p className="p-4 text-sm text-gray-500">Loading…</p>}
+            <div className="border border-line rounded-2xl divide-y divide-line/60 max-h-[28rem] overflow-y-auto">
+                {!loaded && <p className="p-4 text-sm text-mut">Loading…</p>}
                 {loaded && shown.length === 0 && (
-                    <p className="p-4 text-sm text-gray-500">
+                    <p className="p-4 text-sm text-mut">
                         {search ? 'No number matches the search.' : filter === 'opt_out' ? 'No one has asked to stop yet.' : 'No numbers here.'}
                     </p>
                 )}
                 {shown.map((item) => (
                     <div key={item.phone} className="flex items-center gap-3 p-3 flex-wrap">
                         <div className="flex-1 min-w-[12rem]">
-                            <p className="text-sm font-semibold text-gray-800">
+                            <p className="text-sm font-semibold text-ink">
                                 {item.name && item.name !== 'Unknown' ? item.name : <span className="tabular-nums">+{item.phone}</span>}
-                                {item.name && item.name !== 'Unknown' && <span className="ml-2 text-xs font-normal text-gray-400 tabular-nums">+{item.phone}</span>}
+                                {item.name && item.name !== 'Unknown' && <span className="ml-2 text-xs font-normal text-mut tabular-nums">+{item.phone}</span>}
                             </p>
-                            <p className="text-[11px] text-gray-500 truncate">
+                            <p className="text-[11px] text-mut truncate">
                                 {item.note ? `“${item.note}” · ` : ''}{fmtDate(item.updated_at)}
                             </p>
                         </div>
@@ -214,7 +214,7 @@ const SendBlocklistSettings: React.FC = () => {
                                 onClick={() => remove(item)}
                                 disabled={busy}
                                 aria-label={`Remove ${item.phone} from the blocklist`}
-                                className="p-2 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                                className="p-2 rounded-lg text-mut hover:text-rose-600 hover:bg-rose-500/10 disabled:opacity-50"
                             >
                                 <Trash2 size={16} />
                             </button>
@@ -222,7 +222,7 @@ const SendBlocklistSettings: React.FC = () => {
                     </div>
                 ))}
             </div>
-            {items.length >= 1000 && <p className="text-[11px] text-gray-400">Showing the newest 1,000 (search looks only within these).</p>}
+            {items.length >= 1000 && <p className="text-[11px] text-mut">Showing the newest 1,000 (search looks only within these).</p>}
         </section>
     );
 };

@@ -436,9 +436,9 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                             <div className="w-10 h-10 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-purple-200">
                                 <BrainCircuit className="text-white" size={24} />
                             </div>
-                            <h1 className="text-2xl font-black text-gray-900 tracking-tight">AI Brain Hub</h1>
+                            <h1 className="text-2xl font-black text-ink tracking-tight">AI Brain Hub</h1>
                         </div>
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest pl-1">RAG Intelligence & Automation Control Center</p>
+                        <p className="text-[11px] font-bold text-mut uppercase tracking-widest pl-1">RAG Intelligence & Automation Control Center</p>
                     </div>
 
                     <div className="flex items-center gap-4">
@@ -446,18 +446,18 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                             <motion.div 
                                 initial={{ opacity: 0, x: 20 }}
                                 animate={{ opacity: 1, x: 0 }}
-                                className="bg-emerald-50 border border-emerald-100 text-emerald-600 px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 shadow-sm"
+                                className="bg-emerald-500/10 border border-emerald-100 text-emerald-600 px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 shadow-sm"
                             >
                                 <Sparkles size={14} className="animate-pulse" />
                                 {discoveries} New Insights
                             </motion.div>
                         )}
-                        <div className="h-10 w-[1px] bg-gray-100 mx-2" />
+                        <div className="h-10 w-[1px] bg-surface-3/60 mx-2" />
                         <div className="flex gap-3">
                             <button
                                 onClick={syncBrain}
                                 disabled={loading}
-                                className="bg-white border border-gray-200 hover:border-purple-300 text-gray-700 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-[10px] uppercase tracking-widest transition-all hover:shadow-xl hover:shadow-gray-100 active:scale-95 disabled:opacity-50"
+                                className="bg-surface-2 border border-line hover:border-purple-300 text-ink/90 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-[10px] uppercase tracking-widest transition-all hover:shadow-xl hover:shadow-gray-100 active:scale-95 disabled:opacity-50"
                             >
                                 <RefreshCw size={16} className={loading && currentProcessId?.startsWith('ai_brain_sync') ? 'animate-spin' : ''} />
                                 Sync Scraper
@@ -465,7 +465,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                             <button
                                 onClick={() => syncVectors('products')}
                                 disabled={loading || pendingVectors === 0}
-                                className={`px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-[10px] uppercase tracking-widest transition-all shadow-xl active:scale-95 disabled:opacity-50 ${pendingVectors === 0 ? 'bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-none' : 'bg-gray-900 hover:bg-black text-white shadow-gray-200'}`}
+                                className={`px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-[10px] uppercase tracking-widest transition-all shadow-xl active:scale-95 disabled:opacity-50 ${pendingVectors === 0 ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-100 shadow-none' : 'bg-gray-900 hover:bg-black text-white shadow-gray-200'}`}
                             >
                                 {pendingVectors === 0 ? (
                                     <CheckCircle2 size={16} className="text-emerald-500" />
@@ -479,7 +479,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                 </div>
 
                 {/* Tier 2: Refined Navigation (Glassmorphism inspired) */}
-                <div className="flex bg-gray-50/50 p-1.5 rounded-[2.5rem] border border-gray-100/50 backdrop-blur-md relative overflow-hidden group">
+                <div className="flex bg-surface-3/50 p-1.5 rounded-[2.5rem] border border-line/50 backdrop-blur-md relative overflow-hidden group">
                     <div className="absolute inset-0 bg-gradient-to-r from-purple-500/5 via-transparent to-indigo-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
                     {[
                         { id: 'profile', icon: Building2, label: 'Profile' },
@@ -496,8 +496,8 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id as any)}
                             className={`relative flex items-center gap-2.5 px-8 py-3.5 rounded-full text-[10px] font-black transition-all duration-500 tracking-[0.15em] uppercase z-10 ${activeTab === tab.id
-                                ? 'bg-white text-purple-600 shadow-2xl shadow-purple-500/20 scale-105 ring-1 ring-purple-50'
-                                : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100/30'
+                                ? 'bg-surface-2 text-purple-600 shadow-2xl shadow-purple-500/20 scale-105 ring-1 ring-purple-50'
+                                : 'text-mut hover:text-ink/80 hover:bg-surface-3/60/30'
                                 }`}
                         >
                             <tab.icon size={14} className={`${activeTab === tab.id ? 'animate-pulse' : 'opacity-70'}`} />
@@ -514,7 +514,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
             </div>
 
             {/* Content Area */}
-            <div className={`flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col overflow-hidden ${activeTab !== 'products' ? 'p-6 overflow-y-auto custom-scrollbar' : 'p-0'}`}>
+            <div className={`flex-1 min-h-0 bg-surface-2 rounded-xl shadow-sm border border-line flex flex-col overflow-hidden ${activeTab !== 'products' ? 'p-6 overflow-y-auto custom-scrollbar' : 'p-0'}`}>
                 {activeTab === 'profile' && <ProfileTab profile={profile} fetchProfile={fetchProfile} syncVectors={syncVectors} />}
                 {activeTab === 'products' && (
                     <ProductsTab 
@@ -583,10 +583,10 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
 function CategoryTab({ categories, fetchCategories }: { categories: any[], fetchCategories: () => void }) {
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center bg-gray-50 p-6 rounded-[2rem] border border-gray-100">
+            <div className="flex justify-between items-center bg-surface-3 p-6 rounded-[2rem] border border-line">
                 <div>
-                    <h3 className="text-xl font-black text-gray-900 tracking-tight">Product Hierarchy</h3>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Define category-specific shipping and context rules</p>
+                    <h3 className="text-xl font-black text-ink tracking-tight">Product Hierarchy</h3>
+                    <p className="text-[10px] font-black text-mut uppercase tracking-widest">Define category-specific shipping and context rules</p>
                 </div>
             </div>
             
@@ -624,46 +624,46 @@ function CategoryManager({ categories, fetchCategories, onClose }: { categories:
 
     return (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-6 bg-gray-900/60 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="bg-white w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-                <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="bg-surface-2 w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                <div className="p-8 border-b border-line flex justify-between items-center bg-surface-3/50">
                     <div>
-                        <h2 className="text-2xl font-black text-gray-900 tracking-tight">Product Categories</h2>
-                        <p className="text-sm text-gray-500 font-medium">Define shipping policies and intelligence tiers.</p>
+                        <h2 className="text-2xl font-black text-ink tracking-tight">Product Categories</h2>
+                        <p className="text-sm text-mut font-medium">Define shipping policies and intelligence tiers.</p>
                     </div>
-                    <button onClick={onClose} className="p-3 hover:bg-white rounded-2xl transition-all shadow-sm border border-transparent hover:border-gray-200">
-                        <X size={24} className="text-gray-400" />
+                    <button onClick={onClose} className="p-3 hover:bg-surface-2 rounded-2xl transition-all shadow-sm border border-transparent hover:border-line">
+                        <X size={24} className="text-mut" />
                     </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-8 grid grid-cols-1 md:grid-cols-2 gap-8 custom-scrollbar">
                     {/* Form */}
                     <div className="space-y-6">
-                        <div className="p-6 bg-purple-50/50 rounded-[2rem] border border-purple-100 space-y-4">
+                        <div className="p-6 bg-violet-500/50 rounded-[2rem] border border-purple-100 space-y-4">
                             <h3 className="text-sm font-black text-purple-700 uppercase tracking-widest mb-2">{editingId ? 'Edit' : 'Create'} Category</h3>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Category Name</label>
-                                <input type="text" placeholder="e.g. Mens Activewear" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full p-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200" />
+                                <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-1.5 block">Category Name</label>
+                                <input type="text" placeholder="e.g. Mens Activewear" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full p-3 bg-surface-2 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200" />
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Inside Dhaka (Tk)</label>
-                                    <input type="text" placeholder="80" value={formData.shipping_inside} onChange={e => setFormData({ ...formData, shipping_inside: e.target.value })} className="w-full p-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200" />
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-1.5 block">Inside Dhaka (Tk)</label>
+                                    <input type="text" placeholder="80" value={formData.shipping_inside} onChange={e => setFormData({ ...formData, shipping_inside: e.target.value })} className="w-full p-3 bg-surface-2 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200" />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Outside Dhaka (Tk)</label>
-                                    <input type="text" placeholder="150" value={formData.shipping_outside} onChange={e => setFormData({ ...formData, shipping_outside: e.target.value })} className="w-full p-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200" />
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-1.5 block">Outside Dhaka (Tk)</label>
+                                    <input type="text" placeholder="150" value={formData.shipping_outside} onChange={e => setFormData({ ...formData, shipping_outside: e.target.value })} className="w-full p-3 bg-surface-2 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200" />
                                 </div>
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Special Intelligence Policy</label>
-                                <textarea placeholder="e.g. Delivery takes 7 days for this category..." value={formData.special_policy} onChange={e => setFormData({ ...formData, special_policy: e.target.value })} className="w-full p-3 bg-white border border-gray-200 rounded-2xl text-sm font-medium outline-none focus:ring-2 focus:ring-purple-200" rows={3} />
+                                <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-1.5 block">Special Intelligence Policy</label>
+                                <textarea placeholder="e.g. Delivery takes 7 days for this category..." value={formData.special_policy} onChange={e => setFormData({ ...formData, special_policy: e.target.value })} className="w-full p-3 bg-surface-2 border border-line rounded-2xl text-sm font-medium outline-none focus:ring-2 focus:ring-purple-200" rows={3} />
                             </div>
                             <div className="flex gap-2 pt-2">
                                 <button onClick={saveCategory} className="flex-1 bg-gray-900 text-white py-3 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-black transition-all shadow-lg active:scale-95">
                                     {editingId ? 'Update Category' : 'Create Category'}
                                 </button>
                                 {editingId && (
-                                    <button onClick={() => { setEditingId(null); setFormData({ name: '', shipping_inside: '', shipping_outside: '', special_policy: '' }); }} className="bg-white border border-gray-200 text-gray-400 px-5 rounded-2xl font-black text-xs uppercase hover:bg-gray-50">
+                                    <button onClick={() => { setEditingId(null); setFormData({ name: '', shipping_inside: '', shipping_outside: '', special_policy: '' }); }} className="bg-surface-2 border border-line text-mut px-5 rounded-2xl font-black text-xs uppercase hover:bg-surface-3">
                                         Cancel
                                     </button>
                                 )}
@@ -673,19 +673,19 @@ function CategoryManager({ categories, fetchCategories, onClose }: { categories:
 
                     {/* List */}
                     <div className="space-y-4">
-                        <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Existing Categories</h3>
+                        <h3 className="text-[10px] font-black text-mut uppercase tracking-widest mb-2">Existing Categories</h3>
                         {categories.map((c, i) => (
-                            <div key={i} className="group p-5 bg-white border border-gray-100 rounded-[1.5rem] hover:border-purple-200 hover:shadow-xl hover:shadow-purple-500/5 transition-all flex justify-between items-center">
+                            <div key={i} className="group p-5 bg-surface-2 border border-line rounded-[1.5rem] hover:border-purple-200 hover:shadow-xl hover:shadow-purple-500/5 transition-all flex justify-between items-center">
                                 <div>
-                                    <h4 className="font-black text-gray-900 text-base">{c.name}</h4>
+                                    <h4 className="font-black text-ink text-base">{c.name}</h4>
                                     <div className="flex gap-2 mt-1">
-                                        <span className="text-[9px] font-bold text-gray-400 uppercase">IN: {c.shipping_inside || 'Def'}</span>
-                                        <span className="text-[9px] font-bold text-gray-400 uppercase">OUT: {c.shipping_outside || 'Def'}</span>
+                                        <span className="text-[9px] font-bold text-mut uppercase">IN: {c.shipping_inside || 'Def'}</span>
+                                        <span className="text-[9px] font-bold text-mut uppercase">OUT: {c.shipping_outside || 'Def'}</span>
                                     </div>
                                 </div>
                                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                                    <button onClick={() => { setEditingId(c.id); setFormData(c); }} className="p-2 text-indigo-400 hover:bg-indigo-50 rounded-xl transition-all"><Edit2 size={16} /></button>
-                                    <button onClick={() => deleteCategory(c.id)} className="p-2 text-rose-400 hover:bg-rose-50 rounded-xl transition-all"><Trash2 size={16} /></button>
+                                    <button onClick={() => { setEditingId(c.id); setFormData(c); }} className="p-2 text-indigo-400 hover:bg-indigo-500/10 rounded-xl transition-all"><Edit2 size={16} /></button>
+                                    <button onClick={() => deleteCategory(c.id)} className="p-2 text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all"><Trash2 size={16} /></button>
                                 </div>
                             </div>
                         ))}
@@ -706,11 +706,11 @@ function SmartPinSelector({ categories, products, selected, onToggle }: { catego
         <div className="relative">
             <div 
                 onClick={() => setIsModalOpen(true)}
-                className="w-full p-4 bg-white border-2 border-dashed border-purple-100 rounded-[2rem] flex flex-wrap gap-2 min-h-[64px] cursor-pointer hover:border-purple-300 hover:bg-purple-50/10 transition-all shadow-sm group"
+                className="w-full p-4 bg-surface-2 border-2 border-dashed border-purple-100 rounded-[2rem] flex flex-wrap gap-2 min-h-[64px] cursor-pointer hover:border-purple-300 hover:bg-violet-500/10 transition-all shadow-sm group"
             >
                 {(selected || []).length === 0 && (
-                    <div className="flex items-center gap-3 px-2 text-gray-400 group-hover:text-purple-400 transition-colors">
-                        <Plus size={18} className="bg-gray-50 group-hover:bg-purple-100 p-1 rounded-full transition-colors" />
+                    <div className="flex items-center gap-3 px-2 text-mut group-hover:text-purple-400 transition-colors">
+                        <Plus size={18} className="bg-surface-3 group-hover:bg-purple-100 p-1 rounded-full transition-colors" />
                         <span className="text-xs font-black uppercase tracking-widest">Connect Products & Categories...</span>
                     </div>
                 )}
@@ -765,7 +765,7 @@ function PinningModal({ categories, products, selected, onToggle, onClose }: { c
             <motion.div 
                 initial={{ scale: 0.9, opacity: 0, y: 20 }}
                 animate={{ scale: 1, opacity: 1, y: 0 }}
-                className="bg-white w-full max-w-4xl h-[85vh] rounded-[3.5rem] shadow-[0_32px_128px_-32px_rgba(0,0,0,0.3)] flex flex-col overflow-hidden"
+                className="bg-surface-2 w-full max-w-4xl h-[85vh] rounded-[3.5rem] shadow-[0_32px_128px_-32px_rgba(0,0,0,0.3)] flex flex-col overflow-hidden"
                 onClick={e => e.stopPropagation()}
             >
                 {/* Header Section */}
@@ -773,35 +773,35 @@ function PinningModal({ categories, products, selected, onToggle, onClose }: { c
                     <div className="flex justify-between items-start">
                         <div>
                             <span className="bg-purple-600/10 text-purple-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-[0.2em] mb-3 inline-block">Logic Connection</span>
-                            <h2 className="text-3xl font-black text-gray-900 tracking-tighter">Smart Intelligence Pining</h2>
-                            <p className="text-gray-400 text-sm font-medium mt-1">Select the entities that should inherit this specific business truth.</p>
+                            <h2 className="text-3xl font-black text-ink tracking-tighter">Smart Intelligence Pining</h2>
+                            <p className="text-mut text-sm font-medium mt-1">Select the entities that should inherit this specific business truth.</p>
                         </div>
-                        <button onClick={onClose} className="w-12 h-12 bg-white flex items-center justify-center rounded-2xl hover:bg-rose-50 text-gray-400 hover:text-rose-500 transition-all border border-gray-100 shadow-sm"><X size={24} /></button>
+                        <button onClick={onClose} className="w-12 h-12 bg-surface-2 flex items-center justify-center rounded-2xl hover:bg-rose-500/10 text-mut hover:text-rose-500 transition-all border border-line shadow-sm"><X size={24} /></button>
                     </div>
 
                     <div className="flex gap-4 items-center">
                         <div className="flex-1 relative group">
-                            <Search size={20} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-purple-500 transition-colors" />
+                            <Search size={20} className="absolute left-5 top-1/2 -translate-y-1/2 text-mut/70 group-focus-within:text-purple-500 transition-colors" />
                             <input 
                                 autoFocus
                                 type="text" 
                                 placeholder="Search products, SKUs, or categories..." 
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                className="w-full pl-14 pr-6 py-4 bg-gray-50 border border-gray-50 rounded-[2rem] outline-none text-sm font-bold focus:bg-white focus:ring-4 focus:ring-purple-50 focus:border-purple-100 transition-all shadow-inner"
+                                className="w-full pl-14 pr-6 py-4 bg-surface-3 border border-gray-50 rounded-[2rem] outline-none text-sm font-bold focus:bg-surface-2 focus:ring-4 focus:ring-purple-50 focus:border-purple-100 transition-all shadow-inner"
                             />
                         </div>
                         <div className="flex items-center gap-3">
-                            <div className="flex bg-gray-50 p-1 rounded-2xl border border-gray-100">
-                                <button onClick={() => setViewMode('grid')} className={`p-2.5 rounded-xl transition-all ${viewMode === 'grid' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}><LayoutGrid size={18} /></button>
-                                <button onClick={() => setViewMode('list')} className={`p-2.5 rounded-xl transition-all ${viewMode === 'list' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}><List size={18} /></button>
+                            <div className="flex bg-surface-3 p-1 rounded-2xl border border-line">
+                                <button onClick={() => setViewMode('grid')} className={`p-2.5 rounded-xl transition-all ${viewMode === 'grid' ? 'bg-surface-2 text-purple-600 shadow-sm' : 'text-mut hover:text-ink/80'}`}><LayoutGrid size={18} /></button>
+                                <button onClick={() => setViewMode('list')} className={`p-2.5 rounded-xl transition-all ${viewMode === 'list' ? 'bg-surface-2 text-purple-600 shadow-sm' : 'text-mut hover:text-ink/80'}`}><List size={18} /></button>
                             </div>
-                            <div className="flex bg-gray-50 p-1.5 rounded-[2rem] border border-gray-100">
+                            <div className="flex bg-surface-3 p-1.5 rounded-[2rem] border border-line">
                                 {(['all', 'products', 'categories'] as const).map(t => (
                                     <button
                                         key={t}
                                         onClick={() => setTab(t)}
-                                        className={`px-6 py-2.5 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${tab === t ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                                        className={`px-6 py-2.5 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${tab === t ? 'bg-surface-2 text-purple-600 shadow-sm' : 'text-mut hover:text-ink/80'}`}
                                     >
                                         {t}
                                     </button>
@@ -812,12 +812,12 @@ function PinningModal({ categories, products, selected, onToggle, onClose }: { c
                 </div>
 
                 {/* Content Section */}
-                <div className="flex-1 overflow-y-auto p-10 custom-scrollbar bg-white">
+                <div className="flex-1 overflow-y-auto p-10 custom-scrollbar bg-surface-2">
                     <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
                         {filtered.length === 0 && (
                             <div className="col-span-full py-20 text-center space-y-4 opacity-40">
-                                <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto"><Search size={32} /></div>
-                                <p className="font-black text-xs uppercase tracking-widest text-gray-500">No Entities Found Matching "{search}"</p>
+                                <div className="w-16 h-16 bg-surface-3 rounded-full flex items-center justify-center mx-auto"><Search size={32} /></div>
+                                <p className="font-black text-xs uppercase tracking-widest text-mut">No Entities Found Matching "{search}"</p>
                             </div>
                         )}
                         {filtered.map((item, i) => {
@@ -827,14 +827,14 @@ function PinningModal({ categories, products, selected, onToggle, onClose }: { c
                                     <motion.div 
                                         key={i} 
                                         onClick={() => onToggle(item)}
-                                        className={`p-4 px-6 rounded-2xl border transition-all flex items-center gap-4 cursor-pointer ${active ? 'bg-purple-600 border-purple-600 text-white shadow-lg shadow-purple-200' : 'bg-white border-gray-50 hover:bg-gray-50 text-gray-800'}`}
+                                        className={`p-4 px-6 rounded-2xl border transition-all flex items-center gap-4 cursor-pointer ${active ? 'bg-purple-600 border-purple-600 text-white shadow-lg shadow-purple-200' : 'bg-surface-2 border-gray-50 hover:bg-surface-3 text-ink'}`}
                                     >
-                                        <div className={`p-2 rounded-xl flex-shrink-0 ${active ? 'bg-white/10' : 'bg-purple-50'}`}>
+                                        <div className={`p-2 rounded-xl flex-shrink-0 ${active ? 'bg-surface-2/10' : 'bg-violet-500/10'}`}>
                                             {item.type === 'product' ? <ShoppingBag size={18} className={active ? 'text-white' : 'text-purple-600'} /> : <Layers size={18} className={active ? 'text-white' : 'text-purple-600'} />}
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                            <h4 className={`text-sm font-black tracking-tight leading-tight truncate ${active ? 'text-white' : 'text-gray-900'}`}>{item.name}</h4>
-                                            <p className={`text-[10px] font-bold uppercase tracking-widest mt-0.5 opacity-60 ${active ? 'text-purple-100' : 'text-gray-400'}`}>
+                                            <h4 className={`text-sm font-black tracking-tight leading-tight truncate ${active ? 'text-white' : 'text-ink'}`}>{item.name}</h4>
+                                            <p className={`text-[10px] font-bold uppercase tracking-widest mt-0.5 opacity-60 ${active ? 'text-purple-100' : 'text-mut'}`}>
                                                 {item.type} {item.sku && `· ${item.sku}`}
                                             </p>
                                         </div>
@@ -848,17 +848,17 @@ function PinningModal({ categories, products, selected, onToggle, onClose }: { c
                                     whileTap={{ scale: 0.98 }}
                                     key={i} 
                                     onClick={() => onToggle(item)}
-                                    className={`p-5 rounded-[2rem] border-2 cursor-pointer transition-all flex flex-col gap-3 h-full justify-between ${active ? 'bg-purple-600 border-purple-600 text-white shadow-xl shadow-purple-200' : 'bg-white border-gray-50 hover:border-purple-200 text-gray-800'}`}
+                                    className={`p-5 rounded-[2rem] border-2 cursor-pointer transition-all flex flex-col gap-3 h-full justify-between ${active ? 'bg-purple-600 border-purple-600 text-white shadow-xl shadow-purple-200' : 'bg-surface-2 border-gray-50 hover:border-purple-200 text-ink'}`}
                                 >
                                     <div className="flex justify-between items-start">
-                                        <div className={`p-2 rounded-xl ${active ? 'bg-white/10' : 'bg-gray-50'}`}>
+                                        <div className={`p-2 rounded-xl ${active ? 'bg-surface-2/10' : 'bg-surface-3'}`}>
                                             {item.type === 'product' ? <ShoppingBag size={18} /> : <Layers size={18} />}
                                         </div>
                                         {active && <CheckCircle2 size={18} />}
                                     </div>
                                     <div>
-                                        <h4 className={`text-sm font-black tracking-tight leading-tight ${active ? 'text-white' : 'text-gray-900'}`}>{item.name}</h4>
-                                        <p className={`text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60 ${active ? 'text-purple-100' : 'text-gray-400'}`}>
+                                        <h4 className={`text-sm font-black tracking-tight leading-tight ${active ? 'text-white' : 'text-ink'}`}>{item.name}</h4>
+                                        <p className={`text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60 ${active ? 'text-purple-100' : 'text-mut'}`}>
                                             {item.type} {item.sku && `· ${item.sku}`}
                                         </p>
                                     </div>
@@ -869,14 +869,14 @@ function PinningModal({ categories, products, selected, onToggle, onClose }: { c
                 </div>
 
                 {/* Footer Section */}
-                <div className="p-8 px-10 border-t border-gray-50 bg-gray-50/50 flex items-center justify-between">
+                <div className="p-8 px-10 border-t border-gray-50 bg-surface-3/50 flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center border border-gray-100 shadow-sm">
+                        <div className="w-12 h-12 bg-surface-2 rounded-2xl flex items-center justify-center border border-line shadow-sm">
                             <Pin className="text-purple-600" size={24} />
                         </div>
                         <div>
-                            <span className="block text-lg font-black text-gray-900 leading-none">{(selected || []).length} Entities Attached</span>
-                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-0.5">Ready to sync intelligence</span>
+                            <span className="block text-lg font-black text-ink leading-none">{(selected || []).length} Entities Attached</span>
+                            <span className="text-[10px] font-bold text-mut uppercase tracking-widest px-0.5">Ready to sync intelligence</span>
                         </div>
                     </div>
                     <button 
@@ -934,25 +934,25 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
     return (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="max-w-4xl space-y-8">
             <div>
-                <h2 className="text-2xl font-black text-gray-900 tracking-tight">Business Intelligence Profile</h2>
-                <p className="text-sm text-gray-500 font-medium">Fine-tune the foundational data that powers your AI's understanding.</p>
+                <h2 className="text-2xl font-black text-ink tracking-tight">Business Intelligence Profile</h2>
+                <p className="text-sm text-mut font-medium">Fine-tune the foundational data that powers your AI's understanding.</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div className="space-y-6">
                     <div>
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Enterprise Name</label>
-                        <input type="text" name="company_name" value={formData.company_name || ''} onChange={handleChange} className="w-full p-3.5 bg-gray-50 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-white transition-all outline-none font-bold text-gray-800 shadow-sm" />
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Enterprise Name</label>
+                        <input type="text" name="company_name" value={formData.company_name || ''} onChange={handleChange} className="w-full p-3.5 bg-surface-3 border border-line rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-surface-2 transition-all outline-none font-bold text-ink shadow-sm" />
                     </div>
                     <div>
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Direct Line</label>
-                        <input type="text" name="contact_phone" value={formData.contact_phone || ''} onChange={handleChange} className="w-full p-3.5 bg-gray-50 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-white transition-all outline-none font-bold text-gray-800 shadow-sm" />
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Direct Line</label>
+                        <input type="text" name="contact_phone" value={formData.contact_phone || ''} onChange={handleChange} className="w-full p-3.5 bg-surface-3 border border-line rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-surface-2 transition-all outline-none font-bold text-ink shadow-sm" />
                     </div>
                     <div>
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Digital Presence (URL)</label>
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Digital Presence (URL)</label>
                         <div className="relative">
-                            <Globe className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                            <input type="text" name="main_website_url" value={formData.main_website_url || ''} onChange={handleChange} placeholder="https://yourstore.com" className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-white transition-all outline-none font-bold text-gray-800 shadow-sm" />
+                            <Globe className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={18} />
+                            <input type="text" name="main_website_url" value={formData.main_website_url || ''} onChange={handleChange} placeholder="https://yourstore.com" className="w-full pl-12 pr-4 py-3.5 bg-surface-3 border border-line rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-surface-2 transition-all outline-none font-bold text-ink shadow-sm" />
                         </div>
                     </div>
                 </div>
@@ -966,9 +966,9 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
                             </div>
                             <button
                                 onClick={() => setFormData({ ...formData, ai_auto_reply_enabled: formData.ai_auto_reply_enabled === 'true' ? 'false' : 'true' })}
-                                className={`w-14 h-7 rounded-full transition-all relative ${formData.ai_auto_reply_enabled === 'true' ? 'bg-white shadow-inner' : 'bg-purple-800/50'}`}
+                                className={`w-14 h-7 rounded-full transition-all relative ${formData.ai_auto_reply_enabled === 'true' ? 'bg-surface-2 shadow-inner' : 'bg-purple-800/50'}`}
                             >
-                                <div className={`absolute top-1 w-5 h-5 rounded-full transition-all flex items-center justify-center ${formData.ai_auto_reply_enabled === 'true' ? 'left-8 bg-purple-600' : 'left-1 bg-white/20'}`}>
+                                <div className={`absolute top-1 w-5 h-5 rounded-full transition-all flex items-center justify-center ${formData.ai_auto_reply_enabled === 'true' ? 'left-8 bg-purple-600' : 'left-1 bg-surface-2/20'}`}>
                                     {formData.ai_auto_reply_enabled === 'true' && <Zap size={10} className="text-white" />}
                                 </div>
                             </button>
@@ -984,10 +984,10 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
                 </div>
 
                 <div className="col-span-1 md:col-span-2 space-y-6">
-                    <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4 relative overflow-hidden">
+                    <div className="bg-surface-2 p-6 rounded-3xl border border-line shadow-sm space-y-4 relative overflow-hidden">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/5 blur-[50px] pointer-events-none" />
                         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
-                            <label className="text-[11px] font-black text-gray-900 uppercase tracking-widest flex items-center gap-2 z-10">
+                            <label className="text-[11px] font-black text-ink uppercase tracking-widest flex items-center gap-2 z-10">
                                 <Sparkles size={16} className="text-purple-600" /> Business Overview / Core Concept
                             </label>
                             <button 
@@ -999,26 +999,26 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
                                 {tuning ? 'Tuning Profile...' : 'AI Fine-Tune'}
                             </button>
                         </div>
-                        <textarea name="about_text" value={formData.about_text || ''} onChange={handleChange} rows={4} placeholder="Simple description: We sell organic skincare products in Dhaka..." className="w-full p-4 bg-gray-50 border border-gray-50 rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-white outline-none text-sm font-medium transition-all relative z-10" />
+                        <textarea name="about_text" value={formData.about_text || ''} onChange={handleChange} rows={4} placeholder="Simple description: We sell organic skincare products in Dhaka..." className="w-full p-4 bg-surface-3 border border-gray-50 rounded-2xl focus:ring-2 focus:ring-purple-100 focus:bg-surface-2 outline-none text-sm font-medium transition-all relative z-10" />
                     </div>
 
                     <div>
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">HQ Address</label>
-                        <input type="text" name="address" value={formData.address || ''} onChange={handleChange} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-purple-100 outline-none font-bold text-gray-800" />
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">HQ Address</label>
+                        <input type="text" name="address" value={formData.address || ''} onChange={handleChange} className="w-full p-4 bg-surface-3 border border-line rounded-2xl focus:ring-2 focus:ring-purple-100 outline-none font-bold text-ink" />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                            <label className="text-[11px] font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                        <div className="bg-surface-2 p-6 rounded-3xl border border-line shadow-sm space-y-4">
+                            <label className="text-[11px] font-black text-ink uppercase tracking-widest flex items-center gap-2">
                                 <PackageSearch size={16} className="text-purple-500" /> Logistics Strategy
                             </label>
-                            <textarea name="shipping_policy" value={formData.shipping_policy || ''} onChange={handleChange} rows={4} placeholder="Define how products reach your customers..." className="w-full p-4 bg-gray-50 border border-gray-50 rounded-2xl focus:ring-2 focus:ring-purple-50 focus:bg-white outline-none text-sm font-medium transition-all" />
+                            <textarea name="shipping_policy" value={formData.shipping_policy || ''} onChange={handleChange} rows={4} placeholder="Define how products reach your customers..." className="w-full p-4 bg-surface-3 border border-gray-50 rounded-2xl focus:ring-2 focus:ring-purple-50 focus:bg-surface-2 outline-none text-sm font-medium transition-all" />
                         </div>
-                        <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                            <label className="text-[11px] font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                        <div className="bg-surface-2 p-6 rounded-3xl border border-line shadow-sm space-y-4">
+                            <label className="text-[11px] font-black text-ink uppercase tracking-widest flex items-center gap-2">
                                 <RefreshCw size={16} className="text-rose-500" /> Trust Framework
                             </label>
-                            <textarea name="return_policy" value={formData.return_policy || ''} onChange={handleChange} rows={4} placeholder="Returns, refunds, and customer protection..." className="w-full p-4 bg-gray-50 border border-gray-50 rounded-2xl focus:ring-2 focus:ring-rose-50 focus:bg-white outline-none text-sm font-medium transition-all" />
+                            <textarea name="return_policy" value={formData.return_policy || ''} onChange={handleChange} rows={4} placeholder="Returns, refunds, and customer protection..." className="w-full p-4 bg-surface-3 border border-gray-50 rounded-2xl focus:ring-2 focus:ring-rose-50 focus:bg-surface-2 outline-none text-sm font-medium transition-all" />
                         </div>
                     </div>
                 </div>
@@ -1035,7 +1035,7 @@ function ProfileTab({ profile, fetchProfile, syncVectors }: { profile: any, fetc
                 </button>
                 <button
                     onClick={() => syncVectors('profile')}
-                    className="group bg-white border-2 border-purple-600 text-purple-600 hover:bg-purple-50 px-8 py-4 rounded-[2rem] flex items-center gap-3 font-black text-xs uppercase tracking-[0.2em] transition-all active:scale-95"
+                    className="group bg-surface-2 border-2 border-purple-600 text-purple-600 hover:bg-violet-500/10 px-8 py-4 rounded-[2rem] flex items-center gap-3 font-black text-xs uppercase tracking-[0.2em] transition-all active:scale-95"
                 >
                     <Zap size={18} className="text-yellow-500" />
                     Sync Profile Brain
@@ -1378,24 +1378,24 @@ function ProductsTab({
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col gap-6 p-6 h-full min-h-0">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
                 <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Product Catalog</h2>
-                    <p className="text-sm text-gray-500 font-medium">Manage and monitor {pagination.total} intelligence nodes.</p>
+                    <h2 className="text-2xl font-black text-ink tracking-tight">Product Catalog</h2>
+                    <p className="text-sm text-mut font-medium">Manage and monitor {pagination.total} intelligence nodes.</p>
                 </div>
                 <div className="flex gap-3 w-full md:w-auto">
                     <div className="relative flex-1 md:w-64">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-mut" size={18} />
                         <input
                             type="text"
                             placeholder="Find a product..."
                             value={searchQuery}
                             onChange={e => setSearchQuery(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-purple-200 focus:border-purple-400 outline-none transition-all text-sm font-medium"
+                            className="w-full pl-10 pr-4 py-2.5 bg-surface-3 border border-line rounded-2xl focus:ring-2 focus:ring-purple-200 focus:border-purple-400 outline-none transition-all text-sm font-medium"
                         />
                     </div>
                     {selectedIds.size > 0 && (
                         <button
                             onClick={bulkDelete}
-                            className="bg-rose-50 hover:bg-rose-100 text-rose-600 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-bold text-sm transition-all border border-rose-100"
+                            className="bg-rose-500/10 hover:bg-rose-100 text-rose-600 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-bold text-sm transition-all border border-rose-100"
                         >
                             <Trash2 size={18} /> Delete {isAllSelectedGlobally ? pagination.total : selectedIds.size}
                         </button>
@@ -1426,29 +1426,29 @@ function ProductsTab({
             </div>
 
             {/* V17.5: Advanced Stock Intelligence Filters */}
-            <div className="flex flex-wrap items-center gap-2 mb-4 p-1.5 bg-gray-100/50 rounded-[1.5rem] border border-gray-100 w-fit">
+            <div className="flex flex-wrap items-center gap-2 mb-4 p-1.5 bg-surface-3/60/50 rounded-[1.5rem] border border-line w-fit">
                 <button 
                     onClick={() => setStockFilter('all')}
-                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${stockFilter === 'all' ? 'bg-white text-gray-900 shadow-md ring-1 ring-gray-200' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${stockFilter === 'all' ? 'bg-surface-2 text-ink shadow-md ring-1 ring-gray-200' : 'text-mut hover:text-ink/80'}`}
                 >
                     All Nodes
                 </button>
-                <div className="w-px h-4 bg-gray-200 mx-1" />
+                <div className="w-px h-4 bg-surface-3/40 mx-1" />
                 <button 
                     onClick={() => setStockFilter('low')}
-                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${stockFilter === 'low' ? 'bg-amber-100 text-amber-700 shadow-sm ring-1 ring-amber-200' : 'text-amber-500 hover:bg-amber-50'}`}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${stockFilter === 'low' ? 'bg-amber-100 text-amber-700 shadow-sm ring-1 ring-amber-200' : 'text-amber-500 hover:bg-amber-500/10'}`}
                 >
                     <Activity size={12} /> Low Stock
                 </button>
                 <button 
                     onClick={() => setStockFilter('empty')}
-                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${stockFilter === 'empty' ? 'bg-rose-100 text-rose-700 shadow-sm ring-1 ring-rose-200' : 'text-rose-600 hover:bg-rose-50'}`}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${stockFilter === 'empty' ? 'bg-rose-100 text-rose-700 shadow-sm ring-1 ring-rose-200' : 'text-rose-600 hover:bg-rose-500/10'}`}
                 >
                     <PackageSearch size={12} /> Empty Stock
                 </button>
                 <button 
                     onClick={() => setStockFilter('hidden')}
-                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${stockFilter === 'hidden' ? 'bg-indigo-100 text-indigo-700 shadow-sm ring-1 ring-indigo-200' : 'text-indigo-600 hover:bg-indigo-50'}`}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${stockFilter === 'hidden' ? 'bg-indigo-100 text-indigo-700 shadow-sm ring-1 ring-indigo-200' : 'text-indigo-600 hover:bg-indigo-500/10'}`}
                 >
                     <EyeOff size={12} /> Hidden Nodes
                 </button>
@@ -1458,12 +1458,12 @@ function ProductsTab({
                 <motion.div
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
-                    className="bg-purple-50/50 p-6 rounded-[2.5rem] border border-purple-100 mb-2 shadow-inner max-h-[60vh] overflow-y-auto custom-scrollbar"
+                    className="bg-violet-500/50 p-6 rounded-[2.5rem] border border-purple-100 mb-2 shadow-inner max-h-[60vh] overflow-y-auto custom-scrollbar"
                 >
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Product Name</label>
-                            <input type="text" placeholder="e.g. Wireless Headset" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder="e.g. Wireless Headset" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Price Point (Display)</label>
@@ -1472,45 +1472,45 @@ function ProductsTab({
                                 placeholder="e.g. 2450 Tk" 
                                 value={formData.price} 
                                 onChange={e => setFormData({ ...formData, price: e.target.value })} 
-                                className={`w-full p-3 bg-white border rounded-2xl text-sm font-bold outline-none transition-all ${formData.price && formData.price.includes('-') ? 'border-indigo-200 ring-2 ring-indigo-50 text-indigo-600' : 'border-purple-100 focus:ring-2 focus:ring-purple-200'}`} 
+                                className={`w-full p-3 bg-surface-2 border rounded-2xl text-sm font-bold outline-none transition-all ${formData.price && formData.price.includes('-') ? 'border-indigo-200 ring-2 ring-indigo-50 text-indigo-600' : 'border-purple-100 focus:ring-2 focus:ring-purple-200'}`} 
                             />
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">SKU / Code</label>
-                            <input type="text" placeholder="e.g. PROD-123" value={formData.sku || ''} onChange={e => setFormData({ ...formData, sku: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder="e.g. PROD-123" value={formData.sku || ''} onChange={e => setFormData({ ...formData, sku: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         <div className="col-span-2">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">অন্য নাম (কাস্টমার যা লেখে, কমা দিয়ে)</label>
-                            <input type="text" placeholder="যেমন: ইলিশ, ilish, padmar ilish" value={formData.aliases || ''} onChange={e => setFormData({ ...formData, aliases: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
-                            <p className="mt-1 text-[10px] text-gray-400">AI অর্ডার ড্রাফট এই নামগুলোও এই পণ্যের সাথে মেলাবে।</p>
+                            <input type="text" placeholder="যেমন: ইলিশ, ilish, padmar ilish" value={formData.aliases || ''} onChange={e => setFormData({ ...formData, aliases: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <p className="mt-1 text-[10px] text-mut">AI অর্ডার ড্রাফট এই নামগুলোও এই পণ্যের সাথে মেলাবে।</p>
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Regular Price</label>
-                            <input type="text" placeholder="e.g. 2800 Tk" value={formData.regular_price || ''} onChange={e => setFormData({ ...formData, regular_price: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder="e.g. 2800 Tk" value={formData.regular_price || ''} onChange={e => setFormData({ ...formData, regular_price: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Offer Price</label>
-                            <input type="text" placeholder="e.g. 2450 Tk" value={formData.sale_price || ''} onChange={e => setFormData({ ...formData, sale_price: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder="e.g. 2450 Tk" value={formData.sale_price || ''} onChange={e => setFormData({ ...formData, sale_price: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         <div className="col-span-2">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Quick Snapshot</label>
-                            <textarea placeholder="Write a short summary..." value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none" rows={2} />
+                            <textarea placeholder="Write a short summary..." value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none" rows={2} />
                         </div>
                         <div className="col-span-2">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Full Description (SEO Rich Content)</label>
-                            <textarea placeholder="Paste detailed descriptions or rich content here..." value={formData.full_description || ''} onChange={e => setFormData({ ...formData, full_description: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none" rows={3} />
+                            <textarea placeholder="Paste detailed descriptions or rich content here..." value={formData.full_description || ''} onChange={e => setFormData({ ...formData, full_description: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none" rows={3} />
                         </div>
                         <div className="col-span-2">
                             <label className="text-[10px] font-black text-purple-600 uppercase tracking-widest mb-1.5 block">High-Density AI Attributes (Key Facts & Specs)</label>
-                            <input type="text" placeholder='e.g. {"origin": "Padma River", "material": "100% Pure Cotton", "benefits": "Chemical Free"}' value={formData.ai_attributes || ''} onChange={e => setFormData({ ...formData, ai_attributes: e.target.value })} className="w-full p-3 bg-purple-50/50 border border-purple-100 rounded-2xl text-xs font-mono font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder='e.g. {"origin": "Padma River", "material": "100% Pure Cotton", "benefits": "Chemical Free"}' value={formData.ai_attributes || ''} onChange={e => setFormData({ ...formData, ai_attributes: e.target.value })} className="w-full p-3 bg-violet-500/50 border border-purple-100 rounded-2xl text-xs font-mono font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Composition (Fabric/Ingredients)</label>
-                            <input type="text" placeholder="e.g. 100% Cotton" value={formData.composition || ''} onChange={e => setFormData({ ...formData, composition: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder="e.g. 100% Cotton" value={formData.composition || ''} onChange={e => setFormData({ ...formData, composition: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         <div className="col-span-1">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Handling (Care/Usage)</label>
-                            <input type="text" placeholder="e.g. Hand Wash Only" value={formData.handling_guidelines || ''} onChange={e => setFormData({ ...formData, handling_guidelines: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                            <input type="text" placeholder="e.g. Hand Wash Only" value={formData.handling_guidelines || ''} onChange={e => setFormData({ ...formData, handling_guidelines: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                         </div>
                         
                         {/* V17.5: Inventory Control Form Fields */}
@@ -1522,7 +1522,7 @@ function ProductsTab({
                                 placeholder="0" 
                                 value={formData.stock_quantity}
                                 onChange={e => setFormData({ ...formData, stock_quantity: parseFloat(e.target.value) || 0 })}
-                                className="w-full p-3.5 bg-white border border-gray-100 rounded-2xl text-[13px] font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-gray-300" 
+                                className="w-full p-3.5 bg-surface-2 border border-line rounded-2xl text-[13px] font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-mut/70" 
                             />
                         </div>
                         <div className="col-span-1">
@@ -1530,7 +1530,7 @@ function ProductsTab({
                             <select 
                                 value={formData.stock_status ?? 1} 
                                 onChange={e => setFormData({ ...formData, stock_status: parseInt(e.target.value) })} 
-                                className="w-full p-3 bg-white border border-emerald-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-emerald-200 outline-none appearance-none"
+                                className="w-full p-3 bg-surface-2 border border-emerald-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-emerald-200 outline-none appearance-none"
                             >
                                 <option value={1}>Available / Listed</option>
                                 <option value={0}>Out of Stock / Hidden</option>
@@ -1541,7 +1541,7 @@ function ProductsTab({
                             <select 
                                 value={formData.category_id || ''} 
                                 onChange={e => setFormData({ ...formData, category_id: e.target.value || null })} 
-                                className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none appearance-none"
+                                className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none appearance-none"
                             >
                                 <option value="">General / Uncategorized</option>
                                 {categories.map((c, i) => (
@@ -1556,16 +1556,16 @@ function ProductsTab({
                             </div>
                             <div className="space-y-2">
                                 {variantList.length === 0 && (
-                                    <div className="p-3 bg-white border border-dashed border-purple-200 rounded-2xl text-xs text-gray-400 font-medium text-center italic">No variants added. Click + Add Variant if needed.</div>
+                                    <div className="p-3 bg-surface-2 border border-dashed border-purple-200 rounded-2xl text-xs text-mut font-medium text-center italic">No variants added. Click + Add Variant if needed.</div>
                                 )}
                                 {variantList.map((v, idx) => (
                                     <div key={idx} className="flex gap-2 items-center">
                                         <input type="text" placeholder="e.g. Size M, Color Red" value={v.name} onChange={e => {
                                             const next = [...variantList]; next[idx].name = e.target.value; setVariantList(next);
-                                        }} className="flex-1 p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                                        }} className="flex-1 p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                                         <input type="text" placeholder="Price" value={v.price} onChange={e => {
                                             const next = [...variantList]; next[idx].price = e.target.value; setVariantList(next);
-                                        }} className="w-24 p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
+                                        }} className="w-24 p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" />
                                         <input 
                                             type="number" 
                                             step="0.001"
@@ -1576,9 +1576,9 @@ function ProductsTab({
                                                 newList[idx].stock = parseFloat(e.target.value) || 0;
                                                 setVariantList(newList);
                                             }}
-                                            className="w-20 p-3 bg-white border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" 
+                                            className="w-20 p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none" 
                                         />
-                                        <button onClick={() => setVariantList(variantList.filter((_, i) => i !== idx))} className="w-10 h-10 flex items-center justify-center bg-rose-50 text-rose-500 rounded-2xl hover:bg-rose-100 transition-all cursor-pointer flex-shrink-0">
+                                        <button onClick={() => setVariantList(variantList.filter((_, i) => i !== idx))} className="w-10 h-10 flex items-center justify-center bg-rose-500/10 text-rose-500 rounded-2xl hover:bg-rose-100 transition-all cursor-pointer flex-shrink-0">
                                             <X size={16} />
                                         </button>
                                     </div>
@@ -1587,19 +1587,19 @@ function ProductsTab({
                         </div>
                         <div className="col-span-2">
                             <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1.5 block">Technical Attributes (Fit/Dims/Specs)</label>
-                            <textarea placeholder="Fit: Slim | Stretch: Low | Weight: 250g" value={formData.technical_attributes || ''} onChange={e => setFormData({ ...formData, technical_attributes: e.target.value })} className="w-full p-3 bg-white border border-purple-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none" rows={2} />
+                            <textarea placeholder="Fit: Slim | Stretch: Low | Weight: 250g" value={formData.technical_attributes || ''} onChange={e => setFormData({ ...formData, technical_attributes: e.target.value })} className="w-full p-3 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none" rows={2} />
                         </div>
                         <div className="col-span-2 flex gap-3 pt-2">
                             <button onClick={addProduct} className="flex-1 bg-purple-600 hover:bg-purple-700 text-white py-3 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-purple-100 transition-all">
                                 {editingProduct ? 'Update Intelligence Node' : 'Save Intelligence Node'}
                             </button>
-                            <button onClick={() => { setAdding(false); setEditingProduct(null); }} className="px-6 py-3 bg-white border border-gray-200 text-gray-500 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-gray-50 transition-all">Cancel</button>
+                            <button onClick={() => { setAdding(false); setEditingProduct(null); }} className="px-6 py-3 bg-surface-2 border border-line text-mut rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-surface-3 transition-all">Cancel</button>
                         </div>
                     </div>
                 </motion.div>
             )}
 
-            <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
+            <div className="bg-surface-2 rounded-[2.5rem] border border-line shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
                 {selectedIds.size === products.length && products.length > 0 && pagination.total > products.length && (
                     <div className="bg-purple-600 text-white px-8 py-2 text-[11px] font-bold flex items-center justify-center gap-4 transition-all animate-in slide-in-from-top">
                         <span>{isAllSelectedGlobally ? `All ${pagination.total} products in the brain are selected.` : `All ${products.length} products on this page are selected.`}</span>
@@ -1634,40 +1634,40 @@ function ProductsTab({
                             <col style={{ width: '18%' }} />
                             <col style={{ width: '80px' }} />
                         </colgroup>
-                        <thead className="bg-gray-50/50 sticky top-0 z-10 backdrop-blur-md">
+                        <thead className="bg-surface-3/50 sticky top-0 z-10 backdrop-blur-md">
                             <tr>
                                 <th className="px-3 py-4">
                                     <input
                                         type="checkbox"
                                         checked={selectedIds.size === products.length && products.length > 0}
                                         onChange={toggleSelectAll}
-                                        className="w-4 h-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                                        className="w-4 h-4 rounded border-line/70 text-purple-600 focus:ring-purple-500 cursor-pointer"
                                     />
                                 </th>
-                                <th className="px-3 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-left">
+                                <th className="px-3 py-4 text-[10px] font-black text-mut uppercase tracking-widest text-left">
                                     <div className="flex items-center gap-2">
                                         <Tag size={12} className="text-purple-400 flex-shrink-0" /> Intelligence Node
                                     </div>
                                 </th>
-                                <th className="px-3 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-left">
+                                <th className="px-3 py-4 text-[10px] font-black text-mut uppercase tracking-widest text-left">
                                     <div className="flex items-center gap-2">
                                         <TrendingUp size={12} className="text-emerald-400 flex-shrink-0" /> Valuation
                                     </div>
                                 </th>
-                                <th className="px-3 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-left">
+                                <th className="px-3 py-4 text-[10px] font-black text-mut uppercase tracking-widest text-left">
                                     <div className="flex items-center gap-2">
                                         <Cpu size={12} className="text-indigo-400 flex-shrink-0" /> Origin
                                     </div>
                                 </th>
-                                <th className="px-3 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-left">
+                                <th className="px-3 py-4 text-[10px] font-black text-mut uppercase tracking-widest text-left">
                                     <div className="flex items-center gap-2">
                                         <Activity size={12} className="text-amber-400 flex-shrink-0" /> Status
                                     </div>
                                 </th>
-                                <th className="px-3 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Act</th>
+                                <th className="px-3 py-4 text-[10px] font-black text-mut uppercase tracking-widest text-right">Act</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
+                        <tbody className="divide-y divide-line/40">
                             {products.length === 0 ? (
                                 <tr>
                                     <td colSpan={6} className="p-20 text-center">
@@ -1684,20 +1684,20 @@ function ProductsTab({
                                         <tr
                                             key={p.id || (startIndex + i)}
                                             onClick={() => setSelectedProduct(p)}
-                                            className={`group hover:bg-purple-50/40 transition-all cursor-pointer border-b border-gray-50/80 last:border-0 ${selectedIds.has(p.id) ? 'bg-purple-50/20' : ''}`}
+                                            className={`group hover:bg-violet-500/40 transition-all cursor-pointer border-b border-gray-50/80 last:border-0 ${selectedIds.has(p.id) ? 'bg-violet-500/20' : ''}`}
                                         >
                                             <td className="px-3 py-3" onClick={e => e.stopPropagation()}>
                                                 <input
                                                     type="checkbox"
                                                     checked={selectedIds.has(p.id)}
                                                     onChange={() => toggleSelect(p.id)}
-                                                    className="w-4 h-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                                                    className="w-4 h-4 rounded border-line/70 text-purple-600 focus:ring-purple-500 cursor-pointer"
                                                 />
                                             </td>
         
                                             <td className="px-3 py-3 overflow-hidden">
                                                 <div className="flex items-center gap-3 min-w-0">
-                                                    <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center overflow-hidden border-2 border-gray-100 flex-shrink-0 shadow-sm group-hover:border-purple-200 transition-all duration-200">
+                                                    <div className="w-12 h-12 bg-surface-2 rounded-xl flex items-center justify-center overflow-hidden border-2 border-line flex-shrink-0 shadow-sm group-hover:border-purple-200 transition-all duration-200">
                                                         {p.image_url ? (
                                                             <img loading="lazy" src={p.image_url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                                                         ) : (
@@ -1705,8 +1705,8 @@ function ProductsTab({
                                                         )}
                                                     </div>
                                                     <div className="min-w-0 flex-1">
-                                                        <div className="font-extrabold text-gray-900 group-hover:text-purple-700 transition-colors truncate text-sm mb-0.5">{p.name}</div>
-                                                        <div className="text-[10px] text-gray-400 font-medium truncate mb-1">{p.description || 'No description...'}</div>
+                                                        <div className="font-extrabold text-ink group-hover:text-purple-700 transition-colors truncate text-sm mb-0.5">{p.name}</div>
+                                                        <div className="text-[10px] text-mut font-medium truncate mb-1">{p.description || 'No description...'}</div>
                                                         {p.category_name && (
                                                             <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-gray-900 text-[8px] font-black text-white rounded uppercase tracking-tighter mb-1.5">
                                                                 <Tag size={8} /> {p.category_name}
@@ -1723,12 +1723,12 @@ function ProductsTab({
                                                             return (
                                                                 <div className="flex flex-wrap gap-1 mt-1.5">
                                                                     {items.slice(0, 3).map((v: any, vi: number) => (
-                                                                        <span key={vi} className="px-2 py-0.5 bg-purple-50 text-[9px] font-black text-purple-600 rounded-md border border-purple-100/60 uppercase tracking-tighter whitespace-nowrap">
+                                                                        <span key={vi} className="px-2 py-0.5 bg-violet-500/10 text-[9px] font-black text-purple-600 rounded-md border border-purple-100/60 uppercase tracking-tighter whitespace-nowrap">
                                                                             {v.type || v.name}: {v.value || v.sku || (v.price ? `${v.price}` : '')}
                                                                         </span>
                                                                     ))}
                                                                     {items.length > 3 && (
-                                                                        <span className="px-2 py-0.5 bg-gray-50 text-[9px] font-black text-gray-400 rounded-md border border-gray-100 uppercase tracking-tighter whitespace-nowrap">
+                                                                        <span className="px-2 py-0.5 bg-surface-3 text-[9px] font-black text-mut rounded-md border border-line uppercase tracking-tighter whitespace-nowrap">
                                                                             +{items.length - 3}
                                                                         </span>
                                                                     )}
@@ -1738,12 +1738,12 @@ function ProductsTab({
                                                         {/* Domain + ID row */}
                                                         <div className="flex items-center gap-2 mt-1">
                                                             {p.product_url && (
-                                                                <div className="inline-flex items-center gap-1 text-[9px] font-bold text-gray-300 group-hover:text-purple-400 uppercase transition-colors truncate max-w-[120px]">
+                                                                <div className="inline-flex items-center gap-1 text-[9px] font-bold text-mut/70 group-hover:text-purple-400 uppercase transition-colors truncate max-w-[120px]">
                                                                     <Globe size={9} />
                                                                     <span className="truncate">{(() => { try { return new URL(p.product_url).hostname; } catch { return ''; } })()}</span>
                                                                 </div>
                                                             )}
-                                                            <div className="text-[9px] font-bold text-gray-300 uppercase tracking-tighter flex-shrink-0">#{String(p.id).slice(-6)}</div>
+                                                            <div className="text-[9px] font-bold text-mut/70 uppercase tracking-tighter flex-shrink-0">#{String(p.id).slice(-6)}</div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1757,19 +1757,19 @@ function ProductsTab({
                                                         {p.regular_price && p.sale_price ? (
                                                             <div className="flex items-center gap-1.5">
                                                                 <span className="text-sm font-black text-emerald-600 truncate">{p.sale_price}</span>
-                                                                <span className="text-[9px] font-bold text-gray-300 line-through truncate opacity-60">{p.regular_price}</span>
+                                                                <span className="text-[9px] font-bold text-mut/70 line-through truncate opacity-60">{p.regular_price}</span>
                                                             </div>
                                                         ) : (
-                                                            <div className="text-sm font-black text-gray-900 truncate">{p.price || 'N/A'}</div>
+                                                            <div className="text-sm font-black text-ink truncate">{p.price || 'N/A'}</div>
                                                         )}
-                                                        <div className="text-[8px] font-black text-gray-400 uppercase tracking-widest leading-tight">Selling Price</div>
+                                                        <div className="text-[8px] font-black text-mut uppercase tracking-widest leading-tight">Selling Price</div>
                                                     </div>
                                                 </div>
                                             </td>
         
                                             {/* Origin */}
                                             <td className="px-3 py-3 overflow-hidden">
-                                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest max-w-full ${p.manual_override ? 'bg-indigo-50/80 text-indigo-600 border border-indigo-100' : 'bg-emerald-50/80 text-emerald-600 border border-emerald-100'}`}>
+                                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest max-w-full ${p.manual_override ? 'bg-indigo-500/80 text-indigo-600 border border-indigo-100' : 'bg-emerald-500/80 text-emerald-600 border border-emerald-100'}`}>
                                                     {p.manual_override ? <Edit2 size={10} /> : <Zap size={10} />}
                                                     <span className="truncate">{p.manual_override ? 'Manual' : 'System'}</span>
                                                 </div>
@@ -1779,19 +1779,19 @@ function ProductsTab({
                                     <td className="px-3 py-3 overflow-hidden">
                                         <div className="flex flex-col gap-1.5 min-w-0 relative group/stock">
                                             {p.stock_status === 0 ? (
-                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-gray-100 text-gray-500 rounded-md text-[8px] font-black uppercase tracking-widest border border-gray-200 w-fit">
+                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-surface-3/60 text-mut rounded-md text-[8px] font-black uppercase tracking-widest border border-line w-fit">
                                                     <EyeOff size={10} /> HIDDEN
                                                 </div>
                                             ) : p.stock_quantity <= 0 ? (
-                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-rose-50 text-rose-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-rose-100 w-fit animate-pulse">
+                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-rose-500/10 text-rose-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-rose-100 w-fit animate-pulse">
                                                     <ShoppingCart size={10} /> EMPTY
                                                 </div>
                                             ) : p.stock_quantity < 10 ? (
-                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-amber-50 text-amber-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-amber-100 w-fit">
+                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-amber-500/10 text-amber-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-amber-100 w-fit">
                                                     <Activity size={10} /> LOW STOCK
                                                 </div>
                                             ) : (
-                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-emerald-100 w-fit">
+                                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-emerald-500/10 text-emerald-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-emerald-100 w-fit">
                                                     <CheckCircle2 size={10} /> AVAILABLE
                                                 </div>
                                             )}
@@ -1806,19 +1806,19 @@ function ProductsTab({
                                                             value={quickStockValue} 
                                                             onChange={e => setQuickStockValue(parseFloat(e.target.value) || 0)}
                                                             onKeyDown={e => e.key === 'Enter' && handleQuickStockSave(p.id)}
-                                                            className="w-16 h-7 bg-white border border-purple-300 rounded-lg text-xs font-black text-center focus:ring-2 focus:ring-purple-200 outline-none"
+                                                            className="w-16 h-7 bg-surface-2 border border-purple-300 rounded-lg text-xs font-black text-center focus:ring-2 focus:ring-purple-200 outline-none"
                                                         />
                                                         <button onClick={() => handleQuickStockSave(p.id)} className="w-7 h-7 bg-emerald-500 text-white rounded-lg flex items-center justify-center hover:bg-emerald-600 shadow-sm transition-all"><Check size={14} /></button>
-                                                        <button onClick={() => setQuickEditingStock(null)} className="w-7 h-7 bg-gray-100 text-gray-500 rounded-lg flex items-center justify-center hover:bg-gray-200 transition-all"><X size={14} /></button>
+                                                        <button onClick={() => setQuickEditingStock(null)} className="w-7 h-7 bg-surface-3/60 text-mut rounded-lg flex items-center justify-center hover:bg-surface-3/40 transition-all"><X size={14} /></button>
                                                     </div>
                                                 ) : (
                                                     <>
-                                                        <div className={`text-xs font-black tracking-tight ${p.stock_quantity <= 0 ? 'text-rose-600' : p.stock_quantity < 10 ? 'text-amber-500' : 'text-gray-900'}`}>
-                                                            {Number(p.stock_quantity).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 3 })} <span className="text-[9px] text-gray-400 uppercase font-bold tracking-widest">Units</span>
+                                                        <div className={`text-xs font-black tracking-tight ${p.stock_quantity <= 0 ? 'text-rose-600' : p.stock_quantity < 10 ? 'text-amber-500' : 'text-ink'}`}>
+                                                            {Number(p.stock_quantity).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 3 })} <span className="text-[9px] text-mut uppercase font-bold tracking-widest">Units</span>
                                                         </div>
                                                         <button 
                                                             onClick={(e) => { e.stopPropagation(); setQuickEditingStock(p.id); setQuickStockValue(p.stock_quantity || 0); }}
-                                                            className="opacity-0 group-hover/adjust:opacity-100 p-1 text-gray-300 hover:text-purple-600 hover:bg-purple-50 rounded transition-all cursor-pointer"
+                                                            className="opacity-0 group-hover/adjust:opacity-100 p-1 text-mut/70 hover:text-purple-600 hover:bg-violet-500/10 rounded transition-all cursor-pointer"
                                                         >
                                                             <Edit2 size={10} />
                                                         </button>
@@ -1839,7 +1839,7 @@ function ProductsTab({
                                                                 setPopoverState(null);
                                                             }, 150); // 150ms grace period to move mouse to popover
                                                         }}
-                                                        className="px-1.5 py-0.5 bg-purple-50 text-purple-600 border border-purple-100 text-[7px] font-black rounded uppercase flex items-center gap-0.5 cursor-help group-hover/adjust:bg-purple-600 group-hover/adjust:text-white group-hover/adjust:border-purple-600 transition-all"
+                                                        className="px-1.5 py-0.5 bg-violet-500/10 text-purple-600 border border-purple-100 text-[7px] font-black rounded uppercase flex items-center gap-0.5 cursor-help group-hover/adjust:bg-purple-600 group-hover/adjust:text-white group-hover/adjust:border-purple-600 transition-all"
                                                     >
                                                         <Box size={8} /> {p.variants.items.length} VARIANTS
                                                     </div>
@@ -1853,26 +1853,26 @@ function ProductsTab({
                                         <div className="flex justify-end items-center gap-2">
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); onQuickBuy(p); }}
-                                                className="p-2 text-gray-300 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all"
+                                                className="p-2 text-mut/70 hover:text-purple-600 hover:bg-violet-500/10 rounded-xl transition-all"
                                                 title="Quick Buy / Re-stock"
                                             >
                                                 <ShoppingCart size={15} />
                                             </button>
                                             <button
                                                 onClick={(e) => startEdit(p, e)}
-                                                className="p-2 text-gray-300 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                                                className="p-2 text-mut/70 hover:text-indigo-600 hover:bg-indigo-500/10 rounded-xl transition-all"
                                                 title="Edit Node"
                                             >
                                                 <Edit2 size={15} />
                                             </button>
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); deleteProduct(p.id); }}
-                                                className="p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                                                className="p-2 text-mut/70 hover:text-rose-500 hover:bg-rose-500/10 rounded-xl transition-all"
                                                 title="Remove"
                                             >
                                                 <Trash2 size={15} />
                                             </button>
-                                            <div className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-gray-300 group-hover:bg-purple-600 group-hover:text-white group-hover:shadow-md group-hover:shadow-purple-200 transition-all duration-300">
+                                            <div className="w-8 h-8 rounded-xl bg-surface-3 flex items-center justify-center text-mut/70 group-hover:bg-purple-600 group-hover:text-white group-hover:shadow-md group-hover:shadow-purple-200 transition-all duration-300">
                                                 <ChevronRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
                                             </div>
                                         </div>
@@ -1884,7 +1884,7 @@ function ProductsTab({
                                     {!isFetchingMore && pagination.page < pagination.totalPages && (
                                         <tr ref={lastElementRef}>
                                             <td colSpan={6} className="py-4 text-center">
-                                                <div className="flex items-center justify-center gap-2 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] animate-pulse">
+                                                <div className="flex items-center justify-center gap-2 text-[10px] font-black text-mut uppercase tracking-[0.2em] animate-pulse">
                                                     <RefreshCw size={12} className="animate-spin" />
                                                     Syncing more nodes...
                                                 </div>
@@ -1898,9 +1898,9 @@ function ProductsTab({
                 </div>
 
                 {/* Loading Footer */}
-                <div className="px-8 py-4 bg-white/80 border-t border-gray-50 flex items-center justify-between sticky bottom-0 z-10 backdrop-blur-md">
-                    <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                        Showing <span className="text-purple-600">{products.length}</span> of <span className="text-gray-900">{pagination.total}</span> nodes
+                <div className="px-8 py-4 bg-surface-2/80 border-t border-gray-50 flex items-center justify-between sticky bottom-0 z-10 backdrop-blur-md">
+                    <div className="text-[10px] font-black text-mut uppercase tracking-widest">
+                        Showing <span className="text-purple-600">{products.length}</span> of <span className="text-ink">{pagination.total}</span> nodes
                     </div>
                     {isFetchingMore && (
                         <div className="flex items-center gap-2 text-purple-600 font-bold text-[10px] uppercase tracking-widest">
@@ -1932,13 +1932,13 @@ function ProductsTab({
                         <div className="flex items-center justify-between mb-4 pb-2 border-b border-white/5">
                             <div className="flex items-center gap-2">
                                 <Box size={14} className="text-purple-400" />
-                                <p className="text-[10px] font-black text-gray-300 uppercase tracking-[0.2em]">Variant Inventory</p>
+                                <p className="text-[10px] font-black text-mut/70 uppercase tracking-[0.2em]">Variant Inventory</p>
                             </div>
                             <div className="w-2 h-2 rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.8)]" />
                         </div>
                         <div className="max-h-[350px] overflow-y-auto custom-scrollbar pr-2 space-y-2.5">
                             {parsedVariants.length === 0 ? (
-                                <p className="text-[10px] text-gray-500 italic py-4 text-center">No variants found for this node.</p>
+                                <p className="text-[10px] text-mut italic py-4 text-center">No variants found for this node.</p>
                             ) : (
                                 parsedVariants.map((v: any, i: number) => {
                                     // Robust stock key lookup
@@ -1951,14 +1951,14 @@ function ProductsTab({
                                         <div key={`${i}-${vStock}-${v.price}`} className="flex items-center justify-between gap-8 group/vitem py-1">
                                             <div className="flex flex-col">
                                                 <span className="text-[11px] font-bold text-gray-200 group-hover/vitem:text-white transition-colors">{vName}</span>
-                                                <span className="text-[9px] font-medium text-gray-500">{v.price} Tk</span>
+                                                <span className="text-[9px] font-medium text-mut">{v.price} Tk</span>
                                             </div>
                                             
                                             {isEditing ? (
                                                 <div className="flex items-center gap-1">
                                                     <input 
                                                         type="number"
-                                                        className="w-14 bg-white/10 border border-white/20 rounded px-1 py-0.5 text-[10px] font-bold text-white outline-none focus:border-purple-500/50"
+                                                        className="w-14 bg-surface-2/10 border border-white/20 rounded px-1 py-0.5 text-[10px] font-bold text-white outline-none focus:border-purple-500/50"
                                                         value={editingVariant.value}
                                                         onChange={(e) => setEditingVariant({ ...editingVariant, value: e.target.value })}
                                                         autoFocus
@@ -1991,7 +1991,7 @@ function ProductsTab({
                             <button 
                                 onClick={handleForceSync}
                                 disabled={isSyncing}
-                                className={`flex items-center gap-1.5 transition-colors group/sync ${isSyncing ? 'text-emerald-400' : 'hover:text-emerald-400 text-gray-500'}`}
+                                className={`flex items-center gap-1.5 transition-colors group/sync ${isSyncing ? 'text-emerald-400' : 'hover:text-emerald-400 text-mut'}`}
                             >
                                 <div className={`w-1.5 h-1.5 rounded-full bg-emerald-500 ${isSyncing ? 'animate-ping' : 'animate-pulse'}`} />
                                 <span className="text-[8px] font-black uppercase tracking-widest group-hover/sync:underline">
@@ -2021,13 +2021,13 @@ function ProductsTab({
                     <motion.div
                         initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        className="relative w-full max-w-4xl bg-white rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col md:flex-row h-[80vh] max-h-[700px]"
+                        className="relative w-full max-w-4xl bg-surface-2 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col md:flex-row h-[80vh] max-h-[700px]"
                     >
                         {/* Scrollable body wrapper */}
                         <div className="flex flex-col md:flex-row w-full h-full overflow-hidden">
                             {/* Left: Product Image & Basic Info */}
-                            <div className="w-full md:w-2/5 bg-gray-50 p-8 flex flex-col border-r border-gray-100 overflow-y-auto custom-scrollbar">
-                                <div className="aspect-square bg-white rounded-3xl border border-gray-200 flex items-center justify-center overflow-hidden mb-6 shadow-sm">
+                            <div className="w-full md:w-2/5 bg-surface-3 p-8 flex flex-col border-r border-line overflow-y-auto custom-scrollbar">
+                                <div className="aspect-square bg-surface-2 rounded-3xl border border-line flex items-center justify-center overflow-hidden mb-6 shadow-sm">
                                     {selectedProduct.image_url ? (
                                         <img src={selectedProduct.image_url} alt="" className="w-full h-full object-cover" />
                                     ) : (
@@ -2043,19 +2043,19 @@ function ProductsTab({
                                             {selectedProduct.embedding ? 'Vector Ready' : 'Sync Pending'}
                                         </span>
                                     </div>
-                                    <h3 className="text-3xl font-black text-gray-900 leading-tight tracking-tight">{selectedProduct.name}</h3>
+                                    <h3 className="text-3xl font-black text-ink leading-tight tracking-tight">{selectedProduct.name}</h3>
 
                                     <div className="flex flex-col gap-1">
                                         {selectedProduct.sku && (
                                             <div className="flex items-center gap-2 mb-2">
-                                                <div className="px-2.5 py-1 bg-gray-100 text-[10px] font-black text-gray-500 rounded-lg uppercase tracking-widest border border-gray-200">
+                                                <div className="px-2.5 py-1 bg-surface-3/60 text-[10px] font-black text-mut rounded-lg uppercase tracking-widest border border-line">
                                                     SKU: {selectedProduct.sku}
                                                 </div>
                                             </div>
                                         )}
                                         {selectedProduct.regular_price && selectedProduct.sale_price ? (
                                             <div className="flex flex-col">
-                                                <div className="text-sm font-bold text-gray-400 line-through leading-none mb-1">{selectedProduct.regular_price}</div>
+                                                <div className="text-sm font-bold text-mut line-through leading-none mb-1">{selectedProduct.regular_price}</div>
                                                 <div className="flex items-center gap-3">
                                                     <div className="text-3xl font-black text-purple-600 tracking-tight leading-none">{selectedProduct.sale_price}</div>
                                                     <div className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-black rounded-lg uppercase tracking-widest border border-emerald-200">SPECIAL OFFER</div>
@@ -2071,7 +2071,7 @@ function ProductsTab({
                                             href={selectedProduct.product_url}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-2 px-5 py-3 bg-white border border-gray-200 text-[10px] font-black uppercase tracking-widest text-gray-500 hover:text-purple-600 hover:border-purple-200 hover:shadow-lg transition-all rounded-2xl"
+                                            className="inline-flex items-center gap-2 px-5 py-3 bg-surface-2 border border-line text-[10px] font-black uppercase tracking-widest text-mut hover:text-purple-600 hover:border-purple-200 hover:shadow-lg transition-all rounded-2xl"
                                         >
                                             <Globe size={14} /> Open Store Page <ExternalLink size={12} />
                                         </a>
@@ -2080,17 +2080,17 @@ function ProductsTab({
                             </div>
 
                             {/* Right: Full Description & Variants */}
-                            <div className="flex-1 p-10 overflow-y-auto custom-scrollbar bg-white">
+                            <div className="flex-1 p-10 overflow-y-auto custom-scrollbar bg-surface-2">
                                 <div className="space-y-8">
                                     {selectedProduct.description && (
                                         <div className="mb-8">
                                             <div className="flex items-center gap-2 mb-4">
-                                                <div className="w-8 h-8 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
+                                                <div className="w-8 h-8 rounded-xl bg-violet-500/10 flex items-center justify-center text-purple-600">
                                                     <Info size={16} />
                                                 </div>
-                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Quick Overview</h4>
+                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Quick Overview</h4>
                                             </div>
-                                            <p className="text-gray-600 leading-relaxed font-medium whitespace-pre-wrap">
+                                            <p className="text-ink/80 leading-relaxed font-medium whitespace-pre-wrap">
                                                 {selectedProduct.description}
                                             </p>
                                         </div>
@@ -2099,12 +2099,12 @@ function ProductsTab({
                                     {(selectedProduct.composition || selectedProduct.materials) && (
                                         <div className="mb-8">
                                             <div className="flex items-center gap-2 mb-4">
-                                                <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+                                                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-600">
                                                     <Activity size={16} />
                                                 </div>
-                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Composition & Materials</h4>
+                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Composition & Materials</h4>
                                             </div>
-                                            <p className="text-gray-600 leading-relaxed font-medium">
+                                            <p className="text-ink/80 leading-relaxed font-medium">
                                                 {selectedProduct.composition || selectedProduct.materials}
                                             </p>
                                         </div>
@@ -2113,12 +2113,12 @@ function ProductsTab({
                                     {(selectedProduct.handling_guidelines || selectedProduct.wash_instructions) && (
                                         <div className="mb-8">
                                             <div className="flex items-center gap-2 mb-4">
-                                                <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
+                                                <div className="w-8 h-8 rounded-xl bg-sky-500/10 flex items-center justify-center text-blue-600">
                                                     <Globe size={16} />
                                                 </div>
-                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Handling & Care Guidelines</h4>
+                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Handling & Care Guidelines</h4>
                                             </div>
-                                            <p className="text-gray-600 leading-relaxed font-medium">
+                                            <p className="text-ink/80 leading-relaxed font-medium">
                                                 {selectedProduct.handling_guidelines || selectedProduct.wash_instructions}
                                             </p>
                                         </div>
@@ -2127,12 +2127,12 @@ function ProductsTab({
                                     {selectedProduct.technical_attributes && (
                                         <div className="mb-8">
                                             <div className="flex items-center gap-2 mb-4">
-                                                <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600">
                                                     <Cpu size={16} />
                                                 </div>
-                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Technical Attributes</h4>
+                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Technical Attributes</h4>
                                             </div>
-                                            <p className="text-gray-600 leading-relaxed font-medium whitespace-pre-wrap">
+                                            <p className="text-ink/80 leading-relaxed font-medium whitespace-pre-wrap">
                                                 {selectedProduct.technical_attributes}
                                             </p>
                                         </div>
@@ -2141,12 +2141,12 @@ function ProductsTab({
                                     {selectedProduct.full_description && selectedProduct.full_description !== selectedProduct.description && (
                                         <div>
                                             <div className="flex items-center gap-2 mb-4">
-                                                <div className="w-8 h-8 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
+                                                <div className="w-8 h-8 rounded-xl bg-violet-500/10 flex items-center justify-center text-purple-600">
                                                     <Layers size={16} />
                                                 </div>
-                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Technical Specifications</h4>
+                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Technical Specifications</h4>
                                             </div>
-                                            <p className="text-gray-600 leading-relaxed font-medium whitespace-pre-wrap">
+                                            <p className="text-ink/80 leading-relaxed font-medium whitespace-pre-wrap">
                                                 {selectedProduct.full_description}
                                             </p>
                                         </div>
@@ -2155,12 +2155,12 @@ function ProductsTab({
                                     {!selectedProduct.description && !selectedProduct.full_description && (
                                         <div>
                                             <div className="flex items-center gap-2 mb-4">
-                                                <div className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-gray-400">
+                                                <div className="w-8 h-8 rounded-xl bg-surface-3 flex items-center justify-center text-mut">
                                                     <Info size={16} />
                                                 </div>
-                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Intelligence Data</h4>
+                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Intelligence Data</h4>
                                             </div>
-                                            <p className="text-gray-400 leading-relaxed font-medium italic">No detailed intelligence available for this node.</p>
+                                            <p className="text-mut leading-relaxed font-medium italic">No detailed intelligence available for this node.</p>
                                         </div>
                                     )}
 
@@ -2203,7 +2203,7 @@ function ProductsTab({
                                                 <div className="space-y-8">
                                                     {/* Price Map - High Priority for Users */}
                                                     {hasPriceMap && (
-                                                        <div className="bg-purple-50/30 p-6 rounded-[2rem] border border-purple-100/50">
+                                                        <div className="bg-violet-500/30 p-6 rounded-[2rem] border border-purple-100/50">
                                                             <div className="flex items-center gap-2 mb-4">
                                                                 <div className="w-8 h-8 rounded-xl bg-purple-600 flex items-center justify-center text-white shadow-lg shadow-purple-200">
                                                                     <TrendingUp size={16} />
@@ -2212,10 +2212,10 @@ function ProductsTab({
                                                             </div>
                                                             <div className="grid grid-cols-1 gap-3">
                                                                 {Object.entries(vData.price_map).map(([key, val], idx) => (
-                                                                    <div key={idx} className="flex justify-between items-center p-4 bg-white border border-purple-50 rounded-2xl shadow-sm hover:shadow-md hover:border-purple-200 transition-all transform hover:-translate-y-0.5 group">
+                                                                    <div key={idx} className="flex justify-between items-center p-4 bg-surface-2 border border-purple-50 rounded-2xl shadow-sm hover:shadow-md hover:border-purple-200 transition-all transform hover:-translate-y-0.5 group">
                                                                         <div className="flex flex-col max-w-[60%]">
-                                                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 truncate">Combination</span>
-                                                                            <span className="font-bold text-gray-800 group-hover:text-purple-700 transition-colors">{key}</span>
+                                                                            <span className="text-[10px] font-black text-mut uppercase tracking-widest mb-1 truncate">Combination</span>
+                                                                            <span className="font-bold text-ink group-hover:text-purple-700 transition-colors">{key}</span>
                                                                         </div>
                                                                         <div className="flex flex-col items-end whitespace-nowrap">
                                                                             <span className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-1">Live Intelligence</span>
@@ -2231,16 +2231,16 @@ function ProductsTab({
                                                     {hasItems && (
                                                         <div>
                                                             <div className="flex items-center gap-2 mb-4">
-                                                                <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                                                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600">
                                                                     <Layers size={16} />
                                                                 </div>
-                                                                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest">Available Options</h4>
+                                                                <h4 className="text-xs font-black text-mut uppercase tracking-widest">Available Options</h4>
                                                             </div>
                                                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                                                 {vData.items.map((v: any, vi: number) => (
-                                                                    <div key={vi} className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex flex-col gap-1 hover:bg-white hover:border-indigo-100 hover:shadow-md transition-all group">
-                                                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest group-hover:text-indigo-400">{v.type || v.name || 'Option'}</span>
-                                                                        <span className="font-bold text-gray-800">{v.value || v.sku || (v.price ? `${v.price} BDT` : 'N/A')}</span>
+                                                                    <div key={vi} className="p-4 bg-surface-3 rounded-2xl border border-line flex flex-col gap-1 hover:bg-surface-2 hover:border-indigo-100 hover:shadow-md transition-all group">
+                                                                        <span className="text-[10px] font-black text-mut uppercase tracking-widest group-hover:text-indigo-400">{v.type || v.name || 'Option'}</span>
+                                                                        <span className="font-bold text-ink">{v.value || v.sku || (v.price ? `${v.price} BDT` : 'N/A')}</span>
                                                                     </div>
                                                                 ))}
                                                             </div>
@@ -2249,9 +2249,9 @@ function ProductsTab({
 
                                                     {/* Fallback for single style */}
                                                     {!hasPriceMap && !hasItems && (
-                                                        <div className="p-10 bg-gray-50 rounded-[2rem] border border-dashed border-gray-200 text-center">
-                                                            <ShoppingBag size={32} className="mx-auto text-gray-300 mb-3" />
-                                                            <p className="text-xs font-black text-gray-400 uppercase tracking-[0.2em]">Standard Single Style Product</p>
+                                                        <div className="p-10 bg-surface-3 rounded-[2rem] border border-dashed border-line text-center">
+                                                            <ShoppingBag size={32} className="mx-auto text-mut/70 mb-3" />
+                                                            <p className="text-xs font-black text-mut uppercase tracking-[0.2em]">Standard Single Style Product</p>
                                                         </div>
                                                     )}
                                                 </div>
@@ -2265,7 +2265,7 @@ function ProductsTab({
                         {/* Top Close Button */}
                         <button
                             onClick={() => setSelectedProduct(null)}
-                            className="absolute top-6 right-6 w-12 h-12 bg-gray-900/5 hover:bg-gray-900/10 text-gray-500 rounded-full flex items-center justify-center transition-all backdrop-blur-sm"
+                            className="absolute top-6 right-6 w-12 h-12 bg-gray-900/5 hover:bg-gray-900/10 text-mut rounded-full flex items-center justify-center transition-all backdrop-blur-sm"
                         >
                             <X size={24} />
                         </button>
@@ -2392,20 +2392,20 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <div className="flex justify-between items-center mb-8">
                 <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Intelligence Repository</h2>
-                    <p className="text-sm text-gray-500 font-medium">Hierarchy of Truth: Pinned &gt; Category &gt; Global Knowledge.</p>
+                    <h2 className="text-2xl font-black text-ink tracking-tight">Intelligence Repository</h2>
+                    <p className="text-sm text-mut font-medium">Hierarchy of Truth: Pinned &gt; Category &gt; Global Knowledge.</p>
                 </div>
                 <div className="flex gap-3">
                     <button
                         onClick={() => setShowExpired(!showExpired)}
-                        className={`px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all ${showExpired ? 'bg-rose-50 text-rose-600 border border-rose-100 shadow-sm' : 'bg-white border border-gray-200 text-gray-400'}`}
+                        className={`px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all ${showExpired ? 'bg-rose-500/10 text-rose-600 border border-rose-100 shadow-sm' : 'bg-surface-2 border border-line text-mut'}`}
                     >
                         {showExpired ? <Eye size={18} /> : <EyeOff size={18} />} {showExpired ? 'Showing Expired' : 'Hide Expired'}
                     </button>
                     <button
                         onClick={() => syncVectors('knowledge')}
                         disabled={loading || knowledge.filter(k => !k.embedding).length === 0}
-                        className={`px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all relative group ${knowledge.filter(k => !k.embedding).length === 0 ? 'bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-none' : 'bg-white border border-purple-200 text-purple-600 hover:bg-purple-50'}`}
+                        className={`px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all relative group ${knowledge.filter(k => !k.embedding).length === 0 ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-100 shadow-none' : 'bg-surface-2 border border-purple-200 text-purple-600 hover:bg-violet-500/10'}`}
                     >
                         {knowledge.filter(k => !k.embedding).length === 0 ? (
                             <CheckCircle2 size={18} className="text-emerald-500" />
@@ -2421,11 +2421,11 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                     </button>
                     <button
                         onClick={() => setManagingCategories(true)}
-                        className="bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all"
+                        className="bg-surface-2 border border-line text-ink/80 hover:bg-surface-3 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all"
                     >
                         <Tag size={18} /> Manage Categories
                     </button>
-                    <button onClick={() => setAdding(!adding)} className="bg-purple-50 text-purple-700 hover:bg-purple-100 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all">
+                    <button onClick={() => setAdding(!adding)} className="bg-violet-500/10 text-purple-700 hover:bg-purple-100 px-5 py-2.5 rounded-2xl flex items-center gap-2 font-black text-xs uppercase tracking-widest transition-all">
                         <Plus size={18} /> Add Knowledge
                     </button>
                 </div>
@@ -2440,9 +2440,9 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
             )}
 
             {adding && (
-                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="bg-gray-50 rounded-[2.5rem] border border-gray-200 mb-10 overflow-hidden shadow-inner flex flex-col">
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="bg-surface-3 rounded-[2.5rem] border border-line mb-10 overflow-hidden shadow-inner flex flex-col">
                     {/* Sub-Header: Ingestion Method Selection */}
-                    <div className="flex bg-white/50 border-b border-gray-100 p-2 gap-2">
+                    <div className="flex bg-surface-2/50 border-b border-line p-2 gap-2">
                         {[
                             { id: 'manual', label: 'Manual Add', icon: <Plus size={14}/> },
                             { id: 'bulk', label: 'Bulk CSV', icon: <FileSpreadsheet size={14}/> },
@@ -2451,7 +2451,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                             <button
                                 key={m.id}
                                 onClick={() => setIngestionMethod(m.id as any)}
-                                className={`flex-1 py-3.5 rounded-2xl flex items-center justify-center gap-2 font-black text-[10px] uppercase tracking-widest transition-all ${ingestionMethod === m.id ? 'bg-gray-900 text-white shadow-lg' : 'text-gray-400 hover:bg-white hover:text-gray-600'}`}
+                                className={`flex-1 py-3.5 rounded-2xl flex items-center justify-center gap-2 font-black text-[10px] uppercase tracking-widest transition-all ${ingestionMethod === m.id ? 'bg-gray-900 text-white shadow-lg' : 'text-mut hover:bg-surface-2 hover:text-ink/80'}`}
                             >
                                 {m.icon} {m.label}
                             </button>
@@ -2463,12 +2463,12 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                             <div className="max-w-2xl space-y-6">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="col-span-2">
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Knowledge Title</label>
-                                        <input type="text" placeholder="e.g. Do you ship internationally?" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Knowledge Title</label>
+                                        <input type="text" placeholder="e.g. Do you ship internationally?" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
                                     </div>
                                     <div className="col-span-2">
                                         <div className="flex justify-between items-center mb-2">
-                                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Intelligence Payload</label>
+                                            <label className="text-[10px] font-black text-mut uppercase tracking-widest block">Intelligence Payload</label>
                                             <button 
                                                 onClick={tuneWithAI}
                                                 disabled={isTuning || !formData.content}
@@ -2478,31 +2478,31 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                                                 {isTuning ? 'Refining...' : 'Magic Tune'}
                                             </button>
                                         </div>
-                                        <textarea placeholder="Explicit instructions for the AI..." value={formData.content} onChange={e => setFormData({ ...formData, content: e.target.value })} className="w-full p-5 bg-white border border-gray-200 rounded-[2rem] text-sm font-medium outline-none focus:ring-4 focus:ring-purple-100 transition-all min-h-[140px]"></textarea>
+                                        <textarea placeholder="Explicit instructions for the AI..." value={formData.content} onChange={e => setFormData({ ...formData, content: e.target.value })} className="w-full p-5 bg-surface-2 border border-line rounded-[2rem] text-sm font-medium outline-none focus:ring-4 focus:ring-purple-100 transition-all min-h-[140px]"></textarea>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Type</label>
-                                        <select value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 appearance-none">
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Type</label>
+                                        <select value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100 appearance-none">
                                             <option value="faq">FAQ</option>
                                             <option value="policy">Policy</option>
                                             <option value="general">General Info</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block flex items-center gap-1"><Calendar size={12}/> Expiry Date</label>
-                                        <input type="date" value={formData.expiry_date} onChange={e => setFormData({ ...formData, expiry_date: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100" />
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block flex items-center gap-1"><Calendar size={12}/> Expiry Date</label>
+                                        <input type="date" value={formData.expiry_date} onChange={e => setFormData({ ...formData, expiry_date: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100" />
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block flex items-center gap-1"><ImageIcon size={12}/> Media URL</label>
-                                        <input type="text" placeholder="https://..." value={formData.media_url} onChange={e => setFormData({ ...formData, media_url: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100" />
+                                        <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block flex items-center gap-1"><ImageIcon size={12}/> Media URL</label>
+                                        <input type="text" placeholder="https://..." value={formData.media_url} onChange={e => setFormData({ ...formData, media_url: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-purple-100" />
                                     </div>
                                     <div>
                                         <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2 block flex items-center gap-1"><Zap size={12}/> Action Trigger</label>
-                                        <input type="text" placeholder="TAG_NAME" value={formData.action_tag} onChange={e => setFormData({ ...formData, action_tag: e.target.value.toUpperCase() })} className="w-full p-4 bg-indigo-50 border border-indigo-100 rounded-3xl text-sm font-black outline-none focus:ring-4 focus:ring-indigo-100" />
+                                        <input type="text" placeholder="TAG_NAME" value={formData.action_tag} onChange={e => setFormData({ ...formData, action_tag: e.target.value.toUpperCase() })} className="w-full p-4 bg-indigo-500/10 border border-indigo-100 rounded-3xl text-sm font-black outline-none focus:ring-4 focus:ring-indigo-100" />
                                     </div>
                                 </div>
 
-                                <div className="p-8 bg-purple-50/50 rounded-[2.5rem] border border-purple-100/50">
+                                <div className="p-8 bg-violet-500/50 rounded-[2.5rem] border border-purple-100/50">
                                     <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-4 block flex items-center gap-2">
                                         <LinkIcon size={14} /> Smart Pinning: Link to Specific Products or Categories
                                     </label>
@@ -2511,7 +2511,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
 
                                 <div className="flex gap-4">
                                     <button onClick={addDoc} className="flex-1 bg-gray-900 text-white py-4 rounded-3xl font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-gray-200 transition-all hover:bg-black active:scale-95">Archive Intelligence</button>
-                                    <button onClick={() => setAdding(false)} className="px-10 py-4 bg-white border border-gray-200 text-gray-400 rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-gray-50 transition-all">Discard</button>
+                                    <button onClick={() => setAdding(false)} className="px-10 py-4 bg-surface-2 border border-line text-mut rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-surface-3 transition-all">Discard</button>
                                 </div>
                             </div>
                         )}
@@ -2519,22 +2519,22 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                         {ingestionMethod === 'bulk' && (
                             <div className="max-w-xl space-y-8 py-10">
                                 <div className="text-center space-y-2">
-                                    <div className="w-16 h-16 bg-purple-50 text-purple-600 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-purple-100 shadow-sm">
+                                    <div className="w-16 h-16 bg-violet-500/10 text-purple-600 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-purple-100 shadow-sm">
                                         <FileSpreadsheet size={32} />
                                     </div>
-                                    <h4 className="text-xl font-black text-gray-900">Bulk CSV Ingestion</h4>
-                                    <p className="text-sm text-gray-500 font-medium max-w-sm mx-auto">Upload a CSV file to add multiple knowledge nodes instantly. Headers required: title, content, type.</p>
+                                    <h4 className="text-xl font-black text-ink">Bulk CSV Ingestion</h4>
+                                    <p className="text-sm text-mut font-medium max-w-sm mx-auto">Upload a CSV file to add multiple knowledge nodes instantly. Headers required: title, content, type.</p>
                                 </div>
                                 <div 
                                     onClick={() => fileInputRef.current?.click()}
-                                    className="border-2 border-dashed border-gray-200 rounded-[2.5rem] p-12 text-center hover:border-purple-300 hover:bg-purple-50/30 transition-all cursor-pointer group"
+                                    className="border-2 border-dashed border-line rounded-[2.5rem] p-12 text-center hover:border-purple-300 hover:bg-violet-500/30 transition-all cursor-pointer group"
                                 >
                                     <input type="file" ref={fileInputRef} onChange={handleCSVUpload} accept=".csv" className="hidden" />
-                                    <Upload size={40} className="mx-auto text-gray-300 group-hover:text-purple-400 mb-4 transition-colors" />
-                                    <p className="text-sm font-black text-gray-400 uppercase tracking-widest group-hover:text-purple-600 transition-colors">Click to upload CSV File</p>
+                                    <Upload size={40} className="mx-auto text-mut/70 group-hover:text-purple-400 mb-4 transition-colors" />
+                                    <p className="text-sm font-black text-mut uppercase tracking-widest group-hover:text-purple-600 transition-colors">Click to upload CSV File</p>
                                 </div>
                                 <div className="flex justify-center">
-                                    <button onClick={() => setAdding(false)} className="text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-rose-500 transition-colors">✕ Cancel Process</button>
+                                    <button onClick={() => setAdding(false)} className="text-[10px] font-black text-mut uppercase tracking-widest hover:text-rose-500 transition-colors">✕ Cancel Process</button>
                                 </div>
                             </div>
                         )}
@@ -2542,20 +2542,20 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                         {ingestionMethod === 'scrape' && (
                             <div className="max-w-xl space-y-8 py-10">
                                 <div className="text-center space-y-2">
-                                    <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-indigo-100 shadow-sm">
+                                    <div className="w-16 h-16 bg-indigo-500/10 text-indigo-600 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-indigo-100 shadow-sm">
                                         <Globe size={32} />
                                     </div>
-                                    <h4 className="text-xl font-black text-gray-900">Intelligent Web Scraper</h4>
-                                    <p className="text-sm text-gray-500 font-medium max-w-sm mx-auto">Enter a URL (e.g. your policy page). AI will visit the site, understand the content, and break it into fragments.</p>
+                                    <h4 className="text-xl font-black text-ink">Intelligent Web Scraper</h4>
+                                    <p className="text-sm text-mut font-medium max-w-sm mx-auto">Enter a URL (e.g. your policy page). AI will visit the site, understand the content, and break it into fragments.</p>
                                 </div>
                                 <div className="relative">
-                                    <Globe size={20} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-300" />
+                                    <Globe size={20} className="absolute left-5 top-1/2 -translate-y-1/2 text-mut/70" />
                                     <input 
                                         type="text" 
                                         placeholder="https://yourwebsite.com/shipping-policy" 
                                         value={scrapeUrl} 
                                         onChange={e => setScrapeUrl(e.target.value)}
-                                        className="w-full p-5 pl-14 bg-white border border-gray-200 rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
+                                        className="w-full p-5 pl-14 bg-surface-2 border border-line rounded-3xl text-sm font-bold outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
                                     />
                                 </div>
                                 <div className="flex gap-4">
@@ -2566,7 +2566,7 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                                     >
                                         🚀 Begin Scrape
                                     </button>
-                                    <button onClick={() => setAdding(false)} className="px-10 py-4 bg-white border border-gray-200 text-gray-400 rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-gray-50 transition-all">Cancel</button>
+                                    <button onClick={() => setAdding(false)} className="px-10 py-4 bg-surface-2 border border-line text-mut rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-surface-3 transition-all">Cancel</button>
                                 </div>
                             </div>
                         )}
@@ -2599,14 +2599,14 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                                 key={i}
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                className={`group relative bg-white border border-gray-100 rounded-[2.5rem] p-7 shadow-sm hover:shadow-2xl hover:shadow-purple-500/10 hover:-translate-y-1.5 transition-all duration-300 ${isExpired ? 'opacity-60 grayscale' : ''}`}
+                                className={`group relative bg-surface-2 border border-line rounded-[2.5rem] p-7 shadow-sm hover:shadow-2xl hover:shadow-purple-500/10 hover:-translate-y-1.5 transition-all duration-300 ${isExpired ? 'opacity-60 grayscale' : ''}`}
                             >
                                 <div className="flex justify-between items-start mb-5">
                                     <div className="flex gap-2 flex-wrap max-w-[80%]">
-                                        <div className="px-3 py-1 bg-gray-50 text-[9px] font-black text-gray-400 rounded-full border border-gray-100 uppercase tracking-widest flex items-center gap-1.5">
+                                        <div className="px-3 py-1 bg-surface-3 text-[9px] font-black text-mut rounded-full border border-line uppercase tracking-widest flex items-center gap-1.5">
                                             <BarChart3 size={10} className="text-purple-400" /> {k.usage_count || 0} Uses
                                         </div>
-                                        <div className="px-3 py-1 bg-gray-50 text-[9px] font-black text-gray-400 rounded-full border border-gray-100 uppercase tracking-widest">
+                                        <div className="px-3 py-1 bg-surface-3 text-[9px] font-black text-mut rounded-full border border-line uppercase tracking-widest">
                                             {k.type}
                                         </div>
                                         {k.pinned_items && k.pinned_items.length > 0 && (
@@ -2615,36 +2615,36 @@ function KnowledgeTab({ knowledge, categories, products, fetchKnowledge, syncVec
                                             </div>
                                         )}
                                         {k.media_url && (
-                                            <div className="px-3 py-1 bg-indigo-50 text-[9px] font-black text-indigo-500 rounded-full flex items-center gap-1.5 uppercase tracking-widest border border-indigo-100">
+                                            <div className="px-3 py-1 bg-indigo-500/10 text-[9px] font-black text-indigo-500 rounded-full flex items-center gap-1.5 uppercase tracking-widest border border-indigo-100">
                                                 {k.media_type === 'video' ? <Film size={10} /> : <ImageIcon size={10} />} Media
                                             </div>
                                         )}
                                         {k.expiry_date && (
-                                            <div className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border flex items-center gap-1.5 ${isExpired ? 'bg-rose-50 text-rose-500 border-rose-100' : isNearExpiry ? 'bg-amber-50 text-amber-500 border-amber-100' : 'bg-emerald-50 text-emerald-500 border-emerald-100'}`}>
+                                            <div className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border flex items-center gap-1.5 ${isExpired ? 'bg-rose-500/10 text-rose-500 border-rose-100' : isNearExpiry ? 'bg-amber-500/10 text-amber-500 border-amber-100' : 'bg-emerald-500/10 text-emerald-500 border-emerald-100'}`}>
                                                 <Clock size={10} /> {isExpired ? 'Expired' : isNearExpiry ? 'Expiring Soon' : 'Active'}
                                             </div>
                                         )}
                                     </div>
-                                    <button onClick={() => deleteDoc(k.id)} className="opacity-0 group-hover:opacity-100 p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all ml-2">
+                                    <button onClick={() => deleteDoc(k.id)} className="opacity-0 group-hover:opacity-100 p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-500/10 rounded-xl transition-all ml-2">
                                         <Trash2 size={16} />
                                     </button>
                                 </div>
                                 
                                 <div className="space-y-4">
                                     {k.media_url && k.media_type === 'image' && (
-                                        <div className="w-full h-32 rounded-3xl overflow-hidden mb-4 border border-gray-100 shadow-inner group-hover:scale-[1.02] transition-transform">
+                                        <div className="w-full h-32 rounded-3xl overflow-hidden mb-4 border border-line shadow-inner group-hover:scale-[1.02] transition-transform">
                                             <img src={k.media_url} className="w-full h-full object-cover" onError={(e: any) => e.target.style.display='none'} />
                                         </div>
                                     )}
-                                    <h3 className="text-xl font-black text-gray-900 leading-tight group-hover:text-purple-600 transition-colors line-clamp-2">{k.title}</h3>
-                                    <p className="text-sm text-gray-500 font-medium line-clamp-3 leading-relaxed opacity-80">{k.content}</p>
+                                    <h3 className="text-xl font-black text-ink leading-tight group-hover:text-purple-600 transition-colors line-clamp-2">{k.title}</h3>
+                                    <p className="text-sm text-mut font-medium line-clamp-3 leading-relaxed opacity-80">{k.content}</p>
                                     
                                     <div className="pt-4 mt-4 border-t border-gray-50 flex items-center justify-between">
                                         <div className="flex flex-col">
-                                            <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">{k.action_tag ? `Auto-Action: ${k.action_tag}` : 'Standard Logic'}</span>
-                                            <span className="text-[10px] font-bold text-gray-500">{k.last_used_at ? 'Last seen ' + new Date(k.last_used_at).toLocaleDateString() : 'New Intel'}</span>
+                                            <span className="text-[9px] font-black text-mut/70 uppercase tracking-widest">{k.action_tag ? `Auto-Action: ${k.action_tag}` : 'Standard Logic'}</span>
+                                            <span className="text-[10px] font-bold text-mut">{k.last_used_at ? 'Last seen ' + new Date(k.last_used_at).toLocaleDateString() : 'New Intel'}</span>
                                         </div>
-                                        <button onClick={() => { setFormData(k); setAdding(true); }} className="w-10 h-10 bg-gray-50 text-gray-400 rounded-2xl flex items-center justify-center hover:bg-purple-600 hover:text-white transition-all shadow-sm">
+                                        <button onClick={() => { setFormData(k); setAdding(true); }} className="w-10 h-10 bg-surface-3 text-mut rounded-2xl flex items-center justify-center hover:bg-purple-600 hover:text-white transition-all shadow-sm">
                                             <Edit2 size={16} />
                                         </button>
                                     </div>
@@ -2670,7 +2670,7 @@ const VECTOR_SYNC_CONFIG: Record<string, { title: string; desc: string; icon: st
         color: 'purple',
         btnCls: 'bg-purple-600 hover:bg-purple-700 shadow-lg shadow-purple-200',
         gradCls: 'from-purple-600 to-violet-600',
-        badgeCls: 'bg-purple-50 text-purple-600 border-purple-100',
+        badgeCls: 'bg-violet-500/10 text-purple-600 border-purple-100',
         labelCls: 'text-purple-500',
     },
     profile: {
@@ -2680,7 +2680,7 @@ const VECTOR_SYNC_CONFIG: Record<string, { title: string; desc: string; icon: st
         color: 'blue',
         btnCls: 'bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-200',
         gradCls: 'from-blue-600 to-cyan-600',
-        badgeCls: 'bg-blue-50 text-blue-600 border-blue-100',
+        badgeCls: 'bg-sky-500/10 text-blue-600 border-blue-100',
         labelCls: 'text-blue-500',
     },
     knowledge: {
@@ -2690,7 +2690,7 @@ const VECTOR_SYNC_CONFIG: Record<string, { title: string; desc: string; icon: st
         color: 'emerald',
         btnCls: 'bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-200',
         gradCls: 'from-emerald-600 to-teal-600',
-        badgeCls: 'bg-emerald-50 text-emerald-600 border-emerald-100',
+        badgeCls: 'bg-emerald-500/10 text-emerald-600 border-emerald-100',
         labelCls: 'text-emerald-500',
     },
     scraper: {
@@ -2700,7 +2700,7 @@ const VECTOR_SYNC_CONFIG: Record<string, { title: string; desc: string; icon: st
         color: 'indigo',
         btnCls: 'bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200',
         gradCls: 'from-indigo-600 to-purple-600',
-        badgeCls: 'bg-indigo-50 text-indigo-600 border-indigo-100',
+        badgeCls: 'bg-indigo-500/10 text-indigo-600 border-indigo-100',
         labelCls: 'text-indigo-500',
     },
 };
@@ -2731,7 +2731,7 @@ function VectorSyncConfirmModal({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.85, y: 32 }}
                 transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                className="bg-white w-full max-w-[420px] mx-4 rounded-[2rem] overflow-hidden shadow-2xl"
+                className="bg-surface-2 w-full max-w-[420px] mx-4 rounded-[2rem] overflow-hidden shadow-2xl"
                 onClick={e => e.stopPropagation()}
             >
                 {/* Gradient top bar */}
@@ -2747,18 +2747,18 @@ function VectorSyncConfirmModal({
                             <p className={`text-[9px] font-black uppercase tracking-[0.18em] mb-0.5 ${cfg.labelCls}`}>
                                 ⚡ Confirmation Required
                             </p>
-                            <h2 className="text-lg font-black text-gray-900 leading-snug">{cfg.title}</h2>
+                            <h2 className="text-lg font-black text-ink leading-snug">{cfg.title}</h2>
                         </div>
                     </div>
 
                     {/* Warning card */}
-                    <div className="flex gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
+                    <div className="flex gap-3 bg-amber-500/10 border border-amber-200 rounded-2xl p-4 mb-5">
                         <span className="text-xl flex-shrink-0 mt-0.5">⚠️</span>
                         <p className="text-sm text-amber-900 font-medium leading-relaxed">{cfg.desc}</p>
                     </div>
 
                     {/* Sub-note */}
-                    <p className="text-[11px] text-gray-400 font-medium text-center mb-6">
+                    <p className="text-[11px] text-mut font-medium text-center mb-6">
                         {type === 'scraper' 
                             ? 'এটি একটি ব্যাকগ্রাউন্ড প্রসেস যা ডেটা আপডেট করবে · বাতিল করতে Escape বা Cancel চাপুন'
                             : 'এই কাজটি Gemini API কল করবে এবং ভেক্টর ডাটা আপডেট করবে · বাতিল করতে Escape বা Cancel চাপুন'
@@ -2769,7 +2769,7 @@ function VectorSyncConfirmModal({
                     <div className="flex gap-3">
                         <button
                             onClick={onCancel}
-                            className="flex-1 py-3.5 rounded-2xl border-2 border-gray-200 text-gray-600 text-sm font-black hover:bg-gray-50 hover:border-gray-300 transition-all active:scale-95"
+                            className="flex-1 py-3.5 rounded-2xl border-2 border-line text-ink/80 text-sm font-black hover:bg-surface-3 hover:border-line/70 transition-all active:scale-95"
                         >
                             ✕ বাতিল
                         </button>
@@ -2787,20 +2787,20 @@ function VectorSyncConfirmModal({
 }
 
 function AnalyticsTab({ stats }: { stats: any }) {
-    if (!stats) return <div className="p-10 text-center text-gray-400">📊 Loading metrics...</div>;
+    if (!stats) return <div className="p-10 text-center text-mut">📊 Loading metrics...</div>;
     const handoverRate = stats.total_replies > 0 ? (stats.handovers / stats.total_replies) * 100 : 0;
     return (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8 p-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="p-8 bg-purple-50 rounded-[2.5rem] border border-purple-100 flex flex-col justify-between shadow-sm">
+                <div className="p-8 bg-violet-500/10 rounded-[2.5rem] border border-purple-100 flex flex-col justify-between shadow-sm">
                     <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest mb-4 font-mono">Total AI Autoreplies</p>
                     <h3 className="text-4xl font-black text-purple-900 leading-none">{stats.total_replies || 0}</h3>
                 </div>
-                <div className="p-8 bg-amber-50 rounded-[2.5rem] border border-amber-100 flex flex-col justify-between shadow-sm">
+                <div className="p-8 bg-amber-500/10 rounded-[2.5rem] border border-amber-100 flex flex-col justify-between shadow-sm">
                     <p className="text-[10px] font-black text-amber-400 uppercase tracking-widest mb-4 font-mono">Handover Rate</p>
                     <h3 className="text-4xl font-black text-amber-900 leading-none">{handoverRate.toFixed(1)}%</h3>
                 </div>
-                <div className="p-8 bg-emerald-50 rounded-[2.5rem] border border-emerald-100 flex flex-col justify-between shadow-sm">
+                <div className="p-8 bg-emerald-500/10 rounded-[2.5rem] border border-emerald-100 flex flex-col justify-between shadow-sm">
                     <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-4 font-mono">AI Confidence Level</p>
                     <h3 className="text-4xl font-black text-emerald-900 leading-none">{((stats.avg_confidence || 0) * 100).toFixed(0)}%</h3>
                 </div>
@@ -2808,8 +2808,8 @@ function AnalyticsTab({ stats }: { stats: any }) {
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* Performance Chart */}
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col">
-                    <h3 className="text-lg font-black text-gray-900 mb-8 flex items-center gap-2">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm flex flex-col">
+                    <h3 className="text-lg font-black text-ink mb-8 flex items-center gap-2">
                         <TrendingUp size={20} className="text-purple-600" /> 7-Day Performance Trend
                     </h3>
                     <div className="flex items-end justify-between flex-1 h-48 gap-3">
@@ -2818,11 +2818,11 @@ function AnalyticsTab({ stats }: { stats: any }) {
                             return (
                                 <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
                                     <div className="relative w-full flex flex-col justify-end h-32">
-                                        <div className="absolute -top-6 text-[10px] font-black text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">{d.total} replies</div>
+                                        <div className="absolute -top-6 text-[10px] font-black text-mut opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">{d.total} replies</div>
                                         <div className="w-full bg-purple-100 rounded-lg group-hover:bg-purple-200 transition-all" style={{ height: `${totalHeight}%` }}></div>
                                         <div className="absolute bottom-0 w-full bg-rose-500 rounded-lg opacity-40" style={{ height: `${(d.handovers / (d.total || 1)) * totalHeight}%` }}></div>
                                     </div>
-                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-tighter">{d.day.split('-').slice(1).join('/')}</span>
+                                    <span className="text-[10px] font-black text-mut uppercase tracking-tighter">{d.day.split('-').slice(1).join('/')}</span>
                                 </div>
                             );
                         })}
@@ -2830,25 +2830,25 @@ function AnalyticsTab({ stats }: { stats: any }) {
                 </div>
 
                 {/* Most Helpful Knowledge */}
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col">
-                    <h3 className="text-lg font-black text-gray-900 mb-8 flex items-center gap-2">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm flex flex-col">
+                    <h3 className="text-lg font-black text-ink mb-8 flex items-center gap-2">
                         <Zap size={20} className="text-indigo-600" /> Most Helpful Knowledge
                     </h3>
                     <div className="space-y-4 flex-1">
                         {!stats.top_knowledge || stats.top_knowledge.length === 0 ? (
-                            <div className="h-full flex items-center justify-center text-gray-300 text-xs font-bold italic uppercase tracking-widest">No intelligence uses recorded yet</div>
+                            <div className="h-full flex items-center justify-center text-mut/70 text-xs font-bold italic uppercase tracking-widest">No intelligence uses recorded yet</div>
                         ) : stats.top_knowledge.map((k: any, i: number) => (
-                            <div key={i} className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100 hover:border-indigo-200 transition-all group">
+                            <div key={i} className="flex items-center justify-between p-4 bg-surface-3 rounded-2xl border border-line hover:border-indigo-200 transition-all group">
                                 <div className="flex items-center gap-4">
-                                    <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-xs font-black text-indigo-600 shadow-sm border border-gray-100 group-hover:scale-110 transition-transform">#{i+1}</div>
+                                    <div className="w-8 h-8 rounded-full bg-surface-2 flex items-center justify-center text-xs font-black text-indigo-600 shadow-sm border border-line group-hover:scale-110 transition-transform">#{i+1}</div>
                                     <div className="flex flex-col">
-                                        <span className="text-xs font-black text-gray-900 line-clamp-1">{k.title}</span>
-                                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">{k.type}</span>
+                                        <span className="text-xs font-black text-ink line-clamp-1">{k.title}</span>
+                                        <span className="text-[9px] font-black text-mut uppercase tracking-widest">{k.type}</span>
                                     </div>
                                 </div>
                                 <div className="text-right">
                                     <div className="text-xs font-black text-indigo-600">{k.usage_count}</div>
-                                    <div className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Uses</div>
+                                    <div className="text-[8px] font-black text-mut uppercase tracking-widest">Uses</div>
                                 </div>
                             </div>
                         ))}
@@ -2864,26 +2864,26 @@ function LogsTab({ logs, pagination, fetchLogs, onSelect }: { logs: any[], pagin
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col h-full">
             <div className="flex-1 overflow-x-auto p-2">
                 <table className="w-full text-left">
-                    <thead className="bg-gray-50/50">
+                    <thead className="bg-surface-3/50">
                         <tr>
-                            <th className="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Time</th>
-                            <th className="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Customer</th>
-                            <th className="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Status</th>
-                            <th className="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest text-right">Action</th>
+                            <th className="px-6 py-4 text-xs font-black text-mut uppercase tracking-widest">Time</th>
+                            <th className="px-6 py-4 text-xs font-black text-mut uppercase tracking-widest">Customer</th>
+                            <th className="px-6 py-4 text-xs font-black text-mut uppercase tracking-widest">Status</th>
+                            <th className="px-6 py-4 text-xs font-black text-mut uppercase tracking-widest text-right">Action</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-line/40">
                         {logs.map((log) => (
-                            <tr key={log.id} className="hover:bg-purple-50/30 transition-colors group cursor-pointer" onClick={() => onSelect(log)}>
-                                <td className="px-6 py-4 whitespace-nowrap font-mono text-[10px] text-gray-400">{new Date(log.timestamp).toLocaleTimeString()}</td>
-                                <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-700">{log.customer_number}</td>
+                            <tr key={log.id} className="hover:bg-violet-500/30 transition-colors group cursor-pointer" onClick={() => onSelect(log)}>
+                                <td className="px-6 py-4 whitespace-nowrap font-mono text-[10px] text-mut">{new Date(log.timestamp).toLocaleTimeString()}</td>
+                                <td className="px-6 py-4 whitespace-nowrap font-bold text-ink/90">{log.customer_number}</td>
                                 <td className="px-6 py-4 whitespace-nowrap">
                                     <div className="flex items-center gap-2">
-                                        <span className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${log.is_handover ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-purple-50 text-purple-600 border border-purple-100'}`}>
+                                        <span className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${log.is_handover ? 'bg-rose-500/10 text-rose-600 border border-rose-100' : 'bg-violet-500/10 text-purple-600 border border-purple-100'}`}>
                                             {log.is_handover ? 'Handover' : 'Solved'}
                                         </span>
                                         {log.intel && (
-                                            <span className="px-2 py-1 bg-indigo-50 text-indigo-600 text-[8px] font-black rounded border border-indigo-100 flex items-center gap-1">
+                                            <span className="px-2 py-1 bg-indigo-500/10 text-indigo-600 text-[8px] font-black rounded border border-indigo-100 flex items-center gap-1">
                                                 <Brain size={8} /> INTEL
                                             </span>
                                         )}
@@ -2898,10 +2898,10 @@ function LogsTab({ logs, pagination, fetchLogs, onSelect }: { logs: any[], pagin
                 </table>
             </div>
             <div className="p-6 border-t border-gray-50 flex items-center justify-between">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Showing {logs.length} of {pagination.total} entries</span>
+                <span className="text-[10px] font-black text-mut uppercase tracking-widest">Showing {logs.length} of {pagination.total} entries</span>
                 <div className="flex gap-2">
-                    <button disabled={pagination.page <= 1} onClick={(e) => { e.stopPropagation(); fetchLogs(pagination.page - 1); }} className="p-2.5 rounded-xl border border-gray-100 hover:bg-gray-50 disabled:opacity-20 transition-all"><ChevronLeft size={16} /></button>
-                    <button disabled={logs.length < pagination.limit} onClick={(e) => { e.stopPropagation(); fetchLogs(pagination.page + 1); }} className="p-2.5 rounded-xl border border-gray-100 hover:bg-gray-50 disabled:opacity-20 transition-all"><ChevronRight size={16} /></button>
+                    <button disabled={pagination.page <= 1} onClick={(e) => { e.stopPropagation(); fetchLogs(pagination.page - 1); }} className="p-2.5 rounded-xl border border-line hover:bg-surface-3 disabled:opacity-20 transition-all"><ChevronLeft size={16} /></button>
+                    <button disabled={logs.length < pagination.limit} onClick={(e) => { e.stopPropagation(); fetchLogs(pagination.page + 1); }} className="p-2.5 rounded-xl border border-line hover:bg-surface-3 disabled:opacity-20 transition-all"><ChevronRight size={16} /></button>
                 </div>
             </div>
         </motion.div>
@@ -2912,35 +2912,35 @@ function LogDetailModal({ log, onClose }: { log: any, onClose: () => void }) {
     if (!log) return null;
     return (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-gray-900/40 backdrop-blur-md p-4" onClick={onClose}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-white w-full max-w-2xl rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-surface-2 w-full max-w-2xl rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
                 <div className="p-8 border-b border-gray-50 flex justify-between items-center bg-gradient-to-r from-purple-50/50 to-white">
                     <div>
-                        <h4 className="text-lg font-black text-gray-900">Brain Audit</h4>
-                        <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">{log.customer_number} · {new Date(log.timestamp).toLocaleString()}</p>
+                        <h4 className="text-lg font-black text-ink">Brain Audit</h4>
+                        <p className="text-[10px] text-mut font-black uppercase tracking-widest">{log.customer_number} · {new Date(log.timestamp).toLocaleString()}</p>
                     </div>
-                    <button onClick={onClose} className="w-10 h-10 bg-gray-50 flex items-center justify-center rounded-2xl hover:bg-rose-50 text-gray-400 hover:text-rose-500 transition-all border border-gray-100"><X size={20} /></button>
+                    <button onClick={onClose} className="w-10 h-10 bg-surface-3 flex items-center justify-center rounded-2xl hover:bg-rose-500/10 text-mut hover:text-rose-500 transition-all border border-line"><X size={20} /></button>
                 </div>
                 <div className="p-8 overflow-y-auto custom-scrollbar space-y-8">
                     <div className="space-y-3">
                         <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest">Customer Message</label>
-                        <div className="p-5 bg-gray-50 rounded-2xl text-gray-700 font-medium italic border-l-4 border-gray-200">“{log.user_query}”</div>
+                        <div className="p-5 bg-surface-3 rounded-2xl text-ink/90 font-medium italic border-l-4 border-line">“{log.user_query}”</div>
                     </div>
                     <div className="space-y-3">
                         <label className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">AI Result</label>
                         <div className="p-6 bg-purple-600 text-white rounded-[2rem] text-sm font-bold leading-relaxed shadow-lg">{log.ai_response}</div>
                     </div>
                     <div className="space-y-3">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Source Context (RAG Snapshot)</label>
-                        <div className="p-6 bg-gray-900 text-gray-300 rounded-3xl text-[11px] font-mono leading-relaxed whitespace-pre-wrap border border-gray-800">{log.context_used || 'No intelligence fragments retrieved.'}</div>
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest">Source Context (RAG Snapshot)</label>
+                        <div className="p-6 bg-gray-900 text-mut/70 rounded-3xl text-[11px] font-mono leading-relaxed whitespace-pre-wrap border border-gray-800">{log.context_used || 'No intelligence fragments retrieved.'}</div>
                     </div>
 
                     {log.intel && (() => {
                         let intel: any = {};
                         try { intel = typeof log.intel === 'string' ? JSON.parse(log.intel) : log.intel; } catch (e) {}
                         return (
-                            <div className="p-8 bg-indigo-50/50 rounded-[2.5rem] border border-indigo-100/50 space-y-6">
+                            <div className="p-8 bg-indigo-500/50 rounded-[2.5rem] border border-indigo-100/50 space-y-6">
                                 <div className="flex items-center gap-3 mb-2">
-                                    <div className="w-10 h-10 bg-white rounded-2xl flex items-center justify-center text-indigo-600 shadow-sm">
+                                    <div className="w-10 h-10 bg-surface-2 rounded-2xl flex items-center justify-center text-indigo-600 shadow-sm">
                                         <Brain size={20} />
                                     </div>
                                     <div>
@@ -2951,10 +2951,10 @@ function LogDetailModal({ log, onClose }: { log: any, onClose: () => void }) {
 
                                 <div className="grid grid-cols-2 gap-4">
                                     {intel.sentiment && (
-                                        <div className="bg-white p-4 rounded-2xl border border-indigo-50 shadow-sm">
+                                        <div className="bg-surface-2 p-4 rounded-2xl border border-indigo-50 shadow-sm">
                                             <div className="text-[8px] font-black text-indigo-300 uppercase tracking-widest mb-1">Sentiment</div>
                                             <div className="flex items-center gap-2">
-                                                <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                                <div className="flex-1 h-1.5 bg-surface-3/60 rounded-full overflow-hidden">
                                                     <div className="h-full bg-emerald-500" style={{ width: `${intel.sentiment}%` }} />
                                                 </div>
                                                 <span className="text-xs font-black text-indigo-600">{intel.sentiment}%</span>
@@ -2962,7 +2962,7 @@ function LogDetailModal({ log, onClose }: { log: any, onClose: () => void }) {
                                         </div>
                                     )}
                                     {intel.lifecycle_stage && (
-                                        <div className="bg-white p-4 rounded-2xl border border-indigo-50 shadow-sm">
+                                        <div className="bg-surface-2 p-4 rounded-2xl border border-indigo-50 shadow-sm">
                                             <div className="text-[8px] font-black text-indigo-300 uppercase tracking-widest mb-1">Lifecycle Stage</div>
                                             <div className="text-xs font-black text-indigo-900 uppercase">{intel.lifecycle_stage}</div>
                                         </div>
@@ -2974,7 +2974,7 @@ function LogDetailModal({ log, onClose }: { log: any, onClose: () => void }) {
                                         <label className="text-[9px] font-black text-indigo-300 uppercase tracking-widest">Detected Tags</label>
                                         <div className="flex flex-wrap gap-2">
                                             {intel.tags.map((t: string, ti: number) => (
-                                                <span key={ti} className="px-3 py-1 bg-white text-indigo-600 text-[10px] font-black rounded-lg border border-indigo-100 shadow-sm uppercase tracking-tighter">
+                                                <span key={ti} className="px-3 py-1 bg-surface-2 text-indigo-600 text-[10px] font-black rounded-lg border border-indigo-100 shadow-sm uppercase tracking-tighter">
                                                     #{t}
                                                 </span>
                                             ))}
@@ -2987,7 +2987,7 @@ function LogDetailModal({ log, onClose }: { log: any, onClose: () => void }) {
                                         <label className="text-[9px] font-black text-indigo-300 uppercase tracking-widest">Extracted Profile Data</label>
                                         <div className="grid grid-cols-1 gap-2">
                                             {Object.entries(intel.extract).filter(([_, v]) => v).map(([k, v]: any, vi: number) => (
-                                                <div key={vi} className="flex items-center justify-between p-3 bg-white/60 rounded-xl border border-indigo-50">
+                                                <div key={vi} className="flex items-center justify-between p-3 bg-surface-2/60 rounded-xl border border-indigo-50">
                                                     <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">{k}</span>
                                                     <span className="text-xs font-bold text-indigo-900">{v}</span>
                                                 </div>
@@ -3033,34 +3033,34 @@ function SimulatorTab({ results, setResults, isSimulating, setIsSimulating }: an
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                 {/* Left: Input Panel */}
                 <div className="lg:col-span-5 space-y-6">
-                    <div className="bg-white rounded-[2.5rem] p-8 border border-gray-100 shadow-sm border-b-4 border-b-purple-500/20">
+                    <div className="bg-surface-2 rounded-[2.5rem] p-8 border border-line shadow-sm border-b-4 border-b-purple-500/20">
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="w-12 h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600">
+                            <div className="w-12 h-12 bg-violet-500/10 rounded-2xl flex items-center justify-center text-purple-600">
                                 <Activity size={24} />
                             </div>
                             <div>
-                                <h3 className="text-xl font-black text-gray-900 tracking-tight">Intelligence Tester</h3>
-                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Debug RAG Engine Performance</p>
+                                <h3 className="text-xl font-black text-ink tracking-tight">Intelligence Tester</h3>
+                                <p className="text-[10px] font-black text-mut uppercase tracking-widest">Debug RAG Engine Performance</p>
                             </div>
                         </div>
 
                         <div className="space-y-4">
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Impersonate Customer (Number)</label>
+                                <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Impersonate Customer (Number)</label>
                                 <input 
                                     type="text" 
                                     placeholder="88017..." 
-                                    className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200 transition-all"
+                                    className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200 transition-all"
                                     value={testerNumber}
                                     onChange={e => setTesterNumber(e.target.value)}
                                 />
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Test Query</label>
+                                <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-2 block">Test Query</label>
                                 <textarea 
                                     placeholder="e.g. Do you have this item in red?" 
                                     rows={4}
-                                    className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200 transition-all resize-none"
+                                    className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200 transition-all resize-none"
                                     value={query}
                                     onChange={e => setQuery(e.target.value)}
                                 />
@@ -3076,8 +3076,8 @@ function SimulatorTab({ results, setResults, isSimulating, setIsSimulating }: an
                         </div>
                     </div>
 
-                    <div className="p-6 bg-emerald-50 rounded-[2rem] border border-emerald-100 flex items-start gap-4">
-                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-emerald-600 shadow-sm flex-shrink-0">
+                    <div className="p-6 bg-emerald-500/10 rounded-[2rem] border border-emerald-100 flex items-start gap-4">
+                        <div className="w-10 h-10 bg-surface-2 rounded-xl flex items-center justify-center text-emerald-600 shadow-sm flex-shrink-0">
                             <Target size={20} />
                         </div>
                         <div>
@@ -3109,20 +3109,20 @@ function SimulatorTab({ results, setResults, isSimulating, setIsSimulating }: an
                                 </div>
 
                                 <div className="space-y-4 pt-6 border-t border-white/5">
-                                    <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Knowledge Context Injected</h4>
+                                    <h4 className="text-[10px] font-black text-mut uppercase tracking-widest">Knowledge Context Injected</h4>
                                     <div className="bg-black/30 p-4 rounded-xl max-h-64 overflow-y-auto custom-scrollbar">
-                                        <pre className="text-[11px] text-gray-400 font-mono whitespace-pre-wrap">{results.context}</pre>
+                                        <pre className="text-[11px] text-mut font-mono whitespace-pre-wrap">{results.context}</pre>
                                     </div>
                                 </div>
 
                                 <div className="mt-6 flex items-center gap-2">
                                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                                    <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest">Generated via Gemini 2.5 Flash Lite</span>
+                                    <span className="text-[9px] font-black text-mut uppercase tracking-widest">Generated via Gemini 2.5 Flash Lite</span>
                                 </div>
                             </div>
                         </div>
                     ) : (
-                        <div className="h-full min-h-[400px] bg-gray-50 border-2 border-dashed border-gray-200 rounded-[2.5rem] flex flex-col items-center justify-center text-gray-400 select-none">
+                        <div className="h-full min-h-[400px] bg-surface-3 border-2 border-dashed border-line rounded-[2.5rem] flex flex-col items-center justify-center text-mut select-none">
                             <Cpu size={48} className="mb-4 opacity-20" />
                             <p className="font-black text-sm tracking-tight opacity-40">Ready for Simulation</p>
                         </div>
@@ -3180,8 +3180,8 @@ function OrdersTab() {
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6 pt-4">
             <div className="flex justify-between items-center mb-10">
                 <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Order Intelligence</h2>
-                    <p className="text-xs text-gray-500 font-medium tracking-wide">Customer transaction mapping for AI personalization</p>
+                    <h2 className="text-2xl font-black text-ink tracking-tight">Order Intelligence</h2>
+                    <p className="text-xs text-mut font-medium tracking-wide">Customer transaction mapping for AI personalization</p>
                 </div>
                 <button onClick={() => setAdding(!adding)} className="bg-gray-900 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] hover:shadow-gray-200 active:scale-95">
                     <Plus size={18} className="inline mr-2" /> New Simulation Order
@@ -3189,15 +3189,15 @@ function OrdersTab() {
             </div>
 
             {adding && (
-                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="bg-gray-50/50 p-10 rounded-[3rem] border border-gray-100 mb-10 overflow-hidden shadow-inner">
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="bg-surface-3/50 p-10 rounded-[3rem] border border-line mb-10 overflow-hidden shadow-inner">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 block">Customer WhatsApp Number</label>
-                            <input type="text" placeholder="e.g. 88017..." value={formData.customer_number} onChange={e => setFormData({ ...formData, customer_number: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-gray-300" />
+                            <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-3 block">Customer WhatsApp Number</label>
+                            <input type="text" placeholder="e.g. 88017..." value={formData.customer_number} onChange={e => setFormData({ ...formData, customer_number: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-mut/70" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 block">Order Status</label>
-                            <select value={formData.status} onChange={e => setFormData({ ...formData, status: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold shadow-sm outline-none appearance-none cursor-pointer">
+                            <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-3 block">Order Status</label>
+                            <select value={formData.status} onChange={e => setFormData({ ...formData, status: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-2xl text-sm font-bold shadow-sm outline-none appearance-none cursor-pointer">
                                 <option value="pending">⏳ Pending Processing</option>
                                 <option value="processed">📦 Processed / Packed</option>
                                 <option value="shipped">🚚 Shipped / In Transit</option>
@@ -3206,56 +3206,56 @@ function OrdersTab() {
                             </select>
                         </div>
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 block">Total Amount (BDT)</label>
-                            <input type="text" placeholder="e.g. ৳ 2,500" value={formData.total_amount} onChange={e => setFormData({ ...formData, total_amount: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
+                            <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-3 block">Total Amount (BDT)</label>
+                            <input type="text" placeholder="e.g. ৳ 2,500" value={formData.total_amount} onChange={e => setFormData({ ...formData, total_amount: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 block">Tracking ID (Optional)</label>
-                            <input type="text" placeholder="TRK12345678" value={formData.tracking_id} onChange={e => setFormData({ ...formData, tracking_id: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
+                            <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-3 block">Tracking ID (Optional)</label>
+                            <input type="text" placeholder="TRK12345678" value={formData.tracking_id} onChange={e => setFormData({ ...formData, tracking_id: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
                         </div>
                         <div className="md:col-span-2">
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 block">Est. Delivery Date</label>
-                            <input type="date" value={formData.scheduled_delivery} onChange={e => setFormData({ ...formData, scheduled_delivery: e.target.value })} className="w-full p-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
+                            <label className="text-[10px] font-black text-mut uppercase tracking-widest mb-3 block">Est. Delivery Date</label>
+                            <input type="date" value={formData.scheduled_delivery} onChange={e => setFormData({ ...formData, scheduled_delivery: e.target.value })} className="w-full p-4 bg-surface-2 border border-line rounded-2xl text-sm font-bold shadow-sm outline-none focus:ring-4 focus:ring-purple-100 transition-all" />
                         </div>
                     </div>
                     <div className="flex gap-4 mt-10">
                         <button onClick={addOrder} className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-4.5 rounded-3xl font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-purple-200 hover:shadow-purple-300 transition-all active:scale-[0.98]">Live Inject Order</button>
-                        <button onClick={() => setAdding(false)} className="px-12 py-4.5 bg-white border border-gray-200 text-gray-400 rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-gray-100 hover:text-gray-600 transition-all">Discard</button>
+                        <button onClick={() => setAdding(false)} className="px-12 py-4.5 bg-surface-2 border border-line text-mut rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-surface-3/60 hover:text-ink/80 transition-all">Discard</button>
                     </div>
                 </motion.div>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {orders.map(order => (
-                    <div key={order.id} className="group bg-white p-8 rounded-[3rem] border border-gray-100 shadow-sm relative overflow-hidden transition-all duration-500 hover:border-purple-200 hover:shadow-2xl hover:shadow-purple-500/5 hover:-translate-y-1">
+                    <div key={order.id} className="group bg-surface-2 p-8 rounded-[3rem] border border-line shadow-sm relative overflow-hidden transition-all duration-500 hover:border-purple-200 hover:shadow-2xl hover:shadow-purple-500/5 hover:-translate-y-1">
                         <div className="flex justify-between items-start mb-6">
-                            <div className="w-14 h-14 bg-gray-50 rounded-[1.5rem] flex items-center justify-center text-gray-400 group-hover:bg-purple-600 group-hover:text-white transition-all duration-500 rotate-3 group-hover:rotate-0">
+                            <div className="w-14 h-14 bg-surface-3 rounded-[1.5rem] flex items-center justify-center text-mut group-hover:bg-purple-600 group-hover:text-white transition-all duration-500 rotate-3 group-hover:rotate-0">
                                 <ShoppingCart size={24} />
                             </div>
                             <span className={`px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${
-                                order.status === 'delivered' ? 'bg-green-50 text-green-600' :
-                                order.status === 'shipped' ? 'bg-blue-50 text-blue-600' : 'bg-orange-50 text-orange-600'
+                                order.status === 'delivered' ? 'bg-green-500/10 text-green-600' :
+                                order.status === 'shipped' ? 'bg-sky-500/10 text-blue-600' : 'bg-orange-500/10 text-orange-600'
                             }`}>
                                 {order.status}
                             </span>
                         </div>
-                        <h4 className="text-lg font-black text-gray-900 mb-1 tracking-tight">+{order.customer_number}</h4>
+                        <h4 className="text-lg font-black text-ink mb-1 tracking-tight">+{order.customer_number}</h4>
                         <div className="flex items-center gap-2 mb-6">
                             <div className={`w-2 h-2 rounded-full ${order.status === 'delivered' ? 'bg-green-400' : 'bg-orange-400'} animate-pulse`} />
-                            <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">Global Order: {order.total_amount}</p>
+                            <p className="text-[10px] text-mut font-black uppercase tracking-widest">Global Order: {order.total_amount}</p>
                         </div>
-                        <div className="space-y-3 p-5 bg-gray-50/50 rounded-[2rem] border border-gray-100 group-hover:bg-white group-hover:shadow-inner transition-colors">
+                        <div className="space-y-3 p-5 bg-surface-3/50 rounded-[2rem] border border-line group-hover:bg-surface-2 group-hover:shadow-inner transition-colors">
                             <div className="flex justify-between items-center text-[10px]">
-                                <span className="text-gray-400 font-bold uppercase tracking-widest">Tracking</span>
-                                <span className="text-gray-900 font-black tracking-widest">{order.tracking_id || 'PENDING'}</span>
+                                <span className="text-mut font-bold uppercase tracking-widest">Tracking</span>
+                                <span className="text-ink font-black tracking-widest">{order.tracking_id || 'PENDING'}</span>
                             </div>
                             <div className="flex justify-between items-center text-[10px]">
-                                <span className="text-gray-400 font-bold uppercase tracking-widest">Arrival</span>
-                                <span className="text-gray-900 font-black tracking-widest">{order.scheduled_delivery ? new Date(order.scheduled_delivery).toLocaleDateString() : 'TBD'}</span>
+                                <span className="text-mut font-bold uppercase tracking-widest">Arrival</span>
+                                <span className="text-ink font-black tracking-widest">{order.scheduled_delivery ? new Date(order.scheduled_delivery).toLocaleDateString() : 'TBD'}</span>
                             </div>
                         </div>
                         <div className="mt-6 flex items-center justify-between">
-                            <p className="text-[9px] text-gray-300 font-bold uppercase tracking-tighter">Registered: {new Date(order.created_at).toLocaleDateString()}</p>
+                            <p className="text-[9px] text-mut/70 font-bold uppercase tracking-tighter">Registered: {new Date(order.created_at).toLocaleDateString()}</p>
                             <div className="w-2 h-2 rounded-full bg-purple-500 opacity-0 group-hover:opacity-100 transition-opacity" />
                         </div>
                     </div>
@@ -3263,12 +3263,12 @@ function OrdersTab() {
             </div>
 
             {orders.length === 0 && !loading && (
-                <div className="text-center py-32 bg-gray-50/50 rounded-[4rem] border-2 border-dashed border-gray-200">
-                    <div className="w-20 h-20 bg-white rounded-[2rem] flex items-center justify-center mx-auto mb-6 shadow-sm">
+                <div className="text-center py-32 bg-surface-3/50 rounded-[4rem] border-2 border-dashed border-line">
+                    <div className="w-20 h-20 bg-surface-2 rounded-[2rem] flex items-center justify-center mx-auto mb-6 shadow-sm">
                         <PackageSearch size={40} className="text-gray-200" />
                     </div>
-                    <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Intelligence Vacuum</p>
-                    <p className="text-xs text-gray-400 mt-2 font-medium">Create simulation orders to verify AI contextual awareness.</p>
+                    <p className="text-sm font-black text-ink uppercase tracking-[0.2em]">Intelligence Vacuum</p>
+                    <p className="text-xs text-mut mt-2 font-medium">Create simulation orders to verify AI contextual awareness.</p>
                 </div>
             )}
         </motion.div>
@@ -3406,7 +3406,7 @@ function AIConfigTab() {
         return (
             <div className="h-full flex flex-col items-center justify-center space-y-4 py-32">
                 <Loader2 className="animate-spin text-purple-600" size={48} />
-                <p className="text-gray-500 font-medium animate-pulse">Loading AI Settings...</p>
+                <p className="text-mut font-medium animate-pulse">Loading AI Settings...</p>
             </div>
         );
     }
@@ -3415,11 +3415,11 @@ function AIConfigTab() {
         <div className="space-y-8 max-w-4xl mx-auto pb-12">
             <div className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-2xl font-black text-gray-900 flex items-center gap-3">
+                    <h2 className="text-2xl font-black text-ink flex items-center gap-3">
                         <SlidersHorizontal className="text-purple-500" />
                         AI Behavior Configuration
                     </h2>
-                    <p className="text-sm text-gray-400 font-medium mt-1">
+                    <p className="text-sm text-mut font-medium mt-1">
                         Configure how your AI thinks, speaks, and handles the sales funnel.
                         These rules are injected into every AI response.
                     </p>
@@ -3453,12 +3453,12 @@ function AIConfigTab() {
                     <Wand2 size={120} />
                 </div>
                 <div className="flex items-center gap-4 mb-4">
-                    <div className="p-3 bg-white rounded-2xl shadow-sm text-purple-600">
+                    <div className="p-3 bg-surface-2 rounded-2xl shadow-sm text-purple-600">
                         <Wand2 size={24} className="animate-pulse" />
                     </div>
                     <div>
-                        <h3 className="text-lg font-black text-gray-900">Custom AI Guidelines (কাস্টম নির্দেশনা)</h3>
-                        <p className="text-xs text-gray-400 font-medium mt-0.5">
+                        <h3 className="text-lg font-black text-ink">Custom AI Guidelines (কাস্টম নির্দেশনা)</h3>
+                        <p className="text-xs text-mut font-medium mt-0.5">
                             সাধারণ ভাষায় আপনার ব্যবসার জন্য অতিরিক্ত বা বিশেষ নিয়ম লিখে দিন। AI এটি সবসময় মেনে চলবে।
                         </p>
                     </div>
@@ -3471,29 +3471,29 @@ function AIConfigTab() {
 ১. কাস্টমারদের সবসময় 'আপনি' বলে কথা বলবেন এবং অত্যন্ত বিনীত থাকবেন।
 ২. আমাদের কোনো ফিক্সড ডিসকাউন্ট বা ক্যাশ অন ডেলিভারি অফার নেই।
 ৩. অর্ডার কনফার্ম করার আগে ৫১০ টাকা বিকাশ বা রকেট নাম্বারে পেমেন্ট করতে বলুন।"
-                    className="w-full p-5 bg-white border border-gray-100 rounded-3xl text-sm font-medium
-                               text-gray-700 shadow-inner outline-none focus:ring-2 focus:ring-purple-200
-                               focus:border-purple-200 resize-none transition-all leading-relaxed placeholder:text-gray-300"
+                    className="w-full p-5 bg-surface-2 border border-line rounded-3xl text-sm font-medium
+                               text-ink/90 shadow-inner outline-none focus:ring-2 focus:ring-purple-200
+                               focus:border-purple-200 resize-none transition-all leading-relaxed placeholder:text-mut/70"
                 />
             </div>
 
             {/* 18-Intent Modular Router Dashboard Card */}
-            <div className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm relative overflow-hidden">
+            <div className="p-8 bg-surface-2 border border-line rounded-[2.5rem] shadow-sm relative overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                     <div className="flex items-center gap-4">
-                        <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl">
+                        <div className="p-3 bg-violet-500/10 text-purple-600 rounded-2xl">
                             <Compass size={24} />
                         </div>
                         <div>
-                            <h3 className="text-lg font-black text-gray-900">18-Intent Modular Router & Token Engine</h3>
-                            <p className="text-xs text-gray-400 font-medium">কাস্টমার বার্তার ধরন চিনে নিয়ে স্বয়ংক্রিয়ভাবে প্রম্পট ফিল্টার করে এবং টোকেন খরচ ৮০% পর্যন্ত কমায়।</p>
+                            <h3 className="text-lg font-black text-ink">18-Intent Modular Router & Token Engine</h3>
+                            <p className="text-xs text-mut font-medium">কাস্টমার বার্তার ধরন চিনে নিয়ে স্বয়ংক্রিয়ভাবে প্রম্পট ফিল্টার করে এবং টোকেন খরচ ৮০% পর্যন্ত কমায়।</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="px-3 py-1.5 bg-emerald-50 text-emerald-600 border border-emerald-100 text-xs font-black rounded-full uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="px-3 py-1.5 bg-emerald-500/10 text-emerald-600 border border-emerald-100 text-xs font-black rounded-full uppercase tracking-wider flex items-center gap-1.5">
                             <Zap size={14} className="animate-bounce" /> 18 Intents Active
                         </span>
-                        <span className="px-3 py-1.5 bg-purple-50 text-purple-600 border border-purple-100 text-xs font-black rounded-full uppercase tracking-wider">
+                        <span className="px-3 py-1.5 bg-violet-500/10 text-purple-600 border border-purple-100 text-xs font-black rounded-full uppercase tracking-wider">
                             ~75% Token Savings
                         </span>
                     </div>
@@ -3502,13 +3502,13 @@ function AIConfigTab() {
                 {/* Intent Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     {INTENT_LIST.map((item, idx) => (
-                        <div key={idx} className="p-3.5 bg-gray-50/70 hover:bg-purple-50/30 border border-gray-100 hover:border-purple-100 rounded-2xl transition-all flex items-start justify-between group">
+                        <div key={idx} className="p-3.5 bg-surface-3/70 hover:bg-violet-500/30 border border-line hover:border-purple-100 rounded-2xl transition-all flex items-start justify-between group">
                             <div>
                                 <span className="text-[9px] font-black uppercase tracking-wider text-purple-600 block group-hover:text-purple-700">{item.code}</span>
-                                <span className="text-xs font-bold text-gray-800 block mt-0.5">{item.name}</span>
-                                <span className="text-[10px] text-gray-400 font-medium">{item.desc}</span>
+                                <span className="text-xs font-bold text-ink block mt-0.5">{item.name}</span>
+                                <span className="text-[10px] text-mut font-medium">{item.desc}</span>
                             </div>
-                            <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100 flex-shrink-0">
+                            <span className="text-[9px] font-black text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-100 flex-shrink-0">
                                 ~{item.tokens}t
                             </span>
                         </div>
@@ -3519,14 +3519,14 @@ function AIConfigTab() {
             {/* Advanced Toggle Button */}
             <button
                 onClick={() => setShowAdvanced(!showAdvanced)}
-                className="w-full flex items-center justify-between p-6 bg-white border border-gray-100 rounded-[2rem]
-                           hover:border-purple-100 hover:shadow-md transition-all font-black text-sm text-gray-700 cursor-pointer active:scale-98"
+                className="w-full flex items-center justify-between p-6 bg-surface-2 border border-line rounded-[2rem]
+                           hover:border-purple-100 hover:shadow-md transition-all font-black text-sm text-ink/90 cursor-pointer active:scale-98"
             >
                 <div className="flex items-center gap-3">
                     <SlidersHorizontal size={18} className="text-purple-500 animate-spin-slow" />
                     <span>Advanced Behavior Configuration (উন্নত কনফিগারেশন)</span>
                 </div>
-                {showAdvanced ? <ChevronUp size={20} className="text-gray-400" /> : <ChevronDown size={20} className="text-gray-400" />}
+                {showAdvanced ? <ChevronUp size={20} className="text-mut" /> : <ChevronDown size={20} className="text-mut" />}
             </button>
 
             {showAdvanced && (
@@ -3595,44 +3595,44 @@ function AIConfigTab() {
                         tag="ai_tagging_rules"
                     />
 
-                    <div className="p-6 bg-gray-50 rounded-[2rem] border border-gray-100 space-y-6">
+                    <div className="p-6 bg-surface-3 rounded-[2rem] border border-line space-y-6">
                         <div className="flex items-center gap-3 mb-2">
-                            <div className="p-2 bg-gray-200 rounded-xl">
-                                <Cpu size={18} className="text-gray-600" />
+                            <div className="p-2 bg-surface-3/40 rounded-xl">
+                                <Cpu size={18} className="text-ink/80" />
                             </div>
                             <div>
-                                <h3 className="font-black text-gray-800">Advanced Vector & Cache Tuning</h3>
-                                <p className="text-xs text-gray-400 font-medium">
+                                <h3 className="font-black text-ink">Advanced Vector & Cache Tuning</h3>
+                                <p className="text-xs text-mut font-medium">
                                     Fine-tune cache and semantic matching behavior.
                                 </p>
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-6">
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">
+                                <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2">
                                     Cache TTL (Hours)
                                 </label>
                                 <input
                                     type="number" min="1" max="168"
                                     value={cacheTtlHours}
                                     onChange={e => setCacheTtlHours(e.target.value)}
-                                    className="w-full p-3 bg-white border border-gray-200 rounded-2xl
+                                    className="w-full p-3 bg-surface-2 border border-line rounded-2xl
                                                text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
                                 />
-                                <p className="text-[10px] text-gray-400 mt-1.5">How long to cache AI responses (default: 12h)</p>
+                                <p className="text-[10px] text-mut mt-1.5">How long to cache AI responses (default: 12h)</p>
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">
+                                <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2">
                                     Semantic Cache Threshold (0.5 – 1.0)
                                 </label>
                                 <input
                                     type="number" min="0.5" max="1.0" step="0.01"
                                     value={semanticThreshold}
                                     onChange={e => setSemanticThreshold(e.target.value)}
-                                    className="w-full p-3 bg-white border border-gray-200 rounded-2xl
+                                    className="w-full p-3 bg-surface-2 border border-line rounded-2xl
                                                text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
                                 />
-                                <p className="text-[10px] text-gray-400 mt-1.5">Similarity score for cache hit (default: 0.92)</p>
+                                <p className="text-[10px] text-mut mt-1.5">Similarity score for cache hit (default: 0.92)</p>
                             </div>
                         </div>
                     </div>
@@ -3859,7 +3859,7 @@ function AICacheStudioTab() {
                     </div>
                     <div>
                         <h4 className="text-xs font-black text-emerald-400 uppercase tracking-widest">Dynamic Math Guard Active</h4>
-                        <p className="text-[11px] text-gray-300">All weight, count, price, and quantity calculation questions automatically BYPASS cache for 100% accurate live AI math.</p>
+                        <p className="text-[11px] text-mut/70">All weight, count, price, and quantity calculation questions automatically BYPASS cache for 100% accurate live AI math.</p>
                     </div>
                 </div>
                 <span className="text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-3 py-1 rounded-full uppercase tracking-wider">
@@ -3898,14 +3898,14 @@ function AICacheStudioTab() {
             {/* ⚡ Dynamic Sensitivity Control & Live Query Simulator Bar */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* 🧪 Live Cache Match Simulator */}
-                <div className="lg:col-span-2 p-6 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm space-y-4">
+                <div className="lg:col-span-2 p-6 bg-surface-2 border border-line rounded-[2.5rem] shadow-sm space-y-4">
                     <div className="flex items-center gap-3">
-                        <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl">
+                        <div className="p-3 bg-violet-500/10 text-purple-600 rounded-2xl">
                             <Sparkles size={20} />
                         </div>
                         <div>
-                            <h3 className="font-black text-gray-900 text-base">🧪 Interactive Live Cache Simulator</h3>
-                            <p className="text-xs text-gray-400 font-medium">Type any customer sentence to test vector similarity match & response live!</p>
+                            <h3 className="font-black text-ink text-base">🧪 Interactive Live Cache Simulator</h3>
+                            <p className="text-xs text-mut font-medium">Type any customer sentence to test vector similarity match & response live!</p>
                         </div>
                     </div>
 
@@ -3916,7 +3916,7 @@ function AICacheStudioTab() {
                             onChange={e => setTestQueryText(e.target.value)}
                             onKeyDown={e => e.key === 'Enter' && handleTestQuery()}
                             placeholder="উদাহরণ: আজকে কোন কোন মাছ পাওয়া যাবে?"
-                            className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
+                            className="flex-1 px-4 py-3 bg-surface-3 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
                         />
                         <button
                             onClick={handleTestQuery}
@@ -3929,9 +3929,9 @@ function AICacheStudioTab() {
                     </div>
 
                     {testResult && (
-                        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 rounded-2xl border text-xs space-y-2 bg-gray-50 border-gray-200">
+                        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 rounded-2xl border text-xs space-y-2 bg-surface-3 border-line">
                             {testResult.isMathQuery ? (
-                                <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl font-bold">
+                                <div className="p-3 bg-amber-500/10 border border-amber-200 text-amber-900 rounded-xl font-bold">
                                     {testResult.message}
                                 </div>
                             ) : testResult.hit ? (
@@ -3941,12 +3941,12 @@ function AICacheStudioTab() {
                                             🟢 CACHE HIT (Vector Match &ge; {testResult.thresholdUsed * 100}%)
                                         </span>
                                     </div>
-                                    <div className="p-3 bg-white border border-gray-200 rounded-xl font-medium text-gray-700">
+                                    <div className="p-3 bg-surface-2 border border-line rounded-xl font-medium text-ink/90">
                                         {tryParseReply(JSON.stringify(testResult.response))}
                                     </div>
                                 </div>
                             ) : (
-                                <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl font-bold">
+                                <div className="p-3 bg-red-500/10 border border-red-200 text-red-800 rounded-xl font-bold">
                                     🔴 CACHE MISS: {testResult.message}
                                 </div>
                             )}
@@ -3955,18 +3955,18 @@ function AICacheStudioTab() {
                 </div>
 
                 {/* ⚡ Sensitivity Precision Slider */}
-                <div className="p-6 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm space-y-4">
+                <div className="p-6 bg-surface-2 border border-line rounded-[2.5rem] shadow-sm space-y-4">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Sliders size={18} className="text-purple-600" />
-                            <h3 className="font-black text-gray-900 text-sm">Cache Precision Level</h3>
+                            <h3 className="font-black text-ink text-sm">Cache Precision Level</h3>
                         </div>
-                        <span className="text-xs font-black text-purple-600 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full">
+                        <span className="text-xs font-black text-purple-600 bg-violet-500/10 border border-purple-200 px-3 py-1 rounded-full">
                             {Math.round(similarityThreshold * 100)}% Match Threshold
                         </span>
                     </div>
 
-                    <p className="text-xs text-gray-400 font-medium leading-relaxed">
+                    <p className="text-xs text-mut font-medium leading-relaxed">
                         Adjust semantic similarity threshold. Higher values prevent false hits; lower values save more tokens.
                     </p>
 
@@ -3980,7 +3980,7 @@ function AICacheStudioTab() {
                         className="w-full accent-purple-600 cursor-pointer"
                     />
 
-                    <div className="flex justify-between text-[10px] font-black uppercase text-gray-400">
+                    <div className="flex justify-between text-[10px] font-black uppercase text-mut">
                         <span>Relaxed (80%)</span>
                         <span>Balanced (90%)</span>
                         <span>Strict (95%+)</span>
@@ -3989,20 +3989,20 @@ function AICacheStudioTab() {
             </div>
 
             {/* Toolbar & Search Bar */}
-            <div className="flex items-center justify-between gap-4 bg-white p-4 rounded-[2rem] border border-gray-100 shadow-sm">
+            <div className="flex items-center justify-between gap-4 bg-surface-2 p-4 rounded-[2rem] border border-line shadow-sm">
                 <div className="relative flex-1">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={18} />
                     <input
                         type="text"
                         value={cacheSearch}
                         onChange={e => setCacheSearch(e.target.value)}
                         placeholder="Search cached intents or customer queries..."
-                        className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
+                        className="w-full pl-12 pr-4 py-3 bg-surface-3 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
                     />
                 </div>
                 <button
                     onClick={fetchCacheStudioData}
-                    className="px-5 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-2 border border-purple-200 transition-all active:scale-95 cursor-pointer"
+                    className="px-5 py-3 bg-violet-500/10 hover:bg-purple-100 text-purple-700 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-2 border border-purple-200 transition-all active:scale-95 cursor-pointer"
                 >
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                     Refresh Studio
@@ -4014,22 +4014,22 @@ function AICacheStudioTab() {
                 {cacheClusters
                     .filter(c => !cacheSearch || c.intent_key.toLowerCase().includes(cacheSearch.toLowerCase()) || c.items.some((i: any) => i.pure_query.toLowerCase().includes(cacheSearch.toLowerCase())))
                     .map((cluster: any) => (
-                        <div key={cluster.intent_key} className="p-6 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-md transition-all space-y-4">
+                        <div key={cluster.intent_key} className="p-6 bg-surface-2 border border-line rounded-[2.5rem] shadow-sm hover:shadow-md transition-all space-y-4">
                             <div className="flex items-center justify-between flex-wrap gap-3">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl font-black text-xs">
+                                    <div className="p-3 bg-violet-500/10 text-purple-600 rounded-2xl font-black text-xs">
                                         <Layers size={18} />
                                     </div>
                                     <div>
-                                        <h3 className="font-black text-gray-900 text-base flex items-center gap-2">
+                                        <h3 className="font-black text-ink text-base flex items-center gap-2">
                                             {cluster.intent_key}
                                             {cluster.golden_count > 0 && (
-                                                <span className="text-[9px] bg-amber-50 text-amber-600 border border-amber-200 px-2.5 py-0.5 rounded-full font-black uppercase tracking-widest flex items-center gap-1">
+                                                <span className="text-[9px] bg-amber-500/10 text-amber-600 border border-amber-200 px-2.5 py-0.5 rounded-full font-black uppercase tracking-widest flex items-center gap-1">
                                                     <Star size={10} fill="currentColor" /> {cluster.golden_count} Golden
                                                 </span>
                                             )}
                                         </h3>
-                                        <p className="text-xs text-gray-400 font-medium">
+                                        <p className="text-xs text-mut font-medium">
                                             {cluster.total_queries} Queries Grouped · {cluster.total_hits} Total Hits
                                         </p>
                                     </div>
@@ -4043,7 +4043,7 @@ function AICacheStudioTab() {
                                         setAddQueryIsGolden(false);
                                         setShowAddQueryModal(true);
                                     }}
-                                    className="px-4 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-xs rounded-xl border border-purple-200 flex items-center gap-1.5 transition-all cursor-pointer"
+                                    className="px-4 py-2 bg-violet-500/10 hover:bg-purple-100 text-purple-700 font-bold text-xs rounded-xl border border-purple-200 flex items-center gap-1.5 transition-all cursor-pointer"
                                 >
                                     <Plus size={14} /> + নতুন প্রশ্ন / সিনোনিম যোগ করুন
                                 </button>
@@ -4052,11 +4052,11 @@ function AICacheStudioTab() {
                             {/* Queries Breakdown */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {cluster.items.map((item: any) => (
-                                    <div key={item.id} className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3 relative group">
+                                    <div key={item.id} className="p-4 bg-surface-3 border border-line rounded-2xl space-y-3 relative group">
                                         <div className="flex items-start justify-between">
                                             <div>
-                                                <p className="text-sm font-bold text-gray-900">"{item.pure_query}"</p>
-                                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-0.5">
+                                                <p className="text-sm font-bold text-ink">"{item.pure_query}"</p>
+                                                <p className="text-[10px] text-mut font-bold uppercase tracking-wider mt-0.5">
                                                     Hits: {item.hit_count || 1} · {item.is_golden ? '⭐ Golden Template' : 'Auto Cached'}
                                                 </p>
                                             </div>
@@ -4068,14 +4068,14 @@ function AICacheStudioTab() {
                                                         setEditIsGolden(Boolean(item.is_golden));
                                                         setReassignTargetIntent(item.intent_key || '');
                                                     }}
-                                                    className="p-2 bg-white hover:bg-purple-50 text-gray-600 hover:text-purple-600 rounded-xl border border-gray-200 transition-all cursor-pointer"
+                                                    className="p-2 bg-surface-2 hover:bg-violet-500/10 text-ink/80 hover:text-purple-600 rounded-xl border border-line transition-all cursor-pointer"
                                                     title="Edit Response / Mark Golden / Reassign"
                                                 >
                                                     <Edit2 size={14} />
                                                 </button>
                                                 <button
                                                     onClick={() => handleDeleteCacheItem(item.id)}
-                                                    className="p-2 bg-white hover:bg-red-50 text-gray-600 hover:text-red-600 rounded-xl border border-gray-200 transition-all cursor-pointer"
+                                                    className="p-2 bg-surface-2 hover:bg-red-500/10 text-ink/80 hover:text-red-600 rounded-xl border border-line transition-all cursor-pointer"
                                                     title="Delete Cache"
                                                 >
                                                     <Trash2 size={14} />
@@ -4083,7 +4083,7 @@ function AICacheStudioTab() {
                                             </div>
                                         </div>
 
-                                        <div className="p-3 bg-white border border-gray-100 rounded-xl text-xs font-medium text-gray-600 leading-relaxed max-h-24 overflow-y-auto">
+                                        <div className="p-3 bg-surface-2 border border-line rounded-xl text-xs font-medium text-ink/80 leading-relaxed max-h-24 overflow-y-auto">
                                             {item.response_text ? tryParseReply(item.response_text) : 'No response text'}
                                         </div>
                                     </div>
@@ -4101,25 +4101,25 @@ function AICacheStudioTab() {
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.95 }}
-                            className="bg-white rounded-[2.5rem] p-8 max-w-2xl w-full shadow-2xl space-y-6"
+                            className="bg-surface-2 rounded-[2.5rem] p-8 max-w-2xl w-full shadow-2xl space-y-6"
                         >
-                            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                            <div className="flex items-center justify-between border-b border-line pb-4">
                                 <div>
-                                    <h3 className="font-black text-lg text-gray-900">HITL Cache Control Editor</h3>
-                                    <p className="text-xs text-gray-400 font-medium">Query: "{editingCacheItem.pure_query}"</p>
+                                    <h3 className="font-black text-lg text-ink">HITL Cache Control Editor</h3>
+                                    <p className="text-xs text-mut font-medium">Query: "{editingCacheItem.pure_query}"</p>
                                 </div>
-                                <button onClick={() => setEditingCacheItem(null)} className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
+                                <button onClick={() => setEditingCacheItem(null)} className="p-2 text-mut hover:text-ink/80 rounded-full hover:bg-surface-3/60">
                                     <X size={20} />
                                 </button>
                             </div>
 
                             <div className="space-y-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Intent Group Assignment</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2">Intent Group Assignment</label>
                                     <select
                                         value={reassignTargetIntent}
                                         onChange={e => setReassignTargetIntent(e.target.value)}
-                                        className="w-full p-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
+                                        className="w-full p-3 bg-surface-3 border border-line rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-200"
                                     >
                                         {['FULL_CATALOG_OVERVIEW', 'PRICE_AVAILABILITY', 'DELIVERY_LOGISTICS', 'POLICIES_RETURNS_EXCHANGE', 'PAYMENT_METHODS_DETAILS', 'STORE_LOCATION_INFO', 'BUSINESS_HOURS', 'GREETING_SOCIAL', 'PRODUCT_DETAILS_DEEP'].map(intent => (
                                             <option key={intent} value={intent}>{intent}</option>
@@ -4128,16 +4128,16 @@ function AICacheStudioTab() {
                                 </div>
 
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Cached Response Reply Text</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2">Cached Response Reply Text</label>
                                     <textarea
                                         value={editResponseText}
                                         onChange={e => setEditResponseText(e.target.value)}
                                         rows={6}
-                                        className="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-medium outline-none focus:ring-2 focus:ring-purple-200"
+                                        className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-sm font-medium outline-none focus:ring-2 focus:ring-purple-200"
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl">
+                                <div className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-200 rounded-2xl">
                                     <input
                                         type="checkbox"
                                         id="goldenCheck"
@@ -4151,8 +4151,8 @@ function AICacheStudioTab() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                                <button onClick={() => setEditingCacheItem(null)} className="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-black text-xs uppercase tracking-widest rounded-2xl">
+                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
+                                <button onClick={() => setEditingCacheItem(null)} className="px-6 py-3 bg-surface-3/60 hover:bg-surface-3/40 text-ink/90 font-black text-xs uppercase tracking-widest rounded-2xl">
                                     Cancel
                                 </button>
                                 <button onClick={handleSaveCacheItem} className="px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs uppercase tracking-widest rounded-2xl shadow-xl shadow-purple-200">
@@ -4166,45 +4166,45 @@ function AICacheStudioTab() {
                 {/* Add Synonym Query Modal */}
                 {showAddQueryModal && (
                     <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-white rounded-[2.5rem] p-8 max-w-xl w-full space-y-6 shadow-2xl border border-gray-100">
-                            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                        <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-surface-2 rounded-[2.5rem] p-8 max-w-xl w-full space-y-6 shadow-2xl border border-line">
+                            <div className="flex items-center justify-between border-b border-line pb-4">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl">
+                                    <div className="p-3 bg-violet-500/10 text-purple-600 rounded-2xl">
                                         <Plus size={20} />
                                     </div>
                                     <div>
-                                        <h3 className="font-black text-gray-900 text-lg">নতুন প্রশ্ন / সিনোনিম যুক্ত করুন</h3>
+                                        <h3 className="font-black text-ink text-lg">নতুন প্রশ্ন / সিনোনিম যুক্ত করুন</h3>
                                         <p className="text-xs text-purple-600 font-bold uppercase tracking-wider">Group: {addQueryIntentKey}</p>
                                     </div>
                                 </div>
-                                <button onClick={() => setShowAddQueryModal(false)} className="p-2 hover:bg-gray-100 rounded-full text-gray-400">
+                                <button onClick={() => setShowAddQueryModal(false)} className="p-2 hover:bg-surface-3/60 rounded-full text-mut">
                                     <X size={18} />
                                 </button>
                             </div>
 
                             <div className="space-y-4">
                                 <div>
-                                    <label className="text-xs font-black text-gray-700 uppercase tracking-wider block mb-2">গ্রাহকের নতুন সম্ভাব্য প্রশ্ন / বাক্য (Customer Query):</label>
+                                    <label className="text-xs font-black text-ink/90 uppercase tracking-wider block mb-2">গ্রাহকের নতুন সম্ভাব্য প্রশ্ন / বাক্য (Customer Query):</label>
                                     <input
                                         type="text"
                                         value={addQueryText}
                                         onChange={e => setAddQueryText(e.target.value)}
                                         placeholder="উদাহরণ: আজকে কোন কোন মাছ এভেলেবল আছে?"
-                                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold text-gray-900 focus:outline-none focus:border-purple-500"
+                                        className="w-full px-4 py-3 bg-surface-3 border border-line rounded-2xl text-sm font-bold text-ink focus:outline-none focus:border-purple-500"
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="text-xs font-black text-gray-700 uppercase tracking-wider block mb-2">অনুমোদিত এআই উত্তর (Approved Response):</label>
+                                    <label className="text-xs font-black text-ink/90 uppercase tracking-wider block mb-2">অনুমোদিত এআই উত্তর (Approved Response):</label>
                                     <textarea
                                         rows={4}
                                         value={addQueryResponseText}
                                         onChange={e => setAddQueryResponseText(e.target.value)}
-                                        className="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-medium text-gray-900 focus:outline-none focus:border-purple-500"
+                                        className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-xs font-medium text-ink focus:outline-none focus:border-purple-500"
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl">
+                                <div className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-200 rounded-2xl">
                                     <input
                                         type="checkbox"
                                         id="addGoldenCheck"
@@ -4218,8 +4218,8 @@ function AICacheStudioTab() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                                <button onClick={() => setShowAddQueryModal(false)} className="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-black text-xs uppercase tracking-widest rounded-2xl">
+                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
+                                <button onClick={() => setShowAddQueryModal(false)} className="px-6 py-3 bg-surface-3/60 hover:bg-surface-3/40 text-ink/90 font-black text-xs uppercase tracking-widest rounded-2xl">
                                     Cancel
                                 </button>
                                 <button onClick={handleAddQuery} className="px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs uppercase tracking-widest rounded-2xl shadow-xl shadow-purple-200">
@@ -4233,18 +4233,18 @@ function AICacheStudioTab() {
                 {/* 🤖 AI Auto-Synonym Generator Modal */}
                 {showSynonymModal && (
                     <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-white rounded-[2.5rem] p-8 max-w-xl w-full space-y-6 shadow-2xl border border-gray-100">
-                            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                        <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-surface-2 rounded-[2.5rem] p-8 max-w-xl w-full space-y-6 shadow-2xl border border-line">
+                            <div className="flex items-center justify-between border-b border-line pb-4">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl">
+                                    <div className="p-3 bg-violet-500/10 text-purple-600 rounded-2xl">
                                         <Sparkles size={20} />
                                     </div>
                                     <div>
-                                        <h3 className="font-black text-gray-900 text-lg">🤖 AI Auto-Synonym Generator</h3>
+                                        <h3 className="font-black text-ink text-lg">🤖 AI Auto-Synonym Generator</h3>
                                         <p className="text-xs text-purple-600 font-bold uppercase tracking-wider">Group: {synonymTargetIntent}</p>
                                     </div>
                                 </div>
-                                <button onClick={() => setShowSynonymModal(false)} className="p-2 hover:bg-gray-100 rounded-full text-gray-400">
+                                <button onClick={() => setShowSynonymModal(false)} className="p-2 hover:bg-surface-3/60 rounded-full text-mut">
                                     <X size={18} />
                                 </button>
                             </div>
@@ -4252,32 +4252,32 @@ function AICacheStudioTab() {
                             {isGeneratingSynonyms ? (
                                 <div className="py-12 text-center space-y-3">
                                     <RefreshCw size={32} className="animate-spin text-purple-600 mx-auto" />
-                                    <p className="text-xs font-black text-gray-700 uppercase tracking-widest">Generating 5 Natural Customer Question Variations...</p>
+                                    <p className="text-xs font-black text-ink/90 uppercase tracking-widest">Generating 5 Natural Customer Question Variations...</p>
                                 </div>
                             ) : (
                                 <div className="space-y-4">
-                                    <p className="text-xs text-gray-500 font-medium">
+                                    <p className="text-xs text-mut font-medium">
                                         AI has generated the following 5 natural customer question phrasings for <strong className="text-purple-700">{synonymTargetIntent}</strong>. Check the variations you want to cache:
                                     </p>
 
                                     <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
                                         {generatedSynonyms.map((q, idx) => (
-                                            <label key={idx} className="flex items-center gap-3 p-3.5 bg-gray-50 hover:bg-purple-50/50 border border-gray-100 rounded-2xl cursor-pointer transition-all">
+                                            <label key={idx} className="flex items-center gap-3 p-3.5 bg-surface-3 hover:bg-violet-500/50 border border-line rounded-2xl cursor-pointer transition-all">
                                                 <input
                                                     type="checkbox"
                                                     checked={Boolean(selectedSynonyms[q])}
                                                     onChange={e => setSelectedSynonyms({ ...selectedSynonyms, [q]: e.target.checked })}
                                                     className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
                                                 />
-                                                <span className="text-xs font-bold text-gray-800">"{q}"</span>
+                                                <span className="text-xs font-bold text-ink">"{q}"</span>
                                             </label>
                                         ))}
                                     </div>
                                 </div>
                             )}
 
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                                <button onClick={() => setShowSynonymModal(false)} className="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-black text-xs uppercase tracking-widest rounded-2xl">
+                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
+                                <button onClick={() => setShowSynonymModal(false)} className="px-6 py-3 bg-surface-3/60 hover:bg-surface-3/40 text-ink/90 font-black text-xs uppercase tracking-widest rounded-2xl">
                                     Cancel
                                 </button>
                                 <button
@@ -4317,28 +4317,28 @@ function ConfigSection({ icon, title, subtitle, hint, value, onChange, onRestore
     tag: string;
 }) {
     return (
-        <div className="p-6 bg-white border border-gray-100 rounded-[2rem] shadow-sm
+        <div className="p-6 bg-surface-2 border border-line rounded-[2rem] shadow-sm
                         hover:border-purple-100 hover:shadow-lg hover:shadow-purple-500/5 transition-all">
             <div className="flex items-center gap-3 mb-4">
-                <div className="p-2.5 bg-gray-50 rounded-xl">{icon}</div>
+                <div className="p-2.5 bg-surface-3 rounded-xl">{icon}</div>
                 <div>
-                    <h3 className="font-black text-gray-900">{title}</h3>
-                    <p className="text-xs text-gray-400 font-medium">{subtitle}</p>
+                    <h3 className="font-black text-ink">{title}</h3>
+                    <p className="text-xs text-mut font-medium">{subtitle}</p>
                 </div>
                 
                 <div className="ml-auto flex items-center gap-2">
                     <button
                         onClick={onRestoreDefault}
                         className="text-[9px] font-black text-purple-600 hover:text-purple-700 uppercase tracking-widest
-                                   bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-full border border-purple-200
+                                   bg-violet-500/10 hover:bg-purple-100 px-3 py-1.5 rounded-full border border-purple-200
                                    transition-all flex items-center gap-1 active:scale-95 cursor-pointer"
                         title="Restore default enterprise template"
                     >
                         <RotateCcw size={10} />
                         Default
                     </button>
-                    <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest
-                                     bg-gray-50 px-3 py-1.5 rounded-full border border-gray-100">
+                    <span className="text-[9px] font-black text-mut/70 uppercase tracking-widest
+                                     bg-surface-3 px-3 py-1.5 rounded-full border border-line">
                         {tag}
                     </span>
                 </div>
@@ -4348,10 +4348,10 @@ function ConfigSection({ icon, title, subtitle, hint, value, onChange, onRestore
                 onChange={e => onChange(e.target.value)}
                 rows={rows}
                 placeholder={hint}
-                className="w-full p-4 bg-gray-50/80 border border-gray-100 rounded-2xl text-sm
-                           font-medium text-gray-700 outline-none focus:ring-2 focus:ring-purple-200
+                className="w-full p-4 bg-surface-3/80 border border-line rounded-2xl text-sm
+                           font-medium text-ink/90 outline-none focus:ring-2 focus:ring-purple-200
                            focus:border-purple-200 resize-none transition-all leading-relaxed
-                           placeholder:text-gray-300"
+                           placeholder:text-mut/70"
             />
         </div>
     );

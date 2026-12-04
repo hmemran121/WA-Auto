@@ -82,8 +82,8 @@ const isCurrentlyTransferred = (notes?: string) => {
 
 const LedgerRow = ({ label, value, isCredit = false }: { label: string, value: number, isCredit?: boolean }) => (
     <div className="flex justify-between items-center text-[10px] font-black group">
-        <span className="text-gray-400 uppercase tracking-widest group-hover:text-gray-600 transition-colors">{label}</span>
-        <span className={`text-xs ${isCredit ? 'text-emerald-500' : 'text-gray-900'}`}>
+        <span className="text-mut uppercase tracking-widest group-hover:text-ink/80 transition-colors">{label}</span>
+        <span className={`text-xs ${isCredit ? 'text-emerald-500' : 'text-ink'}`}>
             {isCredit ? '-' : ''}৳{value.toLocaleString()}
         </span>
     </div>
@@ -93,7 +93,7 @@ const SmartLogText = ({ text, onOrderClick }: { text: string, onOrderClick: (id:
     if (!text) return null;
     const parts = text.split(/(#\d+)/g);
     return (
-        <div className="text-[10px] font-medium text-gray-500 mt-1 leading-relaxed">
+        <div className="text-[10px] font-medium text-mut mt-1 leading-relaxed">
             {parts.map((part, i) => {
                 if (part.startsWith('#')) {
                     const id = part.substring(1);
@@ -101,7 +101,7 @@ const SmartLogText = ({ text, onOrderClick }: { text: string, onOrderClick: (id:
                         <span 
                             key={i}
                             onClick={(e) => { e.stopPropagation(); onOrderClick(id); }}
-                            className="bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-lg font-black cursor-pointer hover:bg-indigo-600 hover:text-white transition-all mx-0.5 inline-flex items-center gap-1 border border-indigo-100 shadow-sm"
+                            className="bg-indigo-500/10 text-indigo-600 px-2 py-0.5 rounded-lg font-black cursor-pointer hover:bg-indigo-600 hover:text-white transition-all mx-0.5 inline-flex items-center gap-1 border border-indigo-100 shadow-sm"
                         >
                             <ExternalLink size={10} className="opacity-70" /> {part}
                         </span>
@@ -115,26 +115,26 @@ const SmartLogText = ({ text, onOrderClick }: { text: string, onOrderClick: (id:
 
 const TimelineStep = ({ active, label, desc, icon, isCompleted, onClick, isLast = false, smartDesc = null }: { active: boolean, label: string, desc: string, icon: React.ReactNode, isCompleted: boolean, onClick: () => void, isLast?: boolean, smartDesc?: React.ReactNode }) => (
     <div className={`relative pb-8 ${isLast ? '' : ''} group cursor-pointer`} onClick={onClick}>
-        <div className={`absolute -left-[2.1rem] top-0 w-8 h-8 rounded-full flex items-center justify-center transition-all ${isCompleted ? 'bg-indigo-600 text-white' : active ? 'bg-wa-teal text-white animate-pulse' : 'bg-gray-100 text-gray-400'} ring-4 ring-white shadow-sm group-hover:scale-110`}>
+        <div className={`absolute -left-[2.1rem] top-0 w-8 h-8 rounded-full flex items-center justify-center transition-all ${isCompleted ? 'bg-indigo-600 text-white' : active ? 'bg-wa-teal text-white animate-pulse' : 'bg-surface-3/60 text-mut'} ring-4 ring-white shadow-sm group-hover:scale-110`}>
             {isCompleted ? <CheckCircle2 size={16} /> : React.cloneElement(icon as React.ReactElement, { size: 16 })}
         </div>
         <div className={`pl-6 transition-all ${active || isCompleted ? 'opacity-100' : 'opacity-40'}`}>
-            <h5 className="text-[10px] font-black uppercase tracking-widest text-gray-800 flex items-center gap-2">
+            <h5 className="text-[10px] font-black uppercase tracking-widest text-ink flex items-center gap-2">
                 {label}
                 {isCompleted && <div className="w-1 h-1 bg-emerald-400 rounded-full animate-pulse" />}
             </h5>
-            {smartDesc ? smartDesc : <p className="text-[9px] font-medium text-gray-400 mt-1 leading-relaxed pr-4">{desc}</p>}
+            {smartDesc ? smartDesc : <p className="text-[9px] font-medium text-mut mt-1 leading-relaxed pr-4">{desc}</p>}
         </div>
     </div>
 );
 
 const IntelligenceMeter = ({ label, value, color = "bg-wa-teal" }: { label: string, value: number, color?: string }) => (
     <div className="space-y-2">
-        <div className="flex justify-between items-center text-[8px] font-black uppercase tracking-widest text-gray-400">
+        <div className="flex justify-between items-center text-[8px] font-black uppercase tracking-widest text-mut">
             <span>{label}</span>
             <span>{value}%</span>
         </div>
-        <div className="h-1.5 w-full bg-gray-50 rounded-full overflow-hidden border border-gray-100 p-0.5">
+        <div className="h-1.5 w-full bg-surface-3 rounded-full overflow-hidden border border-line p-0.5">
             <motion.div 
                 initial={{ width: 0 }}
                 animate={{ width: `${value}%` }}
@@ -698,7 +698,7 @@ export default function OMSView() {
             case 'cancelled': return 'bg-rose-100 text-rose-700 border-rose-200';
             case 'merged': return 'bg-purple-100 text-purple-700 border-purple-200';
             case 'ai_draft': return 'bg-sky-100 text-sky-700 border-sky-200';
-            default: return 'bg-gray-100 text-gray-700 border-gray-200';
+            default: return 'bg-surface-3/60 text-ink/90 border-line';
         }
     };
 
@@ -706,7 +706,7 @@ export default function OMSView() {
         switch (status) {
             case 'paid': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
             case 'partial': return 'bg-blue-100 text-blue-700 border-blue-200';
-            default: return 'bg-gray-100 text-gray-500 border-gray-200';
+            default: return 'bg-surface-3/60 text-mut border-line';
         }
     };
 
@@ -749,11 +749,11 @@ export default function OMSView() {
             {/* Header Area */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-gray-900 tracking-tight flex items-center gap-3">
+                    <h1 className="text-3xl font-black text-ink tracking-tight flex items-center gap-3">
                         <ShoppingBag size={32} className="text-wa-teal" />
                         OMS <span className="text-wa-teal">Workspace</span>
                     </h1>
-                    <p className="text-gray-500 font-medium">Manage your sales lifecycle and automate fulfillment</p>
+                    <p className="text-mut font-medium">Manage your sales lifecycle and automate fulfillment</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <button 
@@ -764,7 +764,7 @@ export default function OMSView() {
                     </button>
                     <button 
                         onClick={fetchOrders}
-                        className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all active:scale-95"
+                        className="p-2 bg-surface-2 border border-line rounded-xl hover:bg-surface-3 text-ink/80 transition-all active:scale-95"
                     >
                         <History size={20} />
                     </button>
@@ -780,9 +780,9 @@ export default function OMSView() {
             </div>
 
             {/* Filters & Search */}
-            <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
+            <div className="bg-surface-2 p-4 rounded-2xl border border-line shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
                 <div className="flex flex-col gap-4">
-                    <div className="flex items-center gap-2 bg-gray-50 p-1 rounded-xl w-full md:w-auto overflow-x-auto scrollbar-hide">
+                    <div className="flex items-center gap-2 bg-surface-3 p-1 rounded-xl w-full md:w-auto overflow-x-auto scrollbar-hide">
                         <FilterButton active={filter === 'all'} onClick={() => setFilter('all')}>All Orders</FilterButton>
                         <FilterButton active={filter === 'ai_draft'} onClick={() => setFilter('ai_draft')}>AI Drafts</FilterButton>
                         <FilterButton active={filter === 'pending'} onClick={() => setFilter('pending')}>Pending</FilterButton>
@@ -790,7 +790,7 @@ export default function OMSView() {
                         <FilterButton active={filter === 'shipped'} onClick={() => setFilter('shipped')}>Shipped</FilterButton>
                         <FilterButton active={filter === 'delivered'} onClick={() => setFilter('delivered')}>Completed</FilterButton>
                     </div>
-                    <div className="flex items-center gap-2 bg-indigo-50/50 p-1 rounded-xl w-full md:w-auto overflow-x-auto scrollbar-hide">
+                    <div className="flex items-center gap-2 bg-indigo-500/50 p-1 rounded-xl w-full md:w-auto overflow-x-auto scrollbar-hide">
                         <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest px-3">Finance:</span>
                         <FilterButton active={paymentFilter === 'all'} onClick={() => setPaymentFilter('all')}>Show All</FilterButton>
                         <FilterButton active={paymentFilter === 'paid'} onClick={() => setPaymentFilter('paid')}>Already Paid</FilterButton>
@@ -799,21 +799,21 @@ export default function OMSView() {
                 </div>
 
                 <div className="relative w-full md:w-72">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-mut" size={18} />
                     <input 
                         type="text" 
                         placeholder="Search ID or Phone..." 
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-wa-teal/20 transition-all outline-none text-sm"
+                        className="w-full pl-10 pr-4 py-2 bg-surface-3 border-none rounded-xl focus:ring-2 focus:ring-wa-teal/20 transition-all outline-none text-sm"
                     />
                 </div>
             </div>
 
             {/* Orders Table */}
-            <div className="bg-white rounded-3xl border border-gray-100 shadow-lg overflow-hidden flex-1 flex flex-col relative min-h-[750px]">
+            <div className="bg-surface-2 rounded-3xl border border-line shadow-lg overflow-hidden flex-1 flex flex-col relative min-h-[750px]">
                 {loading && (
-                    <div className="absolute inset-0 bg-white/60 backdrop-blur-sm z-10 flex items-center justify-center">
+                    <div className="absolute inset-0 bg-surface-2/60 backdrop-blur-sm z-10 flex items-center justify-center">
                         <div className="w-10 h-10 border-4 border-wa-teal border-t-transparent rounded-full animate-spin"></div>
                     </div>
                 )}
@@ -821,16 +821,16 @@ export default function OMSView() {
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="bg-gray-50/50 border-b border-gray-100">
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Order ID</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Customer</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Items</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Amount</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Action</th>
+                            <tr className="bg-surface-3/50 border-b border-line">
+                                <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-widest">Order ID</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-widest">Customer</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-widest">Items</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-widest">Amount</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-widest">Status</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-widest text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
+                        <tbody className="divide-y divide-line/40">
                             {filteredOrders.length > 0 ? filteredOrders.map(order => (
                                 <tr 
                                     key={order.id} 
@@ -839,18 +839,18 @@ export default function OMSView() {
                                 >
                                     <td className="px-6 py-4">
                                         <div className="flex flex-col">
-                                            <span className="font-black text-gray-900">#{order.id}</span>
-                                            <span className="text-[10px] text-gray-400 font-medium">{new Date(order.created_at).toLocaleDateString()}</span>
+                                            <span className="font-black text-ink">#{order.id}</span>
+                                            <span className="text-[10px] text-mut font-medium">{new Date(order.created_at).toLocaleDateString()}</span>
                                         </div>
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 text-xs font-bold ring-2 ring-white">
+                                            <div className="w-8 h-8 rounded-full bg-indigo-500/10 flex items-center justify-center text-indigo-600 text-xs font-bold ring-2 ring-white">
                                                 {(order.customer_name || order.customer_number).slice(-2)}
                                             </div>
                                             <div className="flex flex-col">
-                                                <span className="font-bold text-gray-800 text-sm truncate max-w-[150px]">{order.customer_name || 'Guest User'}</span>
-                                                <span className="text-[10px] text-gray-400 flex items-center gap-1 font-medium italic">{order.customer_number}</span>
+                                                <span className="font-bold text-ink text-sm truncate max-w-[150px]">{order.customer_name || 'Guest User'}</span>
+                                                <span className="text-[10px] text-mut flex items-center gap-1 font-medium italic">{order.customer_number}</span>
                                             </div>
                                         </div>
                                     </td>
@@ -860,7 +860,7 @@ export default function OMSView() {
                                             return (
                                                 <div className="flex -space-x-2">
                                                     {items.slice(0, 3).map((it: any, idx: number) => (
-                                                        <div key={idx} className="w-7 h-7 rounded border-2 border-white bg-gray-100 flex items-center justify-center text-[10px] font-black text-gray-600 shadow-sm overflow-hidden" title={it.name}>
+                                                        <div key={idx} className="w-7 h-7 rounded border-2 border-white bg-surface-3/60 flex items-center justify-center text-[10px] font-black text-ink/80 shadow-sm overflow-hidden" title={it.name}>
                                                             {it.name[0].toUpperCase()}
                                                         </div>
                                                     ))}
@@ -875,7 +875,7 @@ export default function OMSView() {
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex flex-col gap-1 text-right md:text-left">
-                                            <span className="font-black text-gray-900 leading-tight">
+                                            <span className="font-black text-ink leading-tight">
                                                 {(() => {
                                                     // 🛡️ SMART LIST DISPLAY: Reconcile amount on the fly to prevent ghost debt
                                                     const items = safeParseItems(order.items);
@@ -905,14 +905,14 @@ export default function OMSView() {
                                                 const isTransferred = isCurrentlyTransferred(order.order_notes);
                                                 
                                                 if (isTransferred) {
-                                                    return <span className="text-[8px] font-black text-blue-500 uppercase px-2 py-0.5 bg-blue-50 rounded-lg border border-blue-100 w-fit">TRANSFERRED</span>;
+                                                    return <span className="text-[8px] font-black text-blue-500 uppercase px-2 py-0.5 bg-sky-500/10 rounded-lg border border-blue-100 w-fit">TRANSFERRED</span>;
                                                 } else if (due <= 0) {
-                                                    return <span className="text-[8px] font-black text-emerald-500 uppercase px-2 py-0.5 bg-emerald-50 rounded-lg border border-emerald-100 w-fit">PAID</span>;
+                                                    return <span className="text-[8px] font-black text-emerald-500 uppercase px-2 py-0.5 bg-emerald-500/10 rounded-lg border border-emerald-100 w-fit">PAID</span>;
                                                 } else {
                                                     return (
                                                         <div className="flex flex-col gap-0.5">
-                                                            <span className="text-[8px] font-black text-amber-500 uppercase px-2 py-0.5 bg-amber-50 rounded-lg border border-amber-100 w-fit">৳{due.toLocaleString()} Due</span>
-                                                            {paid > 0 && <span className="text-[7px] text-gray-400 font-bold uppercase tracking-tighter">৳{paid.toLocaleString()} Collected</span>}
+                                                            <span className="text-[8px] font-black text-amber-500 uppercase px-2 py-0.5 bg-amber-500/10 rounded-lg border border-amber-100 w-fit">৳{due.toLocaleString()} Due</span>
+                                                            {paid > 0 && <span className="text-[7px] text-mut font-bold uppercase tracking-tighter">৳{paid.toLocaleString()} Collected</span>}
                                                         </div>
                                                     );
                                                 }
@@ -928,7 +928,7 @@ export default function OMSView() {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 text-right">
-                                        <button className="p-2 text-gray-400 hover:text-wa-teal hover:bg-wa-teal/5 rounded-lg transition-all active:scale-95">
+                                        <button className="p-2 text-mut hover:text-wa-teal hover:bg-wa-teal/5 rounded-lg transition-all active:scale-95">
                                             <ArrowRight size={18} />
                                         </button>
                                     </td>
@@ -992,21 +992,21 @@ export default function OMSView() {
                                 animate={{ x: 0 }} 
                                 exit={{ x: '100%' }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                                className="fixed right-0 top-0 bottom-0 w-full max-w-4xl bg-white shadow-[-20px_0_50px_-20px_rgba(0,0,0,0.1)] z-[70] overflow-hidden flex flex-col"
+                                className="fixed right-0 top-0 bottom-0 w-full max-w-4xl bg-surface-2 shadow-[-20px_0_50px_-20px_rgba(0,0,0,0.1)] z-[70] overflow-hidden flex flex-col"
                             >
-                                <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                                <div className="p-6 border-b border-line flex items-center justify-between bg-surface-3/50">
                                     <div className="flex items-center gap-3">
                                         <div className="p-3 bg-wa-teal/10 text-wa-teal rounded-2xl">
                                             <ShoppingBag size={24} />
                                         </div>
                                         <div>
                                             <div className="flex items-center gap-2">
-                                                <h2 className="text-xl font-black text-gray-900">Order Detail</h2>
+                                                <h2 className="text-xl font-black text-ink">Order Detail</h2>
                                                 {selectedOrder.original_items && (
-                                                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[8px] font-black uppercase">Amended</span>
+                                                    <span className="px-2 py-0.5 bg-indigo-500/10 text-indigo-600 rounded text-[8px] font-black uppercase">Amended</span>
                                                 )}
                                             </div>
-                                            <p className="text-xs text-gray-400 font-bold uppercase tracking-widest">Reference: #{selectedOrder.id}</p>
+                                            <p className="text-xs text-mut font-bold uppercase tracking-widest">Reference: #{selectedOrder.id}</p>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -1014,7 +1014,7 @@ export default function OMSView() {
                                             <button 
                                                 onClick={() => setIsEditingManifest(!isEditingManifest)}
                                                 className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
-                                                    isEditingManifest ? 'bg-rose-50 text-rose-500' : 'bg-wa-teal/10 text-wa-teal hover:bg-wa-teal/20'
+                                                    isEditingManifest ? 'bg-rose-500/10 text-rose-500' : 'bg-wa-teal/10 text-wa-teal hover:bg-wa-teal/20'
                                                 }`}
                                             >
                                                 {isEditingManifest ? <>&times; CANCEL EDIT</> : <><Edit3 size={14} /> EDIT MANIFEST</>}
@@ -1022,7 +1022,7 @@ export default function OMSView() {
                                         )}
                                         <button 
                                             onClick={() => setSelectedOrder(null)}
-                                            className="p-2 hover:bg-gray-100 rounded-xl text-gray-400 transition-all font-black text-xl"
+                                            className="p-2 hover:bg-surface-3/60 rounded-xl text-mut transition-all font-black text-xl"
                                         >
                                             &times;
                                         </button>
@@ -1030,8 +1030,8 @@ export default function OMSView() {
                                 </div>
                                 <div className="flex-1 overflow-hidden flex flex-col">
                                     {/* 🗂 Premium Tab Navigation */}
-                                    <div className="px-6 py-2 bg-white border-b border-gray-100 flex items-center gap-1 overflow-x-auto no-scrollbar">
-                                        <div className="flex gap-1 bg-gray-100/50 p-1 rounded-xl w-full">
+                                    <div className="px-6 py-2 bg-surface-2 border-b border-line flex items-center gap-1 overflow-x-auto no-scrollbar">
+                                        <div className="flex gap-1 bg-surface-3/60/50 p-1 rounded-xl w-full">
                                             <DetailTabBtn active={activeDetailTab === 'manifest'} onClick={() => setActiveDetailTab('manifest')} label="Manifest" icon={<ShoppingBag size={14} />} />
                                             <DetailTabBtn active={activeDetailTab === 'logistics'} onClick={() => setActiveDetailTab('logistics')} label="Logistics" icon={<Truck size={14} />} />
                                             <DetailTabBtn active={activeDetailTab === 'finance'} onClick={() => setActiveDetailTab('finance')} label="Finance" icon={<DollarSign size={14} />} />
@@ -1050,14 +1050,14 @@ export default function OMSView() {
                                                 className="space-y-6"
                                             >
                                                 <div className="flex items-center justify-between">
-                                                    <h3 className="text-xs font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                                                    <h3 className="text-xs font-black text-mut uppercase tracking-widest flex items-center gap-2">
                                                         <Package size={14} /> {isEditingManifest ? 'Amending Manifest' : 'Order Manifest'}
                                                     </h3>
                                                     {selectedOrder.original_items && !isEditingManifest && (
                                                         <button 
                                                             onClick={() => setShowOriginal(!showOriginal)}
                                                             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[10px] font-black transition-all shadow-sm ${
-                                                                showOriginal ? 'bg-amber-500 text-white shadow-amber-200' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                                                showOriginal ? 'bg-amber-500 text-white shadow-amber-200' : 'bg-surface-3/60 text-ink/80 hover:bg-surface-3/40'
                                                             }`}
                                                         >
                                                             {showOriginal ? <Eye size={14} /> : <History size={14} />}
@@ -1080,7 +1080,7 @@ export default function OMSView() {
                                                         <motion.div 
                                                             initial={{ opacity: 0, scale: 0.95 }}
                                                             animate={{ opacity: 1, scale: 1 }}
-                                                            className="bg-rose-50 border-2 border-rose-100 rounded-[2rem] p-6 space-y-4 mb-6 shadow-sm border-dashed"
+                                                            className="bg-rose-500/10 border-2 border-rose-100 rounded-[2rem] p-6 space-y-4 mb-6 shadow-sm border-dashed"
                                                         >
                                                             <div className="flex items-center gap-4">
                                                                 <div className="p-3 bg-rose-500 text-white rounded-2xl shadow-lg">
@@ -1098,11 +1098,11 @@ export default function OMSView() {
                                                                     <button 
                                                                         key={o.id}
                                                                         onClick={() => fetchAndOpenOrder(o.id)}
-                                                                        className="flex items-center justify-between p-3 bg-white/60 hover:bg-white rounded-xl border border-rose-100 transition-all text-left group"
+                                                                        className="flex items-center justify-between p-3 bg-surface-2/60 hover:bg-surface-2 rounded-xl border border-rose-100 transition-all text-left group"
                                                                     >
                                                                         <div className="flex items-center gap-3">
                                                                             <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-2 py-0.5 rounded-md">#{o.id}</span>
-                                                                            <span className="text-[10px] font-bold text-gray-600 truncate max-w-[200px]">{o.shipping_address}</span>
+                                                                            <span className="text-[10px] font-bold text-ink/80 truncate max-w-[200px]">{o.shipping_address}</span>
                                                                         </div>
                                                                         <ExternalLink size={12} className="text-rose-400 opacity-0 group-hover:opacity-100 transition-all" />
                                                                     </button>
@@ -1114,7 +1114,7 @@ export default function OMSView() {
 
                                                     {/* 🚨 Merge/Lock Alerts */}
                                                     {selectedOrder.status === 'merged' && (
-                                                        <div className="bg-purple-50 border-2 border-purple-100 rounded-[2rem] p-6 flex items-center justify-between gap-6 shadow-sm mb-6">
+                                                        <div className="bg-violet-500/10 border-2 border-purple-100 rounded-[2rem] p-6 flex items-center justify-between gap-6 shadow-sm mb-6">
                                                             <div className="flex items-center gap-4">
                                                                 <div className="p-3 bg-purple-600 text-white rounded-2xl shadow-lg">
                                                                     <RefreshCw size={24} />
@@ -1152,7 +1152,7 @@ export default function OMSView() {
                                                         <motion.div 
                                                             key="original"
                                                             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                                                            className="border-2 border-amber-200 rounded-[2.5rem] p-8 bg-amber-50/50 space-y-6 relative overflow-hidden"
+                                                            className="border-2 border-amber-200 rounded-[2.5rem] p-8 bg-amber-500/50 space-y-6 relative overflow-hidden"
                                                         >
                                                             <div className="absolute top-0 right-0 w-32 h-32 bg-amber-200/20 rounded-bl-full -mr-10 -mt-10" />
                                                             <div className="flex items-center justify-between relative z-10">
@@ -1169,14 +1169,14 @@ export default function OMSView() {
 
                                                             <div className="space-y-4">
                                                                 {safeParseItems(selectedOrder.original_items || selectedOrder.items).map((item: any, idx: number) => (
-                                                                    <div key={idx} className="flex justify-between items-center bg-white/60 p-4 rounded-2xl border border-amber-100 shadow-sm transition-all hover:translate-x-1">
+                                                                    <div key={idx} className="flex justify-between items-center bg-surface-2/60 p-4 rounded-2xl border border-amber-100 shadow-sm transition-all hover:translate-x-1">
                                                                         <div className="flex flex-col">
-                                                                            <span className="text-sm font-black text-gray-800">{item.name}</span>
+                                                                            <span className="text-sm font-black text-ink">{item.name}</span>
                                                                             {item.variant && <span className="text-[9px] font-black text-amber-600 uppercase flex items-center gap-1 mt-1"><Plus size={8} /> {item.variant}</span>}
                                                                         </div>
                                                                         <div className="text-right">
-                                                                            <div className="text-[10px] font-black text-gray-400 uppercase">QTY: {item.qty}</div>
-                                                                            <div className="text-xs font-black text-gray-900">৳{((parseFloat(item.price.toString().replace(/[^0-9.]/g, '')) || 0) * (item.qty || 1)).toLocaleString()}</div>
+                                                                            <div className="text-[10px] font-black text-mut uppercase">QTY: {item.qty}</div>
+                                                                            <div className="text-xs font-black text-ink">৳{((parseFloat(item.price.toString().replace(/[^0-9.]/g, '')) || 0) * (item.qty || 1)).toLocaleString()}</div>
                                                                         </div>
                                                                     </div>
                                                                 ))}
@@ -1189,21 +1189,21 @@ export default function OMSView() {
                                                         <motion.div 
                                                             key="current"
                                                             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                                                            className="border border-gray-100 rounded-[2.5rem] divide-y divide-gray-50 overflow-hidden shadow-sm"
+                                                            className="border border-line rounded-[2.5rem] divide-y divide-line/40 overflow-hidden shadow-sm"
                                                         >
                                                             {(isEditingManifest ? amendedItems : safeParseItems(selectedOrder.items)).map((item: any, idx: number) => (
-                                                                <div key={idx} className={`p-5 flex items-center justify-between transition-colors ${isEditingManifest ? 'bg-wa-teal/[0.01]' : 'hover:bg-gray-50/30'}`}>
+                                                                <div key={idx} className={`p-5 flex items-center justify-between transition-colors ${isEditingManifest ? 'bg-wa-teal/[0.01]' : 'hover:bg-surface-3/30'}`}>
                                                                     <div className="flex items-center gap-4">
-                                                                        <div className="w-10 h-10 bg-gray-100 rounded-2xl flex items-center justify-center font-black text-gray-400 text-xs">
+                                                                        <div className="w-10 h-10 bg-surface-3/60 rounded-2xl flex items-center justify-center font-black text-mut text-xs">
                                                                             {idx + 1}
                                                                         </div>
                                                                         <div className="flex flex-col">
                                                                             <div className="flex items-center gap-2">
-                                                                                <span className="font-bold text-gray-900 text-sm leading-tight">{item.name}</span>
+                                                                                <span className="font-bold text-ink text-sm leading-tight">{item.name}</span>
                                                                                  {item.mergedFrom && (
                                                                                     <span 
                                                                                         onClick={(e) => { e.stopPropagation(); fetchAndOpenOrder(item.mergedFrom); }}
-                                                                                        className="px-2 py-0.5 bg-purple-50 text-purple-600 rounded text-[7px] font-black uppercase border border-purple-100 cursor-pointer hover:bg-purple-600 hover:text-white transition-all shadow-sm active:scale-95"
+                                                                                        className="px-2 py-0.5 bg-violet-500/10 text-purple-600 rounded text-[7px] font-black uppercase border border-purple-100 cursor-pointer hover:bg-purple-600 hover:text-white transition-all shadow-sm active:scale-95"
                                                                                     >
                                                                                         From #{item.mergedFrom}
                                                                                     </span>
@@ -1215,36 +1215,36 @@ export default function OMSView() {
                                                                     
                                                                     <div className="flex items-center gap-6">
                                                                         {isEditingManifest ? (
-                                                                            <div className="flex items-center gap-3 bg-white border border-gray-100 rounded-xl p-1 shadow-sm">
-                                                                                <button onClick={() => handleQtyChange(idx, -1)} className="p-1.5 hover:bg-rose-50 text-rose-500 rounded-lg transition-all"><Minus size={14} /></button>
+                                                                            <div className="flex items-center gap-3 bg-surface-2 border border-line rounded-xl p-1 shadow-sm">
+                                                                                <button onClick={() => handleQtyChange(idx, -1)} className="p-1.5 hover:bg-rose-500/10 text-rose-500 rounded-lg transition-all"><Minus size={14} /></button>
                                                                                 <span className="text-sm font-black w-8 text-center">{item.qty}</span>
-                                                                                <button onClick={() => handleQtyChange(idx, 1)} className="p-1.5 hover:bg-emerald-50 text-emerald-500 rounded-lg transition-all"><Plus size={14} /></button>
-                                                                                <button onClick={() => removeItem(idx)} className="p-1.5 text-gray-300 hover:text-rose-500 ml-1"><Trash2 size={14} /></button>
+                                                                                <button onClick={() => handleQtyChange(idx, 1)} className="p-1.5 hover:bg-emerald-500/10 text-emerald-500 rounded-lg transition-all"><Plus size={14} /></button>
+                                                                                <button onClick={() => removeItem(idx)} className="p-1.5 text-mut/70 hover:text-rose-500 ml-1"><Trash2 size={14} /></button>
                                                                             </div>
                                                                         ) : (
-                                                                            <span className="text-[10px] text-gray-400 font-black uppercase bg-gray-50 px-2 py-1 rounded-lg">QTY: {item.qty || 1}</span>
+                                                                            <span className="text-[10px] text-mut font-black uppercase bg-surface-3 px-2 py-1 rounded-lg">QTY: {item.qty || 1}</span>
                                                                         )}
-                                                                        <span className="font-black text-gray-900 min-w-[70px] text-right">৳{(parseFloat(item.price.toString().replace(/[^0-9.]/g, '')) * (item.qty || 1)).toLocaleString()}</span>
+                                                                        <span className="font-black text-ink min-w-[70px] text-right">৳{(parseFloat(item.price.toString().replace(/[^0-9.]/g, '')) * (item.qty || 1)).toLocaleString()}</span>
                                                                     </div>
                                                                 </div>
                                                             ))}
 
                                                             {isEditingManifest && (
-                                                                <div className="p-6 bg-gray-50 space-y-4">
+                                                                <div className="p-6 bg-surface-3 space-y-4">
                                                                     <div className="relative">
-                                                                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                                                                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={16} />
                                                                         <input 
                                                                             type="text"
                                                                             value={manifestSearch}
                                                                             onChange={(e) => setManifestSearch(e.target.value)}
                                                                             placeholder="Search products to add..."
-                                                                            className="w-full pl-12 pr-6 py-4 bg-white border-2 border-gray-100 rounded-2xl focus:border-wa-teal outline-none transition-all text-xs font-bold"
+                                                                            className="w-full pl-12 pr-6 py-4 bg-surface-2 border-2 border-line rounded-2xl focus:border-wa-teal outline-none transition-all text-xs font-bold"
                                                                         />
                                                                     </div>
 
                                                                     {/* Product Results */}
                                                                     {manifestSearch.length > 1 && (
-                                                                        <div className="max-h-64 overflow-y-auto bg-white border border-gray-100 rounded-2xl p-2 shadow-xl space-y-1">
+                                                                        <div className="max-h-64 overflow-y-auto bg-surface-2 border border-line rounded-2xl p-2 shadow-xl space-y-1">
                                                                             {products.filter(p => p.name.toLowerCase().includes(manifestSearch.toLowerCase()))
                                                                                 .map(p => (
                                                                                     <button 
@@ -1258,16 +1258,16 @@ export default function OMSView() {
                                                                                         className="w-full text-left p-3 hover:bg-wa-teal/5 rounded-xl transition-all flex items-center justify-between group"
                                                                                     >
                                                                                         <div className="flex items-center gap-3">
-                                                                                            <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-[10px] font-black text-gray-400 group-hover:bg-wa-teal/10 group-hover:text-wa-teal">
+                                                                                            <div className="w-8 h-8 rounded-lg bg-surface-3/60 flex items-center justify-center text-[10px] font-black text-mut group-hover:bg-wa-teal/10 group-hover:text-wa-teal">
                                                                                                 {p.name[0].toUpperCase()}
                                                                                             </div>
-                                                                                            <span className="text-xs font-black text-gray-700">{p.name}</span>
+                                                                                            <span className="text-xs font-black text-ink/90">{p.name}</span>
                                                                                         </div>
-                                                                                        <span className="text-[10px] font-black text-gray-400 group-hover:text-wa-teal">৳{p.price.toLocaleString()}</span>
+                                                                                        <span className="text-[10px] font-black text-mut group-hover:text-wa-teal">৳{p.price.toLocaleString()}</span>
                                                                                     </button>
                                                                                 ))}
                                                                             {products.filter(p => p.name.toLowerCase().includes(manifestSearch.toLowerCase())).length === 0 && (
-                                                                                <div className="p-4 text-center text-[10px] font-black text-gray-400 uppercase tracking-widest">No products found</div>
+                                                                                <div className="p-4 text-center text-[10px] font-black text-mut uppercase tracking-widest">No products found</div>
                                                                             )}
                                                                         </div>
                                                                     )}
@@ -1280,20 +1280,20 @@ export default function OMSView() {
                                                                         >
                                                                             <div className="flex justify-between items-center">
                                                                                 <div className="flex flex-col">
-                                                                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Selected to Add</span>
+                                                                                    <span className="text-[10px] font-black text-mut uppercase tracking-widest">Selected to Add</span>
                                                                                     <span className="text-xs font-black text-wa-teal uppercase">{selectedProductForAmendment.name}</span>
                                                                                 </div>
-                                                                                <button onClick={() => setSelectedProductForAmendment(null)} className="text-[10px] font-black text-gray-400 hover:text-rose-500 transition-colors uppercase">Cancel</button>
+                                                                                <button onClick={() => setSelectedProductForAmendment(null)} className="text-[10px] font-black text-mut hover:text-rose-500 transition-colors uppercase">Cancel</button>
                                                                             </div>
 
                                                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                                                 {selectedProductForAmendment.variants?.items?.length > 0 && (
                                                                                     <div className="space-y-1.5">
-                                                                                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block pl-1">Variant</label>
+                                                                                        <label className="text-[8px] font-black text-mut uppercase tracking-widest block pl-1">Variant</label>
                                                                                         <select 
                                                                                             value={selectedVariantForAmendment}
                                                                                             onChange={e => setSelectedVariantForAmendment(e.target.value)}
-                                                                                            className="w-full p-3 bg-white border border-gray-100 rounded-xl text-xs font-black outline-none focus:border-wa-teal transition-all"
+                                                                                            className="w-full p-3 bg-surface-2 border border-line rounded-xl text-xs font-black outline-none focus:border-wa-teal transition-all"
                                                                                         >
                                                                                             <option value="">Default (No Variant)</option>
                                                                                             {selectedProductForAmendment.variants.items.map((v: any, i: number) => {
@@ -1310,7 +1310,7 @@ export default function OMSView() {
                                                                                     </div>
                                                                                 )}
                                                                                 <div className="space-y-1.5">
-                                                                                    <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block pl-1">Quantity</label>
+                                                                                    <label className="text-[8px] font-black text-mut uppercase tracking-widest block pl-1">Quantity</label>
                                                                                     <div className="flex items-center gap-2">
                                                                                          <input 
                                                                                              type="number" 
@@ -1318,7 +1318,7 @@ export default function OMSView() {
                                                                                              value={amendmentQty} 
                                                                                              onChange={e => setAmendmentQty(parseFloat(e.target.value) || 1)}
                                                                                              onFocus={(e) => e.target.select()}
-                                                                                             className="w-20 p-3 bg-white border border-gray-100 rounded-xl text-xs font-black outline-none focus:border-wa-teal transition-all text-center"
+                                                                                             className="w-20 p-3 bg-surface-2 border border-line rounded-xl text-xs font-black outline-none focus:border-wa-teal transition-all text-center"
                                                                                              placeholder="0.000"
                                                                                          />
                                                                                         <button 
@@ -1343,7 +1343,7 @@ export default function OMSView() {
                                                     <motion.div 
                                                         initial={{ opacity: 0, y: 10 }}
                                                         animate={{ opacity: 1, y: 0 }}
-                                                        className="bg-emerald-50/50 p-6 rounded-[2.5rem] border border-emerald-100 space-y-5"
+                                                        className="bg-emerald-500/50 p-6 rounded-[2.5rem] border border-emerald-100 space-y-5"
                                                     >
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-2">
@@ -1380,21 +1380,21 @@ export default function OMSView() {
                                                                         key={key}
                                                                         onClick={() => toggleItemVerification(key)}
                                                                         className={`w-full flex items-center justify-between p-3 rounded-xl transition-all border ${
-                                                                            isVerified ? 'bg-emerald-100/50 border-emerald-200' : 'bg-white border-gray-100'
+                                                                            isVerified ? 'bg-emerald-100/50 border-emerald-200' : 'bg-surface-2 border-line'
                                                                         }`}
                                                                     >
                                                                         <div className="flex items-center gap-3">
                                                                             <div className={`w-5 h-5 rounded-md flex items-center justify-center border-2 transition-colors ${
-                                                                                isVerified ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-200'
+                                                                                isVerified ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-line'
                                                                             }`}>
                                                                                 {isVerified && <CheckCircle2 size={12} />}
                                                                             </div>
                                                                             <div className="flex flex-col text-left">
-                                                                                <span className={`text-[11px] font-black ${isVerified ? 'text-emerald-900 line-through opacity-50' : 'text-gray-700'}`}>{item.name}</span>
+                                                                                <span className={`text-[11px] font-black ${isVerified ? 'text-emerald-900 line-through opacity-50' : 'text-ink/90'}`}>{item.name}</span>
                                                                                 {item.variant && <span className="text-[8px] font-bold text-emerald-600 uppercase">{item.variant}</span>}
                                                                             </div>
                                                                         </div>
-                                                                        <span className="text-[10px] font-black text-gray-400">× {item.qty}</span>
+                                                                        <span className="text-[10px] font-black text-mut">× {item.qty}</span>
                                                                     </button>
                                                                 );
                                                             })}
@@ -1484,7 +1484,7 @@ export default function OMSView() {
                                                                             <span className="text-[10px] font-black text-white/40 uppercase tracking-widest">Collection Progress</span>
                                                                             <span className="text-xl font-black text-wa-teal">{Math.round(collectionPercentage)}%</span>
                                                                         </div>
-                                                                        <div className="h-3 w-full bg-white/5 rounded-full overflow-hidden border border-white/5 p-0.5">
+                                                                        <div className="h-3 w-full bg-surface-2/5 rounded-full overflow-hidden border border-white/5 p-0.5">
                                                                             <motion.div initial={{ width: 0 }} animate={{ width: `${collectionPercentage}%` }} transition={{ duration: 1 }} className="h-full rounded-full bg-gradient-to-r from-wa-teal to-emerald-400" />
                                                                         </div>
                                                                     </div>
@@ -1503,22 +1503,22 @@ export default function OMSView() {
                                                                             <div className="flex gap-2 w-full md:w-auto">
                                                                                 <div className="relative flex-1 md:w-48">
                                                                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/50 font-black">৳</span>
-                                                                                    <input type="number" value={paymentInput} onChange={(e) => setPaymentInput(e.target.value)} className="w-full pl-8 pr-4 py-4 bg-white/10 border border-white/20 rounded-2xl text-lg font-black outline-none" placeholder="0.00" />
+                                                                                    <input type="number" value={paymentInput} onChange={(e) => setPaymentInput(e.target.value)} className="w-full pl-8 pr-4 py-4 bg-surface-2/10 border border-white/20 rounded-2xl text-lg font-black outline-none" placeholder="0.00" />
                                                                                 </div>
-                                                                                <button onClick={() => handleCollectPayment(paymentInput)} disabled={!paymentInput || collectingPayment} className="px-10 disabled:opacity-60 bg-white text-wa-teal rounded-2xl font-black text-xs uppercase hover:bg-emerald-50 transition-all">Collect</button>
+                                                                                <button onClick={() => handleCollectPayment(paymentInput)} disabled={!paymentInput || collectingPayment} className="px-10 disabled:opacity-60 bg-surface-2 text-wa-teal rounded-2xl font-black text-xs uppercase hover:bg-emerald-500/10 transition-all">Collect</button>
                                                                             </div>
                                                                         </div>
                                                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                                                             <div className="md:col-span-2 flex gap-2">
                                                                                 {['cash', 'bkash', 'nagad', 'bank'].map(m => (
-                                                                                    <button key={m} onClick={() => setPaymentMethod(m)} className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase transition-all ${paymentMethod === m ? 'bg-white text-wa-teal' : 'bg-white/10 text-white/60 border border-white/10'}`}>{m}</button>
+                                                                                    <button key={m} onClick={() => setPaymentMethod(m)} className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase transition-all ${paymentMethod === m ? 'bg-surface-2 text-wa-teal' : 'bg-surface-2/10 text-white/60 border border-white/10'}`}>{m}</button>
                                                                                 ))}
                                                                             </div>
-                                                                            <input type="text" placeholder="Reference note..." value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} className="w-full p-3 bg-white/10 border border-white/20 rounded-xl text-[10px] text-white outline-none" />
+                                                                            <input type="text" placeholder="Reference note..." value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} className="w-full p-3 bg-surface-2/10 border border-white/20 rounded-xl text-[10px] text-white outline-none" />
                                                                         </div>
                                                                     </motion.div>
                                                                 ) : (
-                                                                    <div className="bg-emerald-50 border border-emerald-100 p-8 rounded-[3rem] text-center flex flex-col items-center gap-2">
+                                                                    <div className="bg-emerald-500/10 border border-emerald-100 p-8 rounded-[3rem] text-center flex flex-col items-center gap-2">
                                                                         <CheckCircle2 size={24} className="text-emerald-500" />
                                                                         <h3 className="text-sm font-black text-emerald-900 uppercase">Order Fully Settled</h3>
                                                                     </div>
@@ -1529,41 +1529,41 @@ export default function OMSView() {
                                                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                                                 
                                                                 {/* 📦 SECTION 1: MANIFEST ALLOCATION (The Box) */}
-                                                                <div className="bg-white p-8 rounded-[3rem] border border-gray-100 shadow-sm space-y-6">
+                                                                <div className="bg-surface-2 p-8 rounded-[3rem] border border-line shadow-sm space-y-6">
                                                                     <div className="flex items-center justify-between">
-                                                                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><ShoppingBag size={14} /> Manifest Allocation</h4>
+                                                                        <h4 className="text-[10px] font-black text-mut uppercase tracking-[0.2em] flex items-center gap-2"><ShoppingBag size={14} /> Manifest Allocation</h4>
                                                                         <span className="px-3 py-1 bg-wa-teal/5 text-wa-teal text-[9px] font-black rounded-full uppercase">Current Parcel</span>
                                                                     </div>
                                                                     <div className="space-y-4">
                                                                         <LedgerRow label="Subtotal Items" value={subtotal} />
                                                                         <LedgerRow label="Delivery Charge" value={delivery} />
                                                                         <LedgerRow label="Discount Applied" value={discount} isCredit />
-                                                                        <div className="pt-4 border-t border-dashed border-gray-100 flex justify-between items-center">
+                                                                        <div className="pt-4 border-t border-dashed border-line flex justify-between items-center">
                                                                             <div className="flex flex-col">
-                                                                                <span className="text-[9px] font-black text-gray-400 uppercase">Payments Collected (This Box)</span>
+                                                                                <span className="text-[9px] font-black text-mut uppercase">Payments Collected (This Box)</span>
                                                                                 <span className="text-[8px] font-bold text-emerald-600 uppercase">Verified on {selectedOrder.payment_status}</span>
                                                                             </div>
                                                                             <span className="text-xs font-black text-emerald-500">-৳{localPaid.toLocaleString()}</span>
                                                                         </div>
-                                                                        <div className="p-4 bg-gray-50 rounded-2xl flex justify-between items-center border border-gray-100">
+                                                                        <div className="p-4 bg-surface-3 rounded-2xl flex justify-between items-center border border-line">
                                                                              <div className="flex flex-col">
-                                                                                 <span className="text-[10px] font-black text-gray-700 uppercase">Manifest Balance</span>
-                                                                                 <span className="text-[7px] font-bold text-gray-400 uppercase">(Items + Del - Local Paid)</span>
+                                                                                 <span className="text-[10px] font-black text-ink/90 uppercase">Manifest Balance</span>
+                                                                                 <span className="text-[7px] font-bold text-mut uppercase">(Items + Del - Local Paid)</span>
                                                                              </div>
-                                                                             <span className="text-sm font-black text-gray-900">৳{Math.max(0, currentOrderTotal - localPaid).toLocaleString()}</span>
+                                                                             <span className="text-sm font-black text-ink">৳{Math.max(0, currentOrderTotal - localPaid).toLocaleString()}</span>
                                                                          </div>
                                                                     </div>
                                                                 </div>
 
                                                                 {/* 🧬 SECTION 2: DEBT INTELLIGENCE (The History) */}
-                                                                <div className="bg-white p-8 rounded-[3rem] border border-gray-100 shadow-sm space-y-6">
+                                                                <div className="bg-surface-2 p-8 rounded-[3rem] border border-line shadow-sm space-y-6">
                                                                     <div className="flex items-center justify-between">
-                                                                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><History size={14} /> Debt Intelligence</h4>
-                                                                        {isTransferred && <span className="px-3 py-1 bg-blue-50 text-blue-500 text-[9px] font-black rounded-full uppercase flex items-center gap-1"><ArrowRightLeft size={10} /> Chained</span>}
+                                                                        <h4 className="text-[10px] font-black text-mut uppercase tracking-[0.2em] flex items-center gap-2"><History size={14} /> Debt Intelligence</h4>
+                                                                        {isTransferred && <span className="px-3 py-1 bg-sky-500/10 text-blue-500 text-[9px] font-black rounded-full uppercase flex items-center gap-1"><ArrowRightLeft size={10} /> Chained</span>}
                                                                     </div>
                                                                     <div className="space-y-3 max-h-[350px] overflow-y-auto pr-2 custom-scrollbar">
                                                                         {loadingDebtChain ? (
-                                                                            <div className="py-10 text-center animate-pulse"><RefreshCw className="animate-spin inline-block mr-2" size={14}/> <span className="text-[10px] font-black text-gray-400 uppercase">Tracing chain...</span></div>
+                                                                            <div className="py-10 text-center animate-pulse"><RefreshCw className="animate-spin inline-block mr-2" size={14}/> <span className="text-[10px] font-black text-mut uppercase">Tracing chain...</span></div>
                                                                         ) : debtChain.filter(o => o.status !== 'merged').length > 0 ? (
                                                                             debtChain
                                                                                 .filter(o => o.status !== 'merged')
@@ -1578,11 +1578,11 @@ export default function OMSView() {
                                                                                 });
 
                                                                                 return (
-                                                                                    <div key={idx} className={`p-5 rounded-2xl border transition-all ${orderDue > 0 ? (recentPayments.length > 0 ? 'bg-emerald-50/30 border-emerald-200' : 'bg-amber-50/30 border-amber-100') : 'bg-gray-50/50 border-gray-100 opacity-60'}`}>
+                                                                                    <div key={idx} className={`p-5 rounded-2xl border transition-all ${orderDue > 0 ? (recentPayments.length > 0 ? 'bg-emerald-500/30 border-emerald-200' : 'bg-amber-500/30 border-amber-100') : 'bg-surface-3/50 border-line opacity-60'}`}>
                                                                                         <div className="flex justify-between items-start mb-3">
                                                                                             <div className="flex flex-col">
-                                                                                                <span className="text-[10px] font-black text-gray-900">ORDER #{order.id}</span>
-                                                                                                <span className="text-[8px] font-bold text-gray-400 uppercase tracking-tighter">{new Date(order.created_at).toLocaleDateString()} • {order.status}</span>
+                                                                                                <span className="text-[10px] font-black text-ink">ORDER #{order.id}</span>
+                                                                                                <span className="text-[8px] font-bold text-mut uppercase tracking-tighter">{new Date(order.created_at).toLocaleDateString()} • {order.status}</span>
                                                                                             </div>
                                                                                             <div className="text-right">
                                                                                                 {selectedOrder.payment_status === 'paid' ? (
@@ -1599,7 +1599,7 @@ export default function OMSView() {
                                                                                                         <span className={`text-xs font-black ${order.status === 'merged' ? 'text-indigo-500' : (orderDue > 0 ? 'text-rose-500' : 'text-emerald-500')}`}>
                                                                                                             ৳{orderDue.toLocaleString()}
                                                                                                         </span>
-                                                                                                        <div className="text-[8px] font-black text-gray-400 uppercase tracking-tighter">
+                                                                                                        <div className="text-[8px] font-black text-mut uppercase tracking-tighter">
                                                                                                             {order.status === 'merged' ? 'Transferred to Master' : 'Remaining Balance'}
                                                                                                         </div>
                                                                                                     </>
@@ -1618,13 +1618,13 @@ export default function OMSView() {
 
                                                                                         {order.payments?.length > 0 && (
                                                                                             <details className="mt-2 group">
-                                                                                                <summary className="text-[8px] font-black text-gray-400 uppercase cursor-pointer list-none flex items-center gap-1 hover:text-wa-teal transition-colors">
+                                                                                                <summary className="text-[8px] font-black text-mut uppercase cursor-pointer list-none flex items-center gap-1 hover:text-wa-teal transition-colors">
                                                                                                     <Plus size={8} className="group-open:rotate-45 transition-transform" />
                                                                                                     {order.payments.length} Payments Collected
                                                                                                 </summary>
-                                                                                                <div className="mt-2 space-y-1.5 pl-2 border-l-2 border-gray-100">
+                                                                                                <div className="mt-2 space-y-1.5 pl-2 border-l-2 border-line">
                                                                                                     {order.payments.map((p: any, pIdx: number) => (
-                                                                                                        <div key={pIdx} className="flex justify-between text-[8px] font-bold text-gray-500">
+                                                                                                        <div key={pIdx} className="flex justify-between text-[8px] font-bold text-mut">
                                                                                                             <span>{new Date(p.created_at).toLocaleDateString()} via {p.method}</span>
                                                                                                             <span className="text-emerald-600">৳{p.amount.toLocaleString()}</span>
                                                                                                         </div>
@@ -1636,8 +1636,8 @@ export default function OMSView() {
                                                                                 );
                                                                             })
                                                                         ) : (
-                                                                            <div className="py-10 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                                                                                <span className="text-[10px] font-black text-gray-300 uppercase tracking-[0.2em]">No Preceding Debt</span>
+                                                                            <div className="py-10 text-center bg-surface-3 rounded-2xl border border-dashed border-line">
+                                                                                <span className="text-[10px] font-black text-mut/70 uppercase tracking-[0.2em]">No Preceding Debt</span>
                                                                             </div>
                                                                         )}
                                                                     </div>
@@ -1649,7 +1649,7 @@ export default function OMSView() {
                                                                 <div className="absolute bottom-0 right-0 w-80 h-80 bg-wa-teal/5 rounded-full blur-[100px] -mr-40 -mb-40" />
                                                                 <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-10">
                                                                     <div className="flex items-center gap-6">
-                                                                        <div className="w-16 h-16 bg-white/10 backdrop-blur-xl rounded-3xl flex items-center justify-center border border-white/10 shadow-inner">
+                                                                        <div className="w-16 h-16 bg-surface-2/10 backdrop-blur-xl rounded-3xl flex items-center justify-center border border-white/10 shadow-inner">
                                                                             <RefreshCw size={32} className="text-wa-teal animate-spin-slow" />
                                                                         </div>
                                                                         <div className="space-y-1">
@@ -1662,7 +1662,7 @@ export default function OMSView() {
                                                                             <span className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em]">Total Ad-hoc Debt</span>
                                                                             <span className="text-2xl font-black text-amber-400">৳{dynamicPrevDue.toLocaleString()}</span>
                                                                         </div>
-                                                                        <div className="w-px h-12 bg-white/10 hidden md:block" />
+                                                                        <div className="w-px h-12 bg-surface-2/10 hidden md:block" />
                                                                         <div className="flex flex-col">
                                                                             <span className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em]">Net Payable Balance</span>
                                                                             <span className="text-4xl font-black text-wa-teal tracking-tighter">৳{(totalInvoice - paid).toLocaleString()}</span>
@@ -1672,9 +1672,9 @@ export default function OMSView() {
                                                             </div>
 
                                                             {/* 🕒 LIFETIME FINANCIAL LEDGER (Context Aware) */}
-                                                            <div className="bg-white p-10 rounded-[3rem] border border-gray-100 shadow-sm space-y-8">
-                                                                    <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><MessageSquare size={14} /> Unified Financial Ledger</h4>
-                                                                    <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest px-3 py-1 bg-indigo-50 rounded-full">Audited Statements</span>
+                                                            <div className="bg-surface-2 p-10 rounded-[3rem] border border-line shadow-sm space-y-8">
+                                                                    <h4 className="text-[10px] font-black text-mut uppercase tracking-[0.2em] flex items-center gap-2"><MessageSquare size={14} /> Unified Financial Ledger</h4>
+                                                                    <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest px-3 py-1 bg-indigo-500/10 rounded-full">Audited Statements</span>
                                                                 <div className="max-h-[600px] overflow-y-auto pr-4 pb-32 custom-scrollbar">
                                                                     {loadingMetadata ? (
                                                                         <div className="py-20 text-center opacity-30 animate-pulse"><RefreshCw className="animate-spin mb-4 mx-auto" size={40} /><span className="text-xs font-black uppercase tracking-widest">Syncing Ledger...</span></div>
@@ -1765,10 +1765,10 @@ export default function OMSView() {
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <div className="bg-white/5 backdrop-blur-sm p-6 rounded-3xl border border-white/10 flex-1 md:max-w-[240px]">
+                                                        <div className="bg-surface-2/5 backdrop-blur-sm p-6 rounded-3xl border border-white/10 flex-1 md:max-w-[240px]">
                                                             <div className="flex justify-between items-center mb-2">
                                                                 <span className="text-[9px] font-black text-white/30 uppercase tracking-[0.2em]">Tracking ID</span>
-                                                                <button onClick={() => { navigator.clipboard.writeText(selectedOrder.tracking_id || `#${selectedOrder.id}`); alert("Copied!"); }} className="p-1.5 hover:bg-white/10 rounded-lg transition-colors">
+                                                                <button onClick={() => { navigator.clipboard.writeText(selectedOrder.tracking_id || `#${selectedOrder.id}`); alert("Copied!"); }} className="p-1.5 hover:bg-surface-2/10 rounded-lg transition-colors">
                                                                     <Plus size={10} className="text-wa-teal" />
                                                                 </button>
                                                             </div>
@@ -1778,8 +1778,8 @@ export default function OMSView() {
                                                 </div>
                                                 {/* 🗺️ Location & Action Grid */}
                                                 <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
-                                                    <div className="md:col-span-3 bg-white p-8 rounded-[3rem] border border-gray-100 shadow-sm space-y-8">
-                                                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2 px-2">
+                                                    <div className="md:col-span-3 bg-surface-2 p-8 rounded-[3rem] border border-line shadow-sm space-y-8">
+                                                        <h4 className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2 px-2">
                                                             <Truck size={14} /> Delivery Lifecycle
                                                         </h4>
                                                         <div className="space-y-0 relative pl-4 border-l-2 border-gray-50 ml-4">
@@ -1791,7 +1791,7 @@ export default function OMSView() {
                                                     </div>
                                                     <div className="md:col-span-2 space-y-6">
                                                         {/* Digital Shipping Label */}
-                                                        <div className="bg-white rounded-[2.5rem] border-2 border-gray-101 p-8 shadow-sm relative overflow-hidden flex flex-col gap-6 group">
+                                                        <div className="bg-surface-2 rounded-[2.5rem] border-2 border-line p-8 shadow-sm relative overflow-hidden flex flex-col gap-6 group">
                                                             <div className="absolute top-0 right-0 p-4 opacity-10">
                                                                 <div className="w-16 h-1 bg-gray-900 mb-1" />
                                                                 <div className="w-12 h-1 bg-gray-900 mb-1" />
@@ -1804,16 +1804,16 @@ export default function OMSView() {
                                                                     </h4>
                                                                     <div className="flex items-center gap-2">
                                                                         {!isEditingAddress && selectedOrder.customer_address && selectedOrder.status !== 'merged' && (
-                                                                            <button onClick={() => { setTempAddress(selectedOrder.customer_address || ''); setIsEditingAddress(true); }} className="p-2 text-gray-300 hover:text-indigo-500 transition-all" title="Edit Address">
+                                                                            <button onClick={() => { setTempAddress(selectedOrder.customer_address || ''); setIsEditingAddress(true); }} className="p-2 text-mut/70 hover:text-indigo-500 transition-all" title="Edit Address">
                                                                                 <Edit3 size={14} />
                                                                             </button>
                                                                         )}
                                                                         {selectedOrder.customer_address && (
                                                                             <>
-                                                                                <button onClick={() => { navigator.clipboard.writeText(selectedOrder.customer_address || ''); alert("Address Copied!"); }} className="p-2 text-gray-300 hover:text-indigo-500 transition-all font-black uppercase" title="Copy Address">
+                                                                                <button onClick={() => { navigator.clipboard.writeText(selectedOrder.customer_address || ''); alert("Address Copied!"); }} className="p-2 text-mut/70 hover:text-indigo-500 transition-all font-black uppercase" title="Copy Address">
                                                                                     <Copy size={14} />
                                                                                 </button>
-                                                                                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedOrder.customer_address)}`} target="_blank" rel="noreferrer" className="p-2 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center shadow-sm" title="Open in Maps">
+                                                                                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedOrder.customer_address)}`} target="_blank" rel="noreferrer" className="p-2 bg-indigo-500/10 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center shadow-sm" title="Open in Maps">
                                                                                     <MapPinned size={14} />
                                                                                 </a>
                                                                             </>
@@ -1822,33 +1822,33 @@ export default function OMSView() {
                                                                 </div>
                                                                 {isEditingAddress ? (
                                                                     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="space-y-3">
-                                                                        <textarea autoFocus value={tempAddress} onChange={e => setTempAddress(e.target.value)} className="w-full p-4 bg-gray-50 border-2 border-indigo-100 rounded-3xl text-sm font-black text-gray-800 outline-none focus:border-indigo-400 transition-all min-h-[100px] resize-none" placeholder="Enter full shipping address..." />
+                                                                        <textarea autoFocus value={tempAddress} onChange={e => setTempAddress(e.target.value)} className="w-full p-4 bg-surface-3 border-2 border-indigo-100 rounded-3xl text-sm font-black text-ink outline-none focus:border-indigo-400 transition-all min-h-[100px] resize-none" placeholder="Enter full shipping address..." />
                                                                         <div className="flex gap-2 justify-end">
-                                                                            <button onClick={() => setIsEditingAddress(false)} className="px-4 py-2 text-[10px] font-black uppercase text-gray-400 hover:text-gray-600 transition-colors">Cancel</button>
+                                                                            <button onClick={() => setIsEditingAddress(false)} className="px-4 py-2 text-[10px] font-black uppercase text-mut hover:text-ink/80 transition-colors">Cancel</button>
                                                                             <button onClick={() => handleUpdateMeta({ shipping_address: tempAddress })} disabled={isUpdatingMeta} className="px-6 py-2 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 disabled:opacity-50">
                                                                                 {isUpdatingMeta ? 'Saving...' : 'Save Address'}
                                                                             </button>
                                                                         </div>
                                                                     </motion.div>
                                                                 ) : (
-                                                                    <p className={`text-sm font-black leading-relaxed italic pr-4 cursor-pointer transition-all ${!selectedOrder.customer_address ? 'text-rose-500 bg-rose-50/50 p-4 rounded-2xl border border-rose-100 shadow-sm grow text-center border-dashed' : 'text-gray-800 hover:text-indigo-600'}`} onClick={() => { setTempAddress(selectedOrder.customer_address || ''); setIsEditingAddress(true); }}>
+                                                                    <p className={`text-sm font-black leading-relaxed italic pr-4 cursor-pointer transition-all ${!selectedOrder.customer_address ? 'text-rose-500 bg-rose-500/50 p-4 rounded-2xl border border-rose-100 shadow-sm grow text-center border-dashed' : 'text-ink hover:text-indigo-600'}`} onClick={() => { setTempAddress(selectedOrder.customer_address || ''); setIsEditingAddress(true); }}>
                                                                         {selectedOrder.customer_address || "⚠️ No shipping address provided. Click here to set address for this order and customer profile."}
                                                                     </p>
                                                                 )}
                                                                 {/* 📞 Contact Intelligence */}
-                                                                <div className="space-y-4 pt-4 border-t-2 border-dashed border-gray-100">
+                                                                <div className="space-y-4 pt-4 border-t-2 border-dashed border-line">
                                                                     <div className="flex items-center justify-between">
                                                                         <h4 className="text-[10px] font-black text-emerald-500 uppercase tracking-widest flex items-center gap-1.5">
                                                                             <Phone size={14} /> Contact Information
                                                                         </h4>
                                                                         <div className="flex items-center gap-2">
                                                                             {!isEditingShippingPhone && selectedOrder.status !== 'merged' && (
-                                                                                <button onClick={() => { setTempShippingPhone(selectedOrder.shipping_phone || selectedOrder.customer_number); setIsEditingShippingPhone(true); }} className="p-2 text-gray-300 hover:text-emerald-500 transition-all" title="Add/Edit Alternate Phone">
+                                                                                <button onClick={() => { setTempShippingPhone(selectedOrder.shipping_phone || selectedOrder.customer_number); setIsEditingShippingPhone(true); }} className="p-2 text-mut/70 hover:text-emerald-500 transition-all" title="Add/Edit Alternate Phone">
                                                                                     <Edit3 size={14} />
                                                                                 </button>
                                                                             )}
                                                                             {selectedOrder.shipping_phone && (
-                                                                                <button onClick={() => { navigator.clipboard.writeText(selectedOrder.shipping_phone); alert("Phone Copied!"); }} className="p-2 text-gray-300 hover:text-emerald-500 transition-all font-black uppercase" title="Copy Shipping Phone">
+                                                                                <button onClick={() => { navigator.clipboard.writeText(selectedOrder.shipping_phone); alert("Phone Copied!"); }} className="p-2 text-mut/70 hover:text-emerald-500 transition-all font-black uppercase" title="Copy Shipping Phone">
                                                                                     <Copy size={14} />
                                                                                 </button>
                                                                             )}
@@ -1861,11 +1861,11 @@ export default function OMSView() {
                                                                                 autoFocus 
                                                                                 value={tempShippingPhone} 
                                                                                 onChange={e => setTempShippingPhone(e.target.value)} 
-                                                                                className="w-full p-4 bg-gray-50 border-2 border-emerald-100 rounded-[1.5rem] text-sm font-black text-gray-800 outline-none focus:border-emerald-400 transition-all" 
+                                                                                className="w-full p-4 bg-surface-3 border-2 border-emerald-100 rounded-[1.5rem] text-sm font-black text-ink outline-none focus:border-emerald-400 transition-all" 
                                                                                 placeholder="Enter alternate contact number..." 
                                                                             />
                                                                             <div className="flex gap-2 justify-end">
-                                                                                <button onClick={() => setIsEditingShippingPhone(false)} className="px-4 py-2 text-[10px] font-black uppercase text-gray-400 hover:text-gray-600 transition-colors">Cancel</button>
+                                                                                <button onClick={() => setIsEditingShippingPhone(false)} className="px-4 py-2 text-[10px] font-black uppercase text-mut hover:text-ink/80 transition-colors">Cancel</button>
                                                                                 <button onClick={() => handleUpdateMeta({ shipping_phone: tempShippingPhone })} disabled={isUpdatingMeta} className="px-6 py-2 bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-100 disabled:opacity-50">
                                                                                     {isUpdatingMeta ? 'Saving...' : 'Update Contact'}
                                                                                 </button>
@@ -1874,13 +1874,13 @@ export default function OMSView() {
                                                                     ) : (
                                                                         <div className="flex flex-col gap-1">
                                                                             <div className="flex items-center gap-3">
-                                                                                <span className="px-3 py-1 bg-gray-100 text-[9px] font-black text-gray-500 rounded-full uppercase border border-gray-200">Primary</span>
-                                                                                <span className="text-sm font-black text-gray-800">+{selectedOrder.customer_number}</span>
+                                                                                <span className="px-3 py-1 bg-surface-3/60 text-[9px] font-black text-mut rounded-full uppercase border border-line">Primary</span>
+                                                                                <span className="text-sm font-black text-ink">+{selectedOrder.customer_number}</span>
                                                                             </div>
                                                                             {selectedOrder.shipping_phone && selectedOrder.shipping_phone !== selectedOrder.customer_number && (
                                                                                 <div className="flex items-center gap-3">
-                                                                                    <span className="px-3 py-1 bg-emerald-50 text-[9px] font-black text-emerald-600 rounded-full uppercase border border-emerald-100">Alternate</span>
-                                                                                    <span className="text-sm font-black text-gray-900">+{selectedOrder.shipping_phone}</span>
+                                                                                    <span className="px-3 py-1 bg-emerald-500/10 text-[9px] font-black text-emerald-600 rounded-full uppercase border border-emerald-100">Alternate</span>
+                                                                                    <span className="text-sm font-black text-ink">+{selectedOrder.shipping_phone}</span>
                                                                                 </div>
                                                                             )}
                                                                             {!selectedOrder.shipping_phone && (
@@ -1895,14 +1895,14 @@ export default function OMSView() {
                                                                     )}
                                                                 </div>
                                                             </div>
-                                                            <div className="pt-4 border-t-2 border-dashed border-gray-100 flex flex-col gap-3">
+                                                            <div className="pt-4 border-t-2 border-dashed border-line flex flex-col gap-3">
                                                                 <div className="flex justify-between items-center">
                                                                     <div className="flex flex-col">
-                                                                        <span className="text-[8px] font-black text-gray-400 uppercase">Weight / Vol</span>
-                                                                        <span className="text-[10px] font-black text-gray-900">1.50 KG (Approx)</span>
+                                                                        <span className="text-[8px] font-black text-mut uppercase">Weight / Vol</span>
+                                                                        <span className="text-[10px] font-black text-ink">1.50 KG (Approx)</span>
                                                                     </div>
                                                                     <div className="flex flex-col text-right">
-                                                                        <span className="text-[8px] font-black text-gray-400 uppercase">Service Mode</span>
+                                                                        <span className="text-[8px] font-black text-mut uppercase">Service Mode</span>
                                                                         <span className="text-[10px] font-black text-rose-500">EXPRESS DOOR-TO-DOOR</span>
                                                                     </div>
                                                                 </div>
@@ -1946,7 +1946,7 @@ export default function OMSView() {
                                                 {loadingMetadata ? (
                                                     <div className="flex flex-col items-center justify-center py-20 gap-4">
                                                         <div className="w-10 h-10 border-4 border-wa-teal border-t-transparent rounded-full animate-spin" />
-                                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest animate-pulse">Syncing Customer Intelligence...</span>
+                                                        <span className="text-[10px] font-black text-mut uppercase tracking-widest animate-pulse">Syncing Customer Intelligence...</span>
                                                     </div>
                                                 ) : (
                                                     <>
@@ -1982,7 +1982,7 @@ export default function OMSView() {
                                                                         </div>
                                                                         <div className="flex items-center justify-center md:justify-start gap-3 text-white/50">
                                                                             <span className="text-[11px] font-medium font-mono">+{selectedOrder.customer_number}</span>
-                                                                            <span className="w-1 h-1 bg-white/20 rounded-full" />
+                                                                            <span className="w-1 h-1 bg-surface-2/20 rounded-full" />
                                                                             <span className="text-[9px] uppercase font-bold tracking-wider">{customerMetadata?.lifecycle_stage || 'Standard Account'}</span>
                                                                         </div>
                                                                     </div>
@@ -1995,14 +1995,14 @@ export default function OMSView() {
                                                                             if (window.setSelectedChat) window.setSelectedChat(selectedOrder.customer_number);
                                                                             setSelectedOrder(null);
                                                                         }}
-                                                                        className="flex-1 md:flex-none p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-wa-teal hover:border-wa-teal transition-all group flex items-center justify-center"
+                                                                        className="flex-1 md:flex-none p-4 bg-surface-2/5 border border-white/10 rounded-2xl hover:bg-wa-teal hover:border-wa-teal transition-all group flex items-center justify-center"
                                                                         title="Message Customer"
                                                                     >
                                                                         <MessageSquare size={18} className="text-wa-teal group-hover:text-white" />
                                                                     </button>
                                                                     <a 
                                                                         href={`tel:${selectedOrder.customer_number}`}
-                                                                        className="flex-1 md:flex-none p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-indigo-500 hover:border-indigo-500 transition-all group flex items-center justify-center"
+                                                                        className="flex-1 md:flex-none p-4 bg-surface-2/5 border border-white/10 rounded-2xl hover:bg-indigo-500 hover:border-indigo-500 transition-all group flex items-center justify-center"
                                                                         title="Call Customer"
                                                                     >
                                                                         <Phone size={18} className="text-indigo-400 group-hover:text-white" />
@@ -2028,7 +2028,7 @@ export default function OMSView() {
                                                                         className={`flex-[2] md:flex-none px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.15em] transition-all shadow-lg flex items-center gap-2 ${
                                                                             selectedOrder.human_verified 
                                                                             ? 'bg-emerald-500 text-white shadow-emerald-500/20' 
-                                                                            : 'bg-white/5 text-white/50 border border-white/10 hover:bg-white/10'
+                                                                            : 'bg-surface-2/5 text-white/50 border border-white/10 hover:bg-surface-2/10'
                                                                         }`}
                                                                     >
                                                                         {selectedOrder.human_verified ? <CheckCircle2 size={14} /> : <ShieldAlert size={14} />}
@@ -2040,25 +2040,25 @@ export default function OMSView() {
 
                                                         {/* 📊 Key Metrics Dashboard */}
                                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                                            <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
-                                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-2">Lifetime Value</span>
-                                                                <div className="text-lg font-black text-gray-900 leading-none">৳{(customerMetadata?.lifetime_value || 0).toLocaleString()}</div>
+                                                            <div className="bg-surface-2 p-5 rounded-3xl border border-line shadow-sm transition-all hover:shadow-md">
+                                                                <span className="text-[8px] font-black text-mut uppercase tracking-widest block mb-2">Lifetime Value</span>
+                                                                <div className="text-lg font-black text-ink leading-none">৳{(customerMetadata?.lifetime_value || 0).toLocaleString()}</div>
                                                             </div>
-                                                            <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
-                                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-2">Order Frequency</span>
-                                                                <div className="text-lg font-black text-gray-900 leading-none">{customerHistory.length + 1} <span className="text-[10px] text-gray-400">Total</span></div>
+                                                            <div className="bg-surface-2 p-5 rounded-3xl border border-line shadow-sm transition-all hover:shadow-md">
+                                                                <span className="text-[8px] font-black text-mut uppercase tracking-widest block mb-2">Order Frequency</span>
+                                                                <div className="text-lg font-black text-ink leading-none">{customerHistory.length + 1} <span className="text-[10px] text-mut">Total</span></div>
                                                             </div>
-                                                            <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
-                                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-2">Avg. Order Value</span>
+                                                            <div className="bg-surface-2 p-5 rounded-3xl border border-line shadow-sm transition-all hover:shadow-md">
+                                                                <span className="text-[8px] font-black text-mut uppercase tracking-widest block mb-2">Avg. Order Value</span>
                                                                 <div className="text-lg font-black text-emerald-600 leading-none">৳{Math.round((customerMetadata?.lifetime_value || 0) / Math.max(1, customerHistory.length + 1)).toLocaleString()}</div>
                                                             </div>
-                                                            <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
-                                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-2">Account Age</span>
+                                                            <div className="bg-surface-2 p-5 rounded-3xl border border-line shadow-sm transition-all hover:shadow-md">
+                                                                <span className="text-[8px] font-black text-mut uppercase tracking-widest block mb-2">Account Age</span>
                                                                 <div className="text-lg font-black text-indigo-600 leading-none">
                                                                     {customerMetadata?.created_at ? (
                                                                         <>
                                                                             {Math.max(1, Math.ceil((new Date().getTime() - new Date(customerMetadata.created_at).getTime()) / (1000 * 60 * 60 * 24)))} 
-                                                                            <span className="text-[10px] text-gray-400 ml-1">Days</span>
+                                                                            <span className="text-[10px] text-mut ml-1">Days</span>
                                                                         </>
                                                                     ) : '---'}
                                                                 </div>
@@ -2068,7 +2068,7 @@ export default function OMSView() {
                                                         {/* 🧠 Behavioral Intelligence section */}
                                                         <div className="flex flex-col gap-6">
                                                             {/* AI Behavioral Persona */}
-                                                            <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm space-y-6 relative overflow-hidden group">
+                                                            <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm space-y-6 relative overflow-hidden group">
                                                                 <div className="absolute top-0 right-0 p-8 text-gray-50/50 group-hover:text-wa-teal/5 transition-colors">
                                                                     <MessageSquare size={100} />
                                                                 </div>
@@ -2076,10 +2076,10 @@ export default function OMSView() {
                                                                     <h4 className="text-[10px] font-black text-indigo-500 uppercase tracking-widest flex items-center gap-2">
                                                                         <Eye size={14} /> AI Behavioral Report
                                                                     </h4>
-                                                                    <span className="text-[8px] font-black text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-tighter">Live Intelligence</span>
+                                                                    <span className="text-[8px] font-black text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full uppercase tracking-tighter">Live Intelligence</span>
                                                                 </div>
-                                                                <div className="bg-gray-50/80 p-6 rounded-2xl border border-gray-100/50 relative">
-                                                                    <p className="text-[11px] font-medium text-gray-600 leading-relaxed italic">
+                                                                <div className="bg-surface-3/80 p-6 rounded-2xl border border-line/50 relative">
+                                                                    <p className="text-[11px] font-medium text-ink/80 leading-relaxed italic">
                                                                         "{customerMetadata?.ai_memory_summary || "Our neural engine is still observing this customer's behavior. Deep behavioral insights will appear as interaction history grows."}"
                                                                     </p>
                                                                 </div>
@@ -2093,12 +2093,12 @@ export default function OMSView() {
                                                             </div>
 
                                                             {/* Order History Timeline */}
-                                                            <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm space-y-6">
+                                                            <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm space-y-6">
                                                                 <div className="flex items-center justify-between">
-                                                                    <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                                                                    <h4 className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                                                                         <History size={14} /> Order Timeline
                                                                     </h4>
-                                                                    <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">{customerHistory.length} Past Record(s)</span>
+                                                                    <span className="text-[9px] font-black text-mut/70 uppercase tracking-widest">{customerHistory.length} Past Record(s)</span>
                                                                 </div>
                                                                 <div className="space-y-3 max-h-[350px] overflow-y-auto px-3 py-2 custom-scrollbar">
                                                                     {customerHistory.length > 0 ? customerHistory.map((h: any) => (
@@ -2108,31 +2108,31 @@ export default function OMSView() {
                                                                             className={`flex items-center justify-between p-4 rounded-2xl cursor-pointer transition-all border group ${
                                                                                 selectedOrder?.id === h.id 
                                                                                 ? 'bg-wa-teal/[0.05] border-wa-teal shadow-lg shadow-wa-teal/10 scale-[1.02]' 
-                                                                                : 'bg-gray-50/50 border-transparent hover:bg-white hover:shadow-xl hover:shadow-gray-100 hover:border-gray-100'
+                                                                                : 'bg-surface-3/50 border-transparent hover:bg-surface-2 hover:shadow-xl hover:shadow-gray-100 hover:border-line'
                                                                             }`}
                                                                         >
                                                                             <div className="flex items-center gap-4">
-                                                                                <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-gray-400 group-hover:text-indigo-500 transition-colors">
+                                                                                <div className="w-10 h-10 bg-surface-2 rounded-xl shadow-sm flex items-center justify-center text-mut group-hover:text-indigo-500 transition-colors">
                                                                                     <ShoppingBag size={18} />
                                                                                 </div>
                                                                                 <div className="flex flex-col">
                                                                                     <div className="flex items-center gap-2">
-                                                                                        <span className="text-[10px] font-black text-gray-900 uppercase">INV-#{h.id}</span>
+                                                                                        <span className="text-[10px] font-black text-ink uppercase">INV-#{h.id}</span>
                                                                                         {h.human_verified === 1 && (
-                                                                                            <span className="text-[7px] font-black text-emerald-500 bg-emerald-50 px-1.5 py-0.5 rounded-full flex items-center gap-1 border border-emerald-100">
+                                                                                            <span className="text-[7px] font-black text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded-full flex items-center gap-1 border border-emerald-100">
                                                                                                 <Phone size={8} /> CONFIRMED
                                                                                             </span>
                                                                                         )}
                                                                                     </div>
-                                                                                    <span className="text-[9px] font-bold text-gray-400 uppercase">{new Date(h.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                                                                    <span className="text-[9px] font-bold text-mut uppercase">{new Date(h.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                                                                                 </div>
                                                                             </div>
                                                                             <div className="text-right">
-                                                                                <div className="text-xs font-black text-gray-900">৳{parseFloat(h.total_amount).toLocaleString()}</div>
+                                                                                <div className="text-xs font-black text-ink">৳{parseFloat(h.total_amount).toLocaleString()}</div>
                                                                                 <div className={`mt-1 text-[7px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                                                                                    h.status === 'delivered' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 
-                                                                                    h.status === 'cancelled' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                                                                                    'bg-amber-50 text-amber-600 border-amber-100'
+                                                                                    h.status === 'delivered' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-100' : 
+                                                                                    h.status === 'cancelled' ? 'bg-rose-500/10 text-rose-600 border-rose-100' :
+                                                                                    'bg-amber-500/10 text-amber-600 border-amber-100'
                                                                                 }`}>
                                                                                     {h.status}
                                                                                 </div>
@@ -2140,7 +2140,7 @@ export default function OMSView() {
                                                                         </div>
                                                                     )) : (
                                                                         <div className="flex flex-col items-center justify-center py-12 opacity-20">
-                                                                            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
+                                                                            <div className="w-16 h-16 bg-surface-3/60 rounded-full flex items-center justify-center mb-4">
                                                                                 <Clock size={32} />
                                                                             </div>
                                                                             <span className="text-[10px] font-black uppercase tracking-widest">No Interaction History</span>
@@ -2160,19 +2160,19 @@ export default function OMSView() {
                                                 initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }}
                                                 className="space-y-6"
                                             >
-                                                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm space-y-8">
+                                                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm space-y-8">
                                                     <div className="flex items-center justify-between">
-                                                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                                                        <h4 className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                                                             <History size={14} /> Audit Timeline & Evidence
                                                         </h4>
                                                         <span className="text-[9px] font-black text-indigo-500 uppercase tracking-widest">Live Logs</span>
                                                     </div>
 
                                                     <div className="relative pl-8 space-y-0">
-                                                        <div className="absolute left-[1.15rem] top-2 bottom-2 w-0.5 bg-gray-100 border-l border-dashed border-gray-200" />
+                                                        <div className="absolute left-[1.15rem] top-2 bottom-2 w-0.5 bg-surface-3/60 border-l border-dashed border-line" />
                                                         
                                                         {loadingLogs ? (
-                                                            <div className="py-10 text-center text-gray-400 text-[10px] font-black uppercase">Loading Logs...</div>
+                                                            <div className="py-10 text-center text-mut text-[10px] font-black uppercase">Loading Logs...</div>
                                                         ) : orderLogs.length > 0 ? orderLogs.map((log, idx) => (
                                                             <TimelineStep 
                                                                 key={log.id}
@@ -2186,13 +2186,13 @@ export default function OMSView() {
                                                                 isLast={idx === orderLogs.length - 1}
                                                             />
                                                         )) : (
-                                                            <div className="py-10 text-center text-gray-400 text-[10px] font-black uppercase">No Audit Logs Found</div>
+                                                            <div className="py-10 text-center text-mut text-[10px] font-black uppercase">No Audit Logs Found</div>
                                                         )}
                                                     </div>
 
                                                     {/* Evidence Note Highlight */}
                                                     {selectedOrder.order_notes && (
-                                                        <div className="mt-8 p-6 bg-indigo-50/50 rounded-3xl border border-indigo-100/50 space-y-3">
+                                                        <div className="mt-8 p-6 bg-indigo-500/50 rounded-3xl border border-indigo-100/50 space-y-3">
                                                             <div className="flex items-center gap-2 text-[10px] font-black text-indigo-500 uppercase">
                                                                 <FileText size={14} /> Official Order Notes
                                                             </div>
@@ -2208,11 +2208,11 @@ export default function OMSView() {
                                 </div>
 
                                 {/* 🏷 Global Sticky Footer (Total) */}
-                                <div className="absolute bottom-0 left-0 right-0 p-6 bg-white/80 backdrop-blur-xl border-t border-gray-100 flex items-center justify-between z-20">
+                                <div className="absolute bottom-0 left-0 right-0 p-6 bg-surface-2/80 backdrop-blur-xl border-t border-line flex items-center justify-between z-20">
                                     <div className="flex flex-col">
                                         <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Net Payable (Balance)</span>
-                                            {selectedOrder.due_added > 0 && <span className="text-[8px] font-black text-amber-500 bg-amber-50 px-1.5 py-0.5 rounded">Incl. Prev Due</span>}
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-mut">Net Payable (Balance)</span>
+                                            {selectedOrder.due_added > 0 && <span className="text-[8px] font-black text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded">Incl. Prev Due</span>}
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <span className="text-2xl font-black text-wa-teal">
@@ -2243,9 +2243,9 @@ export default function OMSView() {
                                                     return isTransferred ? '৳0' : `৳${balance.toLocaleString()}`;
                                                 })()}
                                             </span>
-                                            <div className="flex flex-col border-l border-gray-200 pl-3">
-                                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Invoice Total</span>
-                                                <span className="text-[10px] font-black text-gray-600">
+                                            <div className="flex flex-col border-l border-line pl-3">
+                                                <span className="text-[8px] font-black text-mut uppercase tracking-widest">Invoice Total</span>
+                                                <span className="text-[10px] font-black text-ink/80">
                                                     {(() => {
                                                         const itemsToCalc = isEditingManifest ? amendedItems : safeParseItems(selectedOrder.items);
                                                         const sub = itemsToCalc.reduce((acc: number, it: any) => {
@@ -2316,21 +2316,21 @@ export default function OMSView() {
                             initial={{ scale: 0.9, opacity: 0, y: 20 }}
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-xl bg-white rounded-[2.5rem] shadow-2xl z-[110] overflow-hidden border border-gray-100"
+                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-xl bg-surface-2 rounded-[2.5rem] shadow-2xl z-[110] overflow-hidden border border-line"
                         >
                             <div className="p-8 space-y-6">
                                 <div className="flex items-center gap-4">
-                                    <div className="p-4 bg-rose-50 text-rose-500 rounded-2xl shadow-sm">
+                                    <div className="p-4 bg-rose-500/10 text-rose-500 rounded-2xl shadow-sm">
                                         <XCircle size={32} />
                                     </div>
                                     <div>
-                                        <h2 className="text-2xl font-black text-gray-900 leading-tight">Master Cancellation</h2>
-                                        <p className="text-sm font-medium text-gray-400">Choose which merged orders to restore or discard.</p>
+                                        <h2 className="text-2xl font-black text-ink leading-tight">Master Cancellation</h2>
+                                        <p className="text-sm font-medium text-mut">Choose which merged orders to restore or discard.</p>
                                     </div>
                                 </div>
 
-                                <div className="bg-gray-50/50 rounded-[2rem] p-6 space-y-4 border border-gray-100">
-                                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                                <div className="bg-surface-3/50 rounded-[2rem] p-6 space-y-4 border border-line">
+                                    <h3 className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                                         <Layers size={14} /> Merged Predecessors Found ({predecessors.length})
                                     </h3>
                                     
@@ -2345,19 +2345,19 @@ export default function OMSView() {
                                                 }}
                                                 className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all cursor-pointer ${
                                                     selectedReactivateIds.includes(p.id) 
-                                                        ? 'bg-indigo-50 border-indigo-200 shadow-sm' 
-                                                        : 'bg-white border-transparent hover:border-gray-200'
+                                                        ? 'bg-indigo-500/10 border-indigo-200 shadow-sm' 
+                                                        : 'bg-surface-2 border-transparent hover:border-line'
                                                 }`}
                                             >
                                                 <div className="flex items-center gap-3">
                                                     <div className={`w-5 h-5 rounded-md flex items-center justify-center border-2 transition-all ${
-                                                        selectedReactivateIds.includes(p.id) ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-gray-300'
+                                                        selectedReactivateIds.includes(p.id) ? 'bg-indigo-600 border-indigo-600' : 'bg-surface-2 border-line/70'
                                                     }`}>
                                                         {selectedReactivateIds.includes(p.id) && <Check size={14} className="text-white" />}
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-black text-gray-800">Order #{p.id}</p>
-                                                        <p className="text-[10px] font-bold text-gray-400">৳{p.total_amount.toLocaleString()} • {new Date(p.created_at).toLocaleDateString()}</p>
+                                                        <p className="text-sm font-black text-ink">Order #{p.id}</p>
+                                                        <p className="text-[10px] font-bold text-mut">৳{p.total_amount.toLocaleString()} • {new Date(p.created_at).toLocaleDateString()}</p>
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
@@ -2375,7 +2375,7 @@ export default function OMSView() {
                                 <div className="grid grid-cols-2 gap-3 pt-2">
                                     <button 
                                         onClick={() => setIsCancelModalOpen(false)}
-                                        className="py-4 bg-gray-100 text-gray-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all"
+                                        className="py-4 bg-surface-3/60 text-ink/80 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-surface-3/40 transition-all"
                                     >
                                         Back to Safety
                                     </button>
@@ -2630,17 +2630,17 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
             <motion.div 
                 initial={{ opacity: 0, scale: 0.9, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                className="bg-white w-full max-w-4xl h-full max-h-[90vh] rounded-[3rem] shadow-2xl overflow-hidden border border-white/20 flex flex-col"
+                className="bg-surface-2 w-full max-w-4xl h-full max-h-[90vh] rounded-[3rem] shadow-2xl overflow-hidden border border-white/20 flex flex-col"
             >
                 {/* Modal Header */}
-                <div className="px-10 py-8 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
+                <div className="px-10 py-8 bg-surface-3 border-b border-line flex justify-between items-center">
                     <div>
-                        <h2 className="text-2xl font-black text-gray-900 tracking-tight flex items-center gap-3">
+                        <h2 className="text-2xl font-black text-ink tracking-tight flex items-center gap-3">
                             <Plus size={24} className="text-wa-teal" /> Create New Order
                         </h2>
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Manual Production Entry Module</p>
+                        <p className="text-[10px] font-black text-mut uppercase tracking-widest mt-1">Manual Production Entry Module</p>
                     </div>
-                    <button onClick={onClose} className="p-3 bg-white text-gray-400 rounded-2xl hover:text-rose-500 transition-all border border-gray-100">
+                    <button onClick={onClose} className="p-3 bg-surface-2 text-mut rounded-2xl hover:text-rose-500 transition-all border border-line">
                         <XCircle size={24} />
                     </button>
                 </div>
@@ -2660,10 +2660,10 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                         placeholder="Phone Number (Auto-lookup)" 
                                         value={customer.number}
                                         onChange={e => handleCustomerSearch(e.target.value)}
-                                        className="w-full p-4 bg-gray-100 border-none rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-wa-teal/10 transition-all"
+                                        className="w-full p-4 bg-surface-3/60 border-none rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-wa-teal/10 transition-all"
                                     />
                                     {searchCustomer && (
-                                        <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-gray-100 rounded-3xl shadow-2xl z-[110] max-h-60 overflow-y-auto custom-scrollbar p-2">
+                                        <div className="absolute left-0 right-0 top-full mt-2 bg-surface-2 border border-line rounded-3xl shadow-2xl z-[110] max-h-60 overflow-y-auto custom-scrollbar p-2">
                                             {allCustomers
                                                 .filter(c => (c.number || '').includes(searchCustomer) || (c.name || '').toLowerCase().includes(searchCustomer.toLowerCase()))
                                                 .slice(0, 10)
@@ -2671,16 +2671,16 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                     <button 
                                                         key={c.id}
                                                         onClick={() => selectSuggestedCustomer(c)}
-                                                        className="w-full text-left p-4 hover:bg-gray-50 rounded-2xl transition-all flex items-center justify-between group border-b border-gray-50 last:border-0"
+                                                        className="w-full text-left p-4 hover:bg-surface-3 rounded-2xl transition-all flex items-center justify-between group border-b border-gray-50 last:border-0"
                                                     >
                                                         <div className="flex flex-col">
-                                                            <span className="text-sm font-black text-gray-800">{c.name}</span>
-                                                            <span className="text-[10px] font-bold text-gray-400">{c.number}</span>
+                                                            <span className="text-sm font-black text-ink">{c.name}</span>
+                                                            <span className="text-[10px] font-bold text-mut">{c.number}</span>
                                                             {c.previous_due > 0 && (
-                                                                <span className="text-[10px] font-black text-amber-500 bg-amber-50 px-2 py-0.5 rounded w-fit mt-1">Due: ৳{c.previous_due}</span>
+                                                                <span className="text-[10px] font-black text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded w-fit mt-1">Due: ৳{c.previous_due}</span>
                                                             )}
                                                         </div>
-                                                        <Plus size={14} className="text-gray-300 group-hover:text-wa-teal" />
+                                                        <Plus size={14} className="text-mut/70 group-hover:text-wa-teal" />
                                                     </button>
                                                 ))}
                                         </div>
@@ -2691,13 +2691,13 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                     placeholder="Customer Name" 
                                     value={customer.name}
                                     onChange={e => setCustomer({ ...customer, name: e.target.value })}
-                                    className="p-4 bg-gray-100 border-none rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-wa-teal/10 transition-all font-mono"
+                                    className="p-4 bg-surface-3/60 border-none rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-wa-teal/10 transition-all font-mono"
                                 />
-                                <div className="col-span-2 space-y-4 bg-gray-50/50 p-6 rounded-[2rem] border border-gray-100">
+                                <div className="col-span-2 space-y-4 bg-surface-3/50 p-6 rounded-[2rem] border border-line">
                                     <div className="flex items-center justify-between">
                                         <div className="flex flex-col">
                                             <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">Delivery Area</span>
-                                            <span className="text-[8px] font-bold text-gray-400 uppercase tracking-tighter">Automates shipping costs</span>
+                                            <span className="text-[8px] font-bold text-mut uppercase tracking-tighter">Automates shipping costs</span>
                                         </div>
                                         <div className="flex gap-2 overflow-x-auto no-scrollbar max-w-[250px]">
                                             {DELIVERY_AREAS.map(area => (
@@ -2711,7 +2711,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                     className={`px-3 py-2 rounded-xl text-[10px] font-black transition-all flex items-center gap-1.5 whitespace-nowrap border ${
                                                         deliveryArea === area.name 
                                                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-100 scale-105' 
-                                                        : 'bg-white text-gray-400 border-gray-100 hover:border-indigo-200'
+                                                        : 'bg-surface-2 text-mut border-line hover:border-indigo-200'
                                                     }`}
                                                 >
                                                     <span>{area.icon}</span>
@@ -2723,14 +2723,14 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
 
                                     <div className="space-y-3 pt-2">
                                         <div className="flex items-center justify-between">
-                                            <div className="flex gap-1.5 p-1 bg-white border border-gray-100 rounded-xl">
+                                            <div className="flex gap-1.5 p-1 bg-surface-2 border border-line rounded-xl">
                                                 {['Home', 'Office', 'Other'].map(tag => (
                                                     <button 
                                                         key={tag}
                                                         type="button"
                                                         onClick={() => setAddressTag(tag)}
                                                         className={`px-4 py-1.5 rounded-lg text-[10px] font-black transition-all ${
-                                                            addressTag === tag ? 'bg-indigo-500 text-white shadow-sm' : 'text-gray-400 hover:bg-gray-50'
+                                                            addressTag === tag ? 'bg-indigo-500 text-white shadow-sm' : 'text-mut hover:bg-surface-3'
                                                         }`}
                                                     >
                                                         {tag}
@@ -2756,9 +2756,9 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                                 setCustomer({ ...customer, address: sa.address });
                                                                 setAddressTag(sa.tag || 'Home');
                                                             }}
-                                                            className="px-4 py-3 bg-white border border-indigo-50 rounded-2xl text-[10px] font-black text-indigo-600 hover:border-indigo-400 transition-all flex-shrink-0 flex items-center gap-2 shadow-sm pr-10"
+                                                            className="px-4 py-3 bg-surface-2 border border-indigo-50 rounded-2xl text-[10px] font-black text-indigo-600 hover:border-indigo-400 transition-all flex-shrink-0 flex items-center gap-2 shadow-sm pr-10"
                                                         >
-                                                            <div className="w-6 h-6 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-all">
+                                                            <div className="w-6 h-6 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-all">
                                                                 <MapPin size={12} />
                                                             </div>
                                                             <div className="flex flex-col items-start max-w-[120px]">
@@ -2766,7 +2766,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                                     <span className="leading-none mb-0.5">{sa.tag || 'Address'}</span>
                                                                     {sa.is_verified && <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" title="Verified Address" />}
                                                                 </div>
-                                                                <span className="text-[8px] font-bold text-gray-400 uppercase tracking-tighter truncate w-full">{sa.address}</span>
+                                                                <span className="text-[8px] font-bold text-mut uppercase tracking-tighter truncate w-full">{sa.address}</span>
                                                                 {sa.usage_count > 1 && (
                                                                     <span className="text-[7px] text-indigo-300 font-black mt-0.5">USED {sa.usage_count}x</span>
                                                                 )}
@@ -2786,7 +2786,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                                     setSavedAddresses(prev => prev.filter(a => a.address !== sa.address));
                                                                 }
                                                             }}
-                                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all opacity-0 group-hover/card:opacity-100"
+                                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-mut/70 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all opacity-0 group-hover/card:opacity-100"
                                                         >
                                                             <Trash2 size={12} />
                                                         </button>
@@ -2800,11 +2800,11 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                                 placeholder="Shipping Address (Full Detail: House, Road, Area...)" 
                                                 value={customer.address}
                                                 onChange={e => setCustomer({ ...customer, address: e.target.value })}
-                                                className="w-full p-5 bg-white border-2 border-transparent rounded-3xl text-sm font-black outline-none focus:border-indigo-200 focus:bg-white transition-all h-28 resize-none shadow-sm placeholder:text-gray-300"
+                                                className="w-full p-5 bg-surface-2 border-2 border-transparent rounded-3xl text-sm font-black outline-none focus:border-indigo-200 focus:bg-surface-2 transition-all h-28 resize-none shadow-sm placeholder:text-mut/70"
                                             />
                                             {!customer.address && (
                                                 <div className="absolute right-4 bottom-4 opacity-20 group-hover:opacity-100 transition-opacity">
-                                                    <MapPinned size={40} className="text-gray-300" />
+                                                    <MapPinned size={40} className="text-mut/70" />
                                                 </div>
                                             )}
                                         </div>
@@ -2814,34 +2814,34 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                         </div>
 
                         {/* Step 2: Product Selector */}
-                        <div className="space-y-4 pt-4 border-t border-gray-100">
+                        <div className="space-y-4 pt-4 border-t border-line">
                             <label className="text-[10px] font-black text-wa-teal uppercase tracking-widest flex items-center gap-2">
                                 <Package size={12} /> 2. Add Professional Items
                             </label>
                             <div className="relative">
-                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={18} />
                                 <input 
                                     type="text" 
                                     placeholder="Search products in catalog..." 
                                     value={searchProduct}
                                     onChange={e => setSearchProduct(e.target.value)}
-                                    className="w-full pl-12 pr-4 py-4 bg-gray-100 border-none rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-wa-teal/10 transition-all"
+                                    className="w-full pl-12 pr-4 py-4 bg-surface-3/60 border-none rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-wa-teal/10 transition-all"
                                 />
                                 {searchProduct && (
-                                    <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-gray-100 rounded-3xl shadow-2xl z-50 max-h-60 overflow-y-auto custom-scrollbar p-2">
+                                    <div className="absolute left-0 right-0 top-full mt-2 bg-surface-2 border border-line rounded-3xl shadow-2xl z-50 max-h-60 overflow-y-auto custom-scrollbar p-2">
                                         {allProducts.filter(p => p.name.toLowerCase().includes(searchProduct.toLowerCase())).map(p => (
                                             <button 
                                                 key={p.id}
                                                 onClick={() => { setSelectedProduct(p); setSearchProduct(''); }}
-                                                className="w-full text-left p-4 hover:bg-gray-50 rounded-2xl transition-all flex items-center justify-between group"
+                                                className="w-full text-left p-4 hover:bg-surface-3 rounded-2xl transition-all flex items-center justify-between group"
                                             >
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-8 h-8 rounded-lg bg-wa-teal/10 flex items-center justify-center text-wa-teal font-black text-xs uppercase">
                                                         {p.name[0]}
                                                     </div>
-                                                    <span className="text-sm font-black text-gray-800">{p.name}</span>
+                                                    <span className="text-sm font-black text-ink">{p.name}</span>
                                                 </div>
-                                                <span className="text-xs font-black text-gray-400 group-hover:text-wa-teal transition-colors">৳{p.price}</span>
+                                                <span className="text-xs font-black text-mut group-hover:text-wa-teal transition-colors">৳{p.price}</span>
                                             </button>
                                         ))}
                                     </div>
@@ -2852,16 +2852,16 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 bg-wa-teal/[0.03] border border-wa-teal/10 rounded-[2rem] space-y-4">
                                     <div className="flex justify-between items-center">
                                         <span className="text-xs font-black text-wa-teal uppercase tracking-widest">{selectedProduct.name}</span>
-                                        <button onClick={() => setSelectedProduct(null)} className="text-[10px] font-black text-gray-400 hover:text-rose-500 uppercase tracking-widest">Cancel</button>
+                                        <button onClick={() => setSelectedProduct(null)} className="text-[10px] font-black text-mut hover:text-rose-500 uppercase tracking-widest">Cancel</button>
                                     </div>
                                     <div className="flex flex-wrap gap-4 items-end">
                                         {selectedProduct.variants?.items?.length > 0 && (
                                             <div className="flex-1 min-w-[150px]">
-                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Select Variant</label>
+                                                <label className="text-[8px] font-black text-mut uppercase tracking-widest mb-1.5 block">Select Variant</label>
                                                 <select 
                                                     value={selectedVariant}
                                                     onChange={e => setSelectedVariant(e.target.value)}
-                                                    className="w-full p-3 bg-white border border-gray-200 rounded-xl text-xs font-black outline-none focus:ring-2 focus:ring-wa-teal transition-all"
+                                                    className="w-full p-3 bg-surface-2 border border-line rounded-xl text-xs font-black outline-none focus:ring-2 focus:ring-wa-teal transition-all"
                                                 >
                                                     <option value="">Default (No Variant)</option>
                                                     {selectedProduct.variants.items.map((v: any, i: number) => {
@@ -2878,14 +2878,14 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                             </div>
                                         )}
                                         <div className="w-24">
-                                            <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Quantity</label>
+                                            <label className="text-[8px] font-black text-mut uppercase tracking-widest mb-1.5 block">Quantity</label>
                                             <input 
                                                 type="number" 
                                                 step="0.001"
                                                 value={qty} 
                                                 onChange={e => setQty(parseFloat(e.target.value) || 1)}
                                                 onFocus={(e) => e.target.select()}
-                                                className="w-20 p-3 bg-white border border-gray-200 rounded-xl text-xs font-black text-center outline-none focus:ring-2 focus:ring-wa-teal"
+                                                className="w-20 p-3 bg-surface-2 border border-line rounded-xl text-xs font-black text-center outline-none focus:ring-2 focus:ring-wa-teal"
                                                 placeholder="0.000"
                                             />
                                         </div>
@@ -2901,46 +2901,46 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                         </div>
 
                         {/* Step 3: Global Notes */}
-                        <div className="space-y-4 pt-4 border-t border-gray-100">
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                        <div className="space-y-4 pt-4 border-t border-line">
+                            <label className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                                 <FileText size={12} /> 3. Additional Manifest Notes
                             </label>
                             <textarea 
                                 placeholder="Internal note, special instructions, or delivery requests..." 
                                 value={notes}
                                 onChange={e => setNotes(e.target.value)}
-                                className="w-full p-4 bg-gray-50 border-none rounded-2xl text-sm font-black outline-none h-20 resize-none"
+                                className="w-full p-4 bg-surface-3 border-none rounded-2xl text-sm font-black outline-none h-20 resize-none"
                             />
                         </div>
                     </div>
 
                     {/* Right Side: Manifest & Summary */}
-                    <div className="md:col-span-2 flex flex-col h-full bg-gray-50/50 rounded-[2.5rem] p-8 border border-gray-100">
+                    <div className="md:col-span-2 flex flex-col h-full bg-surface-3/50 rounded-[2.5rem] p-8 border border-line">
                         <div className="flex-1 overflow-y-auto space-y-4 custom-scrollbar">
                             <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-xs font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                                <h3 className="text-xs font-black text-ink uppercase tracking-widest flex items-center gap-2">
                                     <ShoppingBag size={14} className="text-wa-teal" /> Order Manifest
                                 </h3>
-                                <span className="text-[10px] font-black text-gray-400">{cart.length} SKU(s)</span>
+                                <span className="text-[10px] font-black text-mut">{cart.length} SKU(s)</span>
                             </div>
 
                             <div className="space-y-3">
                                 {cart.map((item, idx) => (
-                                    <div key={idx} className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm group">
+                                    <div key={idx} className="bg-surface-2 p-4 rounded-2xl border border-line shadow-sm group">
                                         <div className="flex justify-between items-start">
                                             <div className="flex flex-col">
-                                                <span className="text-sm font-black text-gray-900 leading-tight">{item.name}</span>
+                                                <span className="text-sm font-black text-ink leading-tight">{item.name}</span>
                                                 {item.variant && <span className="text-[9px] font-black text-wa-teal uppercase bg-wa-teal/5 px-2 py-0.5 rounded mt-1 w-fit">{item.variant}</span>}
-                                                <span className="text-[10px] text-gray-400 font-bold mt-1">{item.qty} × ৳{item.price.toLocaleString()}</span>
+                                                <span className="text-[10px] text-mut font-bold mt-1">{item.qty} × ৳{item.price.toLocaleString()}</span>
                                             </div>
-                                            <button onClick={() => removeFromCart(idx)} className="p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all opacity-0 group-hover:opacity-100">
+                                            <button onClick={() => removeFromCart(idx)} className="p-2 text-mut/70 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100">
                                                 <Trash2 size={16} />
                                             </button>
                                         </div>
                                     </div>
                                 ))}
                                 {cart.length === 0 && (
-                                    <div className="py-12 flex flex-col items-center justify-center grayscale opacity-30 text-gray-400 border-2 border-dashed border-gray-200 rounded-[2rem]">
+                                    <div className="py-12 flex flex-col items-center justify-center grayscale opacity-30 text-mut border-2 border-dashed border-line rounded-[2rem]">
                                         <ShoppingBag size={32} />
                                         <p className="text-[10px] font-black uppercase tracking-widest mt-2 font-mono">Manifest Empty</p>
                                     </div>
@@ -2949,15 +2949,15 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                         </div>
 
                         {/* Financials Summary */}
-                        <div className="mt-8 pt-8 border-t border-gray-200 space-y-4">
+                        <div className="mt-8 pt-8 border-t border-line space-y-4">
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Delivery</label>
+                                    <label className="text-[9px] font-black text-mut uppercase tracking-widest mb-1.5 block">Delivery</label>
                                     <input 
                                         type="number" 
                                         value={deliveryCharge} 
                                         onChange={e => setDeliveryCharge(parseFloat(e.target.value) || 0)}
-                                        className="w-full p-3 bg-white border border-gray-200 rounded-xl text-xs font-black outline-none"
+                                        className="w-full p-3 bg-surface-2 border border-line rounded-xl text-xs font-black outline-none"
                                     />
                                 </div>
                                 <div>
@@ -2966,13 +2966,13 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                         type="number" 
                                         value={discount} 
                                         onChange={e => setDiscount(parseFloat(e.target.value) || 0)}
-                                        className="w-full p-3 bg-white border border-gray-200 rounded-xl text-xs font-black outline-none"
+                                        className="w-full p-3 bg-surface-2 border border-line rounded-xl text-xs font-black outline-none"
                                     />
                                 </div>
                             </div>
 
                             <div className="space-y-2 py-4">
-                                <div className="flex justify-between text-[11px] font-bold text-gray-400">
+                                <div className="flex justify-between text-[11px] font-bold text-mut">
                                     <span>SUBTOTAL</span>
                                     <span>৳{subtotal.toLocaleString()}</span>
                                 </div>
@@ -2982,7 +2982,7 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
                                         <span>+৳{previousDue.toLocaleString()}</span>
                                     </div>
                                 )}
-                                <div className="flex justify-between text-lg font-black text-gray-900 tracking-tighter">
+                                <div className="flex justify-between text-lg font-black text-ink tracking-tighter">
                                     <span>GRAND TOTAL</span>
                                     <span className="text-wa-teal">৳{grandTotal.toLocaleString()}</span>
                                 </div>
@@ -3006,15 +3006,15 @@ function CreateOrderModal({ isOpen, onClose, onSuccess }: { isOpen: boolean, onC
 
 function StatCard({ label, value, icon, color }: any) {
     return (
-        <div className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm relative overflow-hidden group">
+        <div className="bg-surface-2 p-6 rounded-[2rem] border border-line shadow-sm relative overflow-hidden group">
             <div className={`absolute top-0 right-0 w-24 h-24 bg-gradient-to-br ${color} opacity-[0.03] group-hover:opacity-10 transition-opacity rounded-bl-full`} />
             <div className="relative z-10 flex flex-col gap-2">
                 <div className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${color} text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
                     {React.cloneElement(icon, { size: 20 })}
                 </div>
                 <div>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{label}</p>
-                    <p className="text-2xl font-black text-gray-900">{value}</p>
+                    <p className="text-[10px] font-black text-mut uppercase tracking-widest">{label}</p>
+                    <p className="text-2xl font-black text-ink">{value}</p>
                 </div>
             </div>
         </div>
@@ -3026,7 +3026,7 @@ function FilterButton({ children, active, onClick }: any) {
     return (
         <button 
             onClick={onClick}
-            className={`px-4 py-1.5 rounded-lg text-xs font-black transition-all whitespace-nowrap active:scale-95 ${active ? 'bg-white shadow-md text-wa-teal' : 'text-gray-400 hover:text-gray-600'}`}
+            className={`px-4 py-1.5 rounded-lg text-xs font-black transition-all whitespace-nowrap active:scale-95 ${active ? 'bg-surface-2 shadow-md text-wa-teal' : 'text-mut hover:text-ink/80'}`}
         >
             {children}
         </button>
@@ -3040,11 +3040,11 @@ function StatusStep({ active, icon, label, onClick, color = "bg-wa-teal" }: { ac
             className={`flex flex-col items-center gap-2 flex-1 cursor-pointer group`}
         >
             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-all duration-500 ${
-                active ? `${color} text-white shadow-lg shadow-wa-teal/20 scale-110` : 'bg-gray-100 text-gray-400 grayscale hover:grayscale-0 hover:bg-gray-200'
+                active ? `${color} text-white shadow-lg shadow-wa-teal/20 scale-110` : 'bg-surface-3/60 text-mut grayscale hover:grayscale-0 hover:bg-surface-3/40'
             }`}>
                 {React.cloneElement(icon as React.ReactElement, { size: 18 })}
             </div>
-            {label && <span className={`text-[8px] font-black uppercase tracking-tighter ${active ? 'text-gray-900' : 'text-gray-300'}`}>{label}</span>}
+            {label && <span className={`text-[8px] font-black uppercase tracking-tighter ${active ? 'text-ink' : 'text-mut/70'}`}>{label}</span>}
         </div>
     );
 }
@@ -3056,7 +3056,7 @@ const DetailTabBtn = ({ active, onClick, label, icon }: { active: boolean, onCli
         className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
             active 
             ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' 
-            : 'text-gray-400 hover:bg-gray-50'
+            : 'text-mut hover:bg-surface-3'
         }`}
     >
         {icon}
@@ -3064,7 +3064,7 @@ const DetailTabBtn = ({ active, onClick, label, icon }: { active: boolean, onCli
     </button>
 );
 
-function ActionBtn({ icon, label, onClick, color = "bg-white/10" }: { icon: React.ReactNode, label: string, onClick: () => void, color?: string }) {
+function ActionBtn({ icon, label, onClick, color = "bg-surface-2/10" }: { icon: React.ReactNode, label: string, onClick: () => void, color?: string }) {
     return (
         <button 
             onClick={(e) => { e.stopPropagation(); onClick(); }}

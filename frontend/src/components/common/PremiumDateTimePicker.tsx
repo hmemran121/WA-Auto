@@ -223,7 +223,7 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                         }
                     }}
                     exit={{ opacity: 0, scale: 0.8, y: 50, rotateX: 15 }}
-                    className="relative w-full max-w-sm bg-white/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.5)] border border-white/20 overflow-hidden z-10"
+                    className="relative w-full max-w-sm bg-surface-2/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.5)] border border-white/20 overflow-hidden z-10"
                     onClick={e => e.stopPropagation()}
                 >
                     <div className="bg-gradient-to-br from-emerald-50 to-teal-50/50 rounded-[2rem] overflow-hidden">
@@ -235,13 +235,13 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                 </p>
                                 <button
                                     onClick={onClose}
-                                    className="p-2 hover:bg-white/20 rounded-full transition-all group/close"
+                                    className="p-2 hover:bg-surface-2/20 rounded-full transition-all group/close"
                                 >
                                     <X size={18} className="group-hover:rotate-90 transition-transform duration-300" />
                                 </button>
                             </div>
                             <div className="flex items-center gap-4">
-                                <div className="p-3 bg-white/20 rounded-2xl backdrop-blur-md">
+                                <div className="p-3 bg-surface-2/20 rounded-2xl backdrop-blur-md">
                                     {mode === 'date' ? <CalendarIcon size={24} /> : <Clock size={24} />}
                                 </div>
                                 <div className="flex-1">
@@ -250,7 +250,7 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                             <div
                                                 ref={manualRef}
                                                 onBlur={handleContainerBlur}
-                                                className="flex items-center gap-1 bg-white/10 p-1.5 rounded-xl border border-white/20"
+                                                className="flex items-center gap-1 bg-surface-2/10 p-1.5 rounded-xl border border-white/20"
                                             >
                                                 <input
                                                     autoFocus
@@ -272,7 +272,7 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                         ) : (
                                             <h3
                                                 onClick={() => mode !== 'date' && setIsManualMode(true)}
-                                                className={`text-2xl font-black tracking-tight leading-none ${mode !== 'date' ? 'cursor-pointer hover:bg-white/10 px-2 py-1 rounded-lg transition-all' : ''}`}
+                                                className={`text-2xl font-black tracking-tight leading-none ${mode !== 'date' ? 'cursor-pointer hover:bg-surface-2/10 px-2 py-1 rounded-lg transition-all' : ''}`}
                                             >
                                                 {mode === 'date'
                                                     ? viewDate.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
@@ -296,9 +296,9 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                         <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto no-scrollbar">
                             {/* Calendar Section */}
                             {(mode === 'date' || mode === 'datetime') && (
-                                <div className="bg-white/60 backdrop-blur-md rounded-3xl p-4 border border-emerald-50 shadow-inner">
+                                <div className="bg-surface-2/60 backdrop-blur-md rounded-3xl p-4 border border-emerald-50 shadow-inner">
                                     <div className="flex items-center justify-between mb-4 px-1">
-                                        <h4 className="font-black text-gray-800 uppercase text-xs tracking-[0.15em]">
+                                        <h4 className="font-black text-ink uppercase text-xs tracking-[0.15em]">
                                             {months[viewDate.getMonth()]} <span className="text-emerald-500">{viewDate.getFullYear()}</span>
                                         </h4>
                                         <div className="flex gap-2">
@@ -313,7 +313,7 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
 
                                     <div className="grid grid-cols-7 gap-1">
                                         {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => (
-                                            <div key={d} className="text-center text-[9px] font-black text-gray-400 py-2">{d}</div>
+                                            <div key={d} className="text-center text-[9px] font-black text-mut py-2">{d}</div>
                                         ))}
                                         {Array.from({ length: firstDayOfMonth(viewDate.getMonth(), viewDate.getFullYear()) }).map((_, i) => (
                                             <div key={`empty-${i}`} />
@@ -327,7 +327,7 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                                     onClick={() => handleDateSelect(day)}
                                                     className={`h-10 w-10 flex items-center justify-center rounded-2xl text-xs font-black transition-all group/day ${isSelected
                                                         ? 'bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-xl shadow-emerald-200 scale-110'
-                                                        : 'text-gray-700 hover:bg-emerald-50 hover:text-emerald-600'
+                                                        : 'text-ink/90 hover:bg-emerald-500/10 hover:text-emerald-600'
                                                         }`}
                                                 >
                                                     {day}
@@ -340,11 +340,11 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
 
                             {/* Time Section (Only for datetime or time mode) */}
                             {(mode === 'datetime' || mode === 'time') && (
-                                <div className="bg-white/60 backdrop-blur-md rounded-3xl p-4 border border-emerald-50 space-y-4 shadow-inner">
+                                <div className="bg-surface-2/60 backdrop-blur-md rounded-3xl p-4 border border-emerald-50 space-y-4 shadow-inner">
                                     <div className="flex items-center justify-between px-1">
                                         <div className="flex items-center gap-2">
                                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                            <h4 className="font-black text-gray-800 uppercase text-[10px] tracking-widest">Digital Precision</h4>
+                                            <h4 className="font-black text-ink uppercase text-[10px] tracking-widest">Digital Precision</h4>
                                         </div>
                                         <div className="flex bg-emerald-100/30 p-1 rounded-xl border border-emerald-100/50">
                                             {['AM', 'PM'].map(p => (
@@ -362,8 +362,8 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                     <div className="space-y-4 pt-2">
                                         <div className="space-y-2">
                                             <div className="flex justify-between items-center px-1">
-                                                <span className="text-[9px] font-black text-gray-400 uppercase">Hours</span>
-                                                <span className="font-black text-emerald-600 text-sm bg-emerald-50 px-2 py-0.5 rounded-md">{selectedTime.hours}</span>
+                                                <span className="text-[9px] font-black text-mut uppercase">Hours</span>
+                                                <span className="font-black text-emerald-600 text-sm bg-emerald-500/10 px-2 py-0.5 rounded-md">{selectedTime.hours}</span>
                                             </div>
                                             <input
                                                 type="range" min="1" max="12"
@@ -374,8 +374,8 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                         </div>
                                         <div className="space-y-2">
                                             <div className="flex justify-between items-center px-1">
-                                                <span className="text-[9px] font-black text-gray-400 uppercase">Minutes</span>
-                                                <span className="font-black text-emerald-600 text-sm bg-emerald-50 px-2 py-0.5 rounded-md">{selectedTime.minutes.toString().padStart(2, '0')}</span>
+                                                <span className="text-[9px] font-black text-mut uppercase">Minutes</span>
+                                                <span className="font-black text-emerald-600 text-sm bg-emerald-500/10 px-2 py-0.5 rounded-md">{selectedTime.minutes.toString().padStart(2, '0')}</span>
                                             </div>
                                             <input
                                                 type="range" min="0" max="59"
@@ -392,7 +392,7 @@ const PremiumDateTimePicker: React.FC<PremiumDateTimePickerProps> = ({
                                 onClick={onClose}
                                 className="w-full py-5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-[1.5rem] font-black text-sm uppercase tracking-[0.2em] shadow-2xl shadow-emerald-200 hover:shadow-emerald-300 hover:scale-[1.02] transition-all flex items-center justify-center gap-3 active:scale-95 group"
                             >
-                                <div className="p-1.5 bg-white/20 rounded-lg group-hover:rotate-12 transition-transform">
+                                <div className="p-1.5 bg-surface-2/20 rounded-lg group-hover:rotate-12 transition-transform">
                                     <Check size={18} strokeWidth={4} />
                                 </div>
                                 Confirm Schedule

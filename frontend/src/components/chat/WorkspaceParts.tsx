@@ -116,7 +116,7 @@ export const InboxFilterChips: React.FC<ChipProps> = ({ value, onChange, views =
                         key={f.id}
                         data-filter={f.id}
                         onClick={() => { if (!suppressClick.current) onChange(f.id); }}
-                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all select-none ${value === f.id ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-gray-300 hover:text-white'}`}
+                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all select-none ${value === f.id ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-mut/70 hover:text-white'}`}
                     >
                         {f.label}
                     </button>
@@ -131,12 +131,12 @@ export const InboxFilterChips: React.FC<ChipProps> = ({ value, onChange, views =
                                 onClick={() => { if (!suppressClick.current) onChange(id); }}
                                 onContextMenu={(e) => { e.preventDefault(); onEdit && onEdit(v); }}
                                 title={`${describeRules(v.rules)}${v.shared ? ' · টিমের ফিল্টার' : ''} — ডান-ক্লিক করে এডিট`}
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all select-none ${active ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-gray-300 hover:text-white'} ${v.shared ? 'ring-1 ring-sky-400/40' : ''}`}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all select-none ${active ? 'bg-emerald-500 text-white shadow-sm' : 'bg-wa-card/60 text-mut/70 hover:text-white'} ${v.shared ? 'ring-1 ring-sky-400/40' : ''}`}
                             >
                                 {v.icon ? `${v.icon} ` : ''}{v.name}
                             </button>
                             {active && onEdit && (
-                                <button onClick={() => onEdit(v)} title="ফিল্টার এডিট" className="ml-0.5 w-5 h-5 rounded-full bg-wa-card/80 text-gray-300 hover:text-white flex items-center justify-center">
+                                <button onClick={() => onEdit(v)} title="ফিল্টার এডিট" className="ml-0.5 w-5 h-5 rounded-full bg-wa-card/80 text-mut/70 hover:text-white flex items-center justify-center">
                                     <Pencil size={10} />
                                 </button>
                             )}
@@ -146,7 +146,7 @@ export const InboxFilterChips: React.FC<ChipProps> = ({ value, onChange, views =
                 {onAdd && (
                     <button
                         onClick={() => { if (!suppressClick.current) onAdd(); }}
-                        className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-dashed border-gray-500 text-gray-300 hover:text-white hover:border-emerald-400 flex items-center gap-1"
+                        className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-dashed border-gray-500 text-mut/70 hover:text-white hover:border-emerald-400 flex items-center gap-1"
                         title="নতুন ফিল্টার বানান, বা বিল্ট-ইন ফিল্টার লুকান"
                     >
                         <Plus size={11} /> ফিল্টার
@@ -158,7 +158,7 @@ export const InboxFilterChips: React.FC<ChipProps> = ({ value, onChange, views =
                     type="button"
                     onClick={() => nudge(-1)}
                     aria-label="আগের ফিল্টার"
-                    className="absolute left-0 top-0 h-[26px] w-8 flex items-center justify-start pl-0.5 bg-gradient-to-r from-wa-sidebar via-wa-sidebar/80 to-transparent text-gray-300 hover:text-white"
+                    className="absolute left-0 top-0 h-[26px] w-8 flex items-center justify-start pl-0.5 bg-gradient-to-r from-wa-sidebar via-wa-sidebar/80 to-transparent text-mut/70 hover:text-white"
                 >
                     <ChevronLeft size={15} />
                 </button>
@@ -168,7 +168,7 @@ export const InboxFilterChips: React.FC<ChipProps> = ({ value, onChange, views =
                     type="button"
                     onClick={() => nudge(1)}
                     aria-label="পরের ফিল্টার"
-                    className="absolute right-0 top-0 h-[26px] w-8 flex items-center justify-end pr-0.5 bg-gradient-to-l from-wa-sidebar via-wa-sidebar/80 to-transparent text-gray-300 hover:text-white"
+                    className="absolute right-0 top-0 h-[26px] w-8 flex items-center justify-end pr-0.5 bg-gradient-to-l from-wa-sidebar via-wa-sidebar/80 to-transparent text-mut/70 hover:text-white"
                 >
                     <ChevronRight size={15} />
                 </button>
@@ -202,24 +202,24 @@ export const MessageSearchResults: React.FC<{ query: string; onOpen: (chatKey: s
         return (
             <>
                 {start > 0 ? '…' : ''}{text.slice(start, i)}
-                <mark className="bg-amber-200 text-gray-900 rounded px-0.5">{text.slice(i, i + q.length)}</mark>
+                <mark className="bg-amber-200 text-ink rounded px-0.5">{text.slice(i, i + q.length)}</mark>
                 {text.slice(i + q.length, i + q.length + 60)}
             </>
         );
     };
     return (
         <div className="mt-2">
-            <div className="px-2 py-1 text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-2">
+            <div className="px-2 py-1 text-[10px] font-black uppercase tracking-widest text-mut flex items-center gap-2">
                 মেসেজে পাওয়া গেছে {loading && <Loader2 size={11} className="animate-spin" />}
             </div>
-            {!loading && results.length === 0 && <div className="px-3 py-2 text-xs text-gray-400">কিছু পাওয়া যায়নি</div>}
+            {!loading && results.length === 0 && <div className="px-3 py-2 text-xs text-mut">কিছু পাওয়া যায়নি</div>}
             {results.map(r => (
-                <button key={r.id} onClick={() => onOpen(r.number)} className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/70 transition-all">
+                <button key={r.id} onClick={() => onOpen(r.number)} className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-2/70 transition-all">
                     <div className="flex justify-between gap-2">
-                        <span className="text-xs font-bold text-gray-800 truncate">{r.chat_name}</span>
-                        <span className="text-[10px] text-gray-400 shrink-0">{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ''}</span>
+                        <span className="text-xs font-bold text-ink truncate">{r.chat_name}</span>
+                        <span className="text-[10px] text-mut shrink-0">{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ''}</span>
                     </div>
-                    <p className="text-[11px] text-gray-500 line-clamp-2">{r.type === 'sent' ? 'আপনি: ' : ''}{mark(String(r.text || ''))}</p>
+                    <p className="text-[11px] text-mut line-clamp-2">{r.type === 'sent' ? 'আপনি: ' : ''}{mark(String(r.text || ''))}</p>
                 </button>
             ))}
         </div>
@@ -305,39 +305,39 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
     const snoozed = !!snoozedUntil && new Date(snoozedUntil).getTime() > Date.now();
 
     return (
-        <div ref={ref} className="px-4 py-2 bg-white border-b border-gray-100 flex items-center gap-2 flex-wrap relative z-40">
+        <div ref={ref} className="px-4 py-2 bg-surface-2 border-b border-line flex items-center gap-2 flex-wrap relative z-40">
             {/* Assignment */}
             <div className="relative">
                 <button
                     onClick={() => setMenu(menu === 'assign' ? null : 'assign')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${assignedTo ? (mine ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-sky-50 border-sky-200 text-sky-700') : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${assignedTo ? (mine ? 'bg-emerald-500/10 border-emerald-200 text-emerald-700' : 'bg-sky-500/10 border-sky-200 text-sky-700') : 'bg-surface-3 border-line text-mut hover:bg-surface-3/60'}`}
                 >
                     <UserCheck size={13} />
                     {assignedTo ? (mine ? 'আমার চ্যাট' : assigneeName || 'Assigned') : 'কেউ নেয়নি'}
                 </button>
                 {menu === 'assign' && (
-                    <div className="absolute top-full left-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-50">
+                    <div className="absolute top-full left-0 mt-1 w-56 bg-surface-2 rounded-xl shadow-xl border border-line py-1 z-50">
                         {me && !mine && (!assignedTo || canAssignOthers) && (
-                            <button onClick={() => run('assign', async () => { await onAssign(me.id); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50">✋ আমি নিলাম</button>
+                            <button onClick={() => run('assign', async () => { await onAssign(me.id); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-500/10">✋ আমি নিলাম</button>
                         )}
                         {assignedTo && (mine || canAssignOthers) && (
-                            <button onClick={() => run('assign', async () => { await onAssign(null); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50">ছেড়ে দিন (কেউ নেয়নি)</button>
+                            <button onClick={() => run('assign', async () => { await onAssign(null); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs font-bold text-ink/80 hover:bg-surface-3">ছেড়ে দিন (কেউ নেয়নি)</button>
                         )}
                         {canAssignOthers && (
                             <>
-                                <div className="px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-gray-400">কাউকে দিন</div>
+                                <div className="px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-mut">কাউকে দিন</div>
                                 <div className="max-h-56 overflow-y-auto">
                                     {agents.filter(a => a.id !== assignedTo).map(a => (
-                                        <button key={a.id} onClick={() => run('assign', async () => { await onAssign(a.id); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs hover:bg-gray-50 flex justify-between">
-                                            <span className="font-medium text-gray-800 truncate">{a.name}</span>
-                                            <span className="text-[10px] text-gray-400">{a.role}</span>
+                                        <button key={a.id} onClick={() => run('assign', async () => { await onAssign(a.id); setMenu(null); })} className="w-full text-left px-3 py-2 text-xs hover:bg-surface-3 flex justify-between">
+                                            <span className="font-medium text-ink truncate">{a.name}</span>
+                                            <span className="text-[10px] text-mut">{a.role}</span>
                                         </button>
                                     ))}
                                 </div>
                             </>
                         )}
                         {!canAssignOthers && assignedTo && !mine && (
-                            <div className="px-3 py-2 text-[11px] text-gray-500">এই চ্যাট {assigneeName || 'অন্য কেউ'} দেখছেন। বদলাতে ম্যানেজারকে বলুন।</div>
+                            <div className="px-3 py-2 text-[11px] text-mut">এই চ্যাট {assigneeName || 'অন্য কেউ'} দেখছেন। বদলাতে ম্যানেজারকে বলুন।</div>
                         )}
                     </div>
                 )}
@@ -347,28 +347,28 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
             <div className="relative">
                 <button
                     onClick={() => setMenu(menu === 'snooze' ? null : 'snooze')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${snoozed ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${snoozed ? 'bg-amber-500/10 border-amber-200 text-amber-700' : 'bg-surface-3 border-line text-mut hover:bg-surface-3/60'}`}
                     title="পরে মনে করিয়ে দিন"
                 >
                     <AlarmClock size={13} />
                     {snoozed ? new Date(snoozedUntil as string).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'রিমাইন্ডার'}
                 </button>
                 {menu === 'snooze' && (
-                    <div className="absolute top-full left-0 mt-1 w-64 bg-white rounded-xl shadow-xl border border-gray-100 p-2 z-50 space-y-1">
+                    <div className="absolute top-full left-0 mt-1 w-64 bg-surface-2 rounded-xl shadow-xl border border-line p-2 z-50 space-y-1">
                         <input
                             value={snoozeNote}
                             onChange={e => setSnoozeNote(e.target.value)}
                             placeholder="কী মনে করাবে? (ঐচ্ছিক)"
                             maxLength={300}
-                            className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg outline-none focus:ring-1 focus:ring-amber-400"
+                            className="w-full px-2 py-1.5 text-xs border border-line rounded-lg outline-none focus:ring-1 focus:ring-amber-400"
                         />
                         {snoozeChoices().map(c => (
-                            <button key={c.label} onClick={() => run('snooze', async () => { await onSnooze(c.at.toISOString(), snoozeNote); setMenu(null); setSnoozeNote(''); notify('success', 'রিমাইন্ডার সেট হয়েছে; চ্যাটটা "⏰ পরে" তালিকায় গেছে'); })} className="w-full text-left px-2 py-1.5 text-xs rounded-lg hover:bg-amber-50">
+                            <button key={c.label} onClick={() => run('snooze', async () => { await onSnooze(c.at.toISOString(), snoozeNote); setMenu(null); setSnoozeNote(''); notify('success', 'রিমাইন্ডার সেট হয়েছে; চ্যাটটা "⏰ পরে" তালিকায় গেছে'); })} className="w-full text-left px-2 py-1.5 text-xs rounded-lg hover:bg-amber-500/10">
                                 {c.label}
                             </button>
                         ))}
                         <div className="flex gap-1 pt-1">
-                            <input type="datetime-local" value={custom} onChange={e => setCustom(e.target.value)} className="flex-1 min-w-0 px-2 py-1 text-xs border border-gray-200 rounded-lg" />
+                            <input type="datetime-local" value={custom} onChange={e => setCustom(e.target.value)} className="flex-1 min-w-0 px-2 py-1 text-xs border border-line rounded-lg" />
                             <button
                                 disabled={!custom}
                                 onClick={() => run('snooze', async () => { await onSnooze(new Date(custom).toISOString(), snoozeNote); setMenu(null); setCustom(''); setSnoozeNote(''); notify('success', 'রিমাইন্ডার সেট হয়েছে'); })}
@@ -378,7 +378,7 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
                             </button>
                         </div>
                         {snoozed && (
-                            <button onClick={() => run('snooze', async () => { await onSnooze(null); setMenu(null); })} className="w-full text-left px-2 py-1.5 text-xs rounded-lg text-rose-600 hover:bg-rose-50">রিমাইন্ডার বাতিল</button>
+                            <button onClick={() => run('snooze', async () => { await onSnooze(null); setMenu(null); })} className="w-full text-left px-2 py-1.5 text-xs rounded-lg text-rose-600 hover:bg-rose-500/10">রিমাইন্ডার বাতিল</button>
                         )}
                     </div>
                 )}
@@ -391,7 +391,7 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
                 <button
                     onClick={() => { if (menu !== 'summary') loadInfo(); setMenu(menu === 'summary' ? null : 'summary'); }}
                     disabled={busy === 'summary'}
-                    className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 disabled:opacity-60"
+                    className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-violet-500/10 text-violet-700 border border-violet-200 hover:bg-violet-100 disabled:opacity-60"
                     title={info?.summary ? `সংরক্ষিত সারাংশ আছে (${fmtWhen(info.at)})` : 'AI দিয়ে চ্যাটের সারাংশ'}
                 >
                     {busy === 'summary' ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />} সারাংশ
@@ -400,33 +400,33 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
                     )}
                 </button>
                 {menu === 'summary' && (
-                    <div className="absolute top-full right-0 mt-1 w-72 bg-white rounded-xl shadow-xl border border-gray-100 p-1.5 z-50">
+                    <div className="absolute top-full right-0 mt-1 w-72 bg-surface-2 rounded-xl shadow-xl border border-line p-1.5 z-50">
                         {info?.summary ? (
                             <>
                                 <button
                                     onClick={() => { setShowSummary(true); setMenu(null); }}
-                                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50"
+                                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-500/10"
                                 >
-                                    <div className="text-xs font-bold text-gray-800">📄 আগের সারাংশ দেখুন</div>
-                                    <div className="text-[10px] text-gray-500 mt-0.5">
+                                    <div className="text-xs font-bold text-ink">📄 আগের সারাংশ দেখুন</div>
+                                    <div className="text-[10px] text-mut mt-0.5">
                                         {fmtWhen(info.at)} · {info.newMessages > 0 ? `এরপর ${info.newMessages}টা নতুন মেসেজ এসেছে` : 'এরপর নতুন কোনো মেসেজ নেই'}
                                     </div>
                                 </button>
                                 {info.newMessages > 0 && (
-                                    <button onClick={() => generate(false)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50">
+                                    <button onClick={() => generate(false)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-500/10">
                                         <div className="text-xs font-bold text-violet-700">✨ নতুন মেসেজ যোগ করে আপডেট করুন</div>
-                                        <div className="text-[10px] text-gray-500 mt-0.5">শুধু নতুন {info.newMessages}টা মেসেজ পড়ে আগের সারাংশ হালনাগাদ হবে</div>
+                                        <div className="text-[10px] text-mut mt-0.5">শুধু নতুন {info.newMessages}টা মেসেজ পড়ে আগের সারাংশ হালনাগাদ হবে</div>
                                     </button>
                                 )}
-                                <button onClick={() => generate(true)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-50">
-                                    <div className="text-xs font-bold text-gray-700">🔄 পুরো চ্যাট থেকে নতুন করে তৈরি</div>
-                                    <div className="text-[10px] text-gray-500 mt-0.5">আগের সারাংশ বাদ দিয়ে শেষ মেসেজগুলো থেকে আবার লিখবে</div>
+                                <button onClick={() => generate(true)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-3">
+                                    <div className="text-xs font-bold text-ink/90">🔄 পুরো চ্যাট থেকে নতুন করে তৈরি</div>
+                                    <div className="text-[10px] text-mut mt-0.5">আগের সারাংশ বাদ দিয়ে শেষ মেসেজগুলো থেকে আবার লিখবে</div>
                                 </button>
                             </>
                         ) : (
-                            <button onClick={() => generate(false)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50">
+                            <button onClick={() => generate(false)} className="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-500/10">
                                 <div className="text-xs font-bold text-violet-700">✨ সারাংশ তৈরি করুন</div>
-                                <div className="text-[10px] text-gray-500 mt-0.5">এই চ্যাটের এখনো কোনো সারাংশ নেই। AI অটো-রিপ্লাই চালু থাকলে প্রতি ১০টা মেসেজ পরপর নিজেই তৈরি হয়।</div>
+                                <div className="text-[10px] text-mut mt-0.5">এই চ্যাটের এখনো কোনো সারাংশ নেই। AI অটো-রিপ্লাই চালু থাকলে প্রতি ১০টা মেসেজ পরপর নিজেই তৈরি হয়।</div>
                             </button>
                         )}
                     </div>
@@ -439,7 +439,7 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
                         notify('success', `${d.replayed ? 'আগের' : 'নতুন'} AI ড্রাফট অর্ডার #${d.order.id}${d.unmatched && d.unmatched.length ? ` — যাচাই দরকার: ${d.unmatched.join(', ')}` : ''}। অর্ডার পেজে কনফার্ম করুন।`);
                     })}
                     disabled={busy === 'order'}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60"
                     title="চ্যাট থেকে অর্ডারের ড্রাফট (দাম ক্যাটালগ থেকে)"
                 >
                     {busy === 'order' ? <Loader2 size={13} className="animate-spin" /> : <ShoppingCart size={13} />} অর্ডার ড্রাফট
@@ -447,8 +447,8 @@ export const ChatWorkspaceBar: React.FC<BarProps> = ({
             )}
 
             {showSummary && info?.summary && (
-                <div className="w-full mt-1 p-3 rounded-xl bg-violet-50/70 border border-violet-100 text-xs text-gray-700 whitespace-pre-line relative">
-                    <button onClick={() => setShowSummary(false)} className="absolute top-2 right-2 text-gray-400 hover:text-gray-600"><X size={13} /></button>
+                <div className="w-full mt-1 p-3 rounded-xl bg-violet-500/70 border border-violet-100 text-xs text-ink/90 whitespace-pre-line relative">
+                    <button onClick={() => setShowSummary(false)} className="absolute top-2 right-2 text-mut hover:text-ink/80"><X size={13} /></button>
                     <div className="text-[10px] font-black uppercase tracking-widest text-violet-500 mb-1">
                         AI সারাংশ · {fmtWhen(info.at)}
                     </div>
@@ -491,14 +491,14 @@ export const AiSuggestions: React.FC<{ chatKey: string; onPick: (text: string) =
                 <button
                     key={i}
                     onClick={() => { onPick(s); setItems([]); }}
-                    className="max-w-full text-left px-3 py-1.5 rounded-2xl text-[12px] bg-white border border-violet-200 text-gray-700 hover:bg-violet-50 shadow-sm"
+                    className="max-w-full text-left px-3 py-1.5 rounded-2xl text-[12px] bg-surface-2 border border-violet-200 text-ink/90 hover:bg-violet-500/10 shadow-sm"
                     title="ক্লিক করলে লেখার ঘরে বসবে; পাঠানোর আগে দেখে নিন"
                 >
                     {s}
                 </button>
             ))}
             {items.length > 0 && (
-                <button onClick={() => setItems([])} className="text-gray-400 hover:text-gray-600 self-center"><X size={14} /></button>
+                <button onClick={() => setItems([])} className="text-mut hover:text-ink/80 self-center"><X size={14} /></button>
             )}
         </div>
     );
@@ -507,13 +507,13 @@ export const AiSuggestions: React.FC<{ chatKey: string; onPick: (text: string) =
 /* ─── Internal note bubble (in the timeline) ─────────────────────────────────────────── */
 export const NoteBubble: React.FC<{ note: ChatNote; canDelete: boolean; onDelete: () => void }> = ({ note, canDelete, onDelete }) => (
     <div className="flex justify-center my-2">
-        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 shadow-sm text-sm text-amber-900 relative group">
+        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-200 shadow-sm text-sm text-amber-900 relative group">
             <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-600 mb-1">
                 <StickyNote size={11} /> ভেতরের নোট · {note.user_name || 'Staff'} · {new Date(note.created_at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </div>
             <p className="whitespace-pre-wrap">{note.body}</p>
             {canDelete && (
-                <button onClick={onDelete} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-amber-200 text-amber-600 hidden group-hover:flex items-center justify-center" title="নোট মুছুন">
+                <button onClick={onDelete} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-surface-2 border border-amber-200 text-amber-600 hidden group-hover:flex items-center justify-center" title="নোট মুছুন">
                     <Trash2 size={11} />
                 </button>
             )}
@@ -528,7 +528,7 @@ export const VoiceTranscript: React.FC<{ messageId: string; initial?: string; li
     useEffect(() => { if (live) setText(live); }, [live]);
     if (!/^\d+$/.test(messageId)) return null;
     if (text) {
-        return <p className="mt-1 text-[12px] italic text-gray-600 bg-black/5 rounded-lg px-2 py-1">📝 {text}</p>;
+        return <p className="mt-1 text-[12px] italic text-ink/80 bg-black/5 rounded-lg px-2 py-1">📝 {text}</p>;
     }
     return (
         <button

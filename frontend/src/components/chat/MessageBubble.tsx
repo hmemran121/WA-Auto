@@ -50,11 +50,11 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                 >
                     <div className={`max-w-[85%] p-4 rounded-2xl shadow-sm relative group ${isSystem
                         ? 'bg-wa-message-sent text-wa-sidebar rounded-tr-none'
-                        : 'bg-white text-wa-sidebar rounded-tl-none'
+                        : 'bg-surface-2 text-wa-sidebar rounded-tl-none'
                         }`}>
                         {/* Hover Actions (Reply/React) - Positioned ABOVE for stability and no clipping */}
                         <div className={`absolute -top-10 ${isSystem ? 'right-0' : 'left-0'} opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-2 group-hover:translate-y-0 z-20 pointer-events-none group-hover:pointer-events-auto pb-4`}>
-                            <div className="flex bg-white/95 backdrop-blur-xl shadow-xl rounded-full px-3 py-1.5 border border-white/50 items-center gap-2 ring-1 ring-black/5">
+                            <div className="flex bg-surface-2/95 backdrop-blur-xl shadow-xl rounded-full px-3 py-1.5 border border-white/50 items-center gap-2 ring-1 ring-black/5">
                                 {!isSystem && (
                                     <>
                                         <div className="flex items-center gap-1">
@@ -65,19 +65,19 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                                         const newReaction = msg.reaction === emoji ? '' : emoji;
                                                         actions.react(msg, newReaction);
                                                     }}
-                                                    className={`w-8 h-8 flex items-center justify-center hover:scale-125 rounded-full transition-all text-sm active:scale-95 ${msg.reaction === emoji ? 'bg-wa-teal/20 scale-110 shadow-sm border border-wa-teal/30' : 'hover:bg-gray-100'}`}
+                                                    className={`w-8 h-8 flex items-center justify-center hover:scale-125 rounded-full transition-all text-sm active:scale-95 ${msg.reaction === emoji ? 'bg-wa-teal/20 scale-110 shadow-sm border border-wa-teal/30' : 'hover:bg-surface-3/60'}`}
                                                 >
                                                     {emoji}
                                                 </button>
                                             ))}
                                         </div>
-                                        <div className="w-[1px] h-4 bg-gray-200 mx-1"></div>
+                                        <div className="w-[1px] h-4 bg-surface-3/40 mx-1"></div>
                                     </>
                                 )}
 
                                 <button
                                     onClick={() => actions.reply(msg)}
-                                    className="w-8 h-8 flex items-center justify-center hover:scale-110 hover:bg-gray-100 rounded-full transition-all text-wa-teal active:scale-95"
+                                    className="w-8 h-8 flex items-center justify-center hover:scale-110 hover:bg-surface-3/60 rounded-full transition-all text-wa-teal active:scale-95"
                                     title="Reply"
                                 >
                                     <CornerUpLeft size={18} />
@@ -85,15 +85,15 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
 
                                 {isSystem && (
                                     <>
-                                        <div className="w-[1px] h-4 bg-gray-200 mx-1"></div>
+                                        <div className="w-[1px] h-4 bg-surface-3/40 mx-1"></div>
                                         <button
                                             onClick={() => actions.remove(msg)}
-                                            className="w-8 h-8 flex items-center justify-center hover:scale-110 hover:bg-red-50 rounded-full transition-all text-red-500 active:scale-95"
+                                            className="w-8 h-8 flex items-center justify-center hover:scale-110 hover:bg-red-500/10 rounded-full transition-all text-red-500 active:scale-95"
                                             title="Delete for Everyone"
                                         >
                                             <Trash2 size={16} />
                                         </button>
-                                        <div className="w-[1px] h-4 bg-gray-200 mx-1"></div>
+                                        <div className="w-[1px] h-4 bg-surface-3/40 mx-1"></div>
                                         <div className="flex items-center gap-1">
                                             {['❤️', '👍', '😂', '😮', '😢', '🙏'].map(emoji => (
                                                 <button
@@ -102,7 +102,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                                         const newReaction = msg.reaction === emoji ? '' : emoji;
                                                         actions.react(msg, newReaction);
                                                     }}
-                                                    className={`w-8 h-8 flex items-center justify-center hover:scale-125 rounded-full transition-all text-sm active:scale-95 ${msg.reaction === emoji ? 'bg-wa-teal/20 scale-110 shadow-sm border border-wa-teal/30' : 'hover:bg-gray-100'}`}
+                                                    className={`w-8 h-8 flex items-center justify-center hover:scale-125 rounded-full transition-all text-sm active:scale-95 ${msg.reaction === emoji ? 'bg-wa-teal/20 scale-110 shadow-sm border border-wa-teal/30' : 'hover:bg-surface-3/60'}`}
                                                 >
                                                     {emoji}
                                                 </button>
@@ -138,13 +138,13 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                             </div>
                         )}
                         {msg.mediaPath && (
-                            <div className="mb-2 rounded-lg overflow-hidden border border-gray-100 bg-gray-50">
+                            <div className="mb-2 rounded-lg overflow-hidden border border-line bg-surface-3">
                                 {msg.mediaType?.startsWith('image/') ? (
                                     <>
                                     <button
                                         type="button"
                                         onClick={() => actions.openMedia(`${msg.mediaPath}`, 'image')}
-                                        className="block w-[260px] max-w-full h-[200px] bg-gray-100 cursor-zoom-in"
+                                        className="block w-[260px] max-w-full h-[200px] bg-surface-3/60 cursor-zoom-in"
                                         title="বড় করে দেখুন"
                                     >
                                         <img
@@ -164,7 +164,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                             } catch { described = undefined; }
                                         }
                                         return described ? (
-                                            <p className="px-2 py-1.5 text-[11px] leading-snug text-gray-600 bg-white/70 max-w-[260px]" title="AI ছবির বর্ণনা">
+                                            <p className="px-2 py-1.5 text-[11px] leading-snug text-ink/80 bg-surface-2/70 max-w-[260px]" title="AI ছবির বর্ণনা">
                                                 🤖 {described}
                                             </p>
                                         ) : null;
@@ -179,24 +179,24 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                             className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors"
                                             title="ভিডিও চালান"
                                         >
-                                            <span className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center shadow-lg"><Play size={22} className="text-gray-800 ml-0.5" /></span>
+                                            <span className="w-12 h-12 rounded-full bg-surface-2/90 flex items-center justify-center shadow-lg"><Play size={22} className="text-ink ml-0.5" /></span>
                                         </button>
                                     </div>
                                 ) : msg.mediaType === 'vcard' ? (() => {
                                     const meta = msg.metadata ? (typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata) : {};
                                     return (
-                                        <div className="flex flex-col gap-2 p-4 bg-white border border-gray-100 rounded-xl shadow-sm min-w-[220px]">
+                                        <div className="flex flex-col gap-2 p-4 bg-surface-2 border border-line rounded-xl shadow-sm min-w-[220px]">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-10 h-10 rounded-full bg-wa-teal/10 flex items-center justify-center text-wa-teal shrink-0">
                                                     <User size={20} />
                                                 </div>
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="text-sm font-bold truncate text-gray-800">{meta.name || 'Contact'}</p>
-                                                    <p className="text-xs text-gray-500 truncate">{meta.phone || 'No phone'}</p>
+                                                    <p className="text-sm font-bold truncate text-ink">{meta.name || 'Contact'}</p>
+                                                    <p className="text-xs text-mut truncate">{meta.phone || 'No phone'}</p>
                                                 </div>
                                             </div>
                                             <button
-                                                className="w-full py-2 bg-gray-50 hover:bg-wa-teal/5 rounded-lg text-xs font-bold text-wa-teal transition-all border border-gray-100 active:scale-95"
+                                                className="w-full py-2 bg-surface-3 hover:bg-wa-teal/5 rounded-lg text-xs font-bold text-wa-teal transition-all border border-line active:scale-95"
                                                 onClick={() => {
                                                     const vcfData = `BEGIN:VCARD\nVERSION:3.0\nFN:${meta.name}\nTEL;type=CELL;waid=${meta.phone}:+${meta.phone}\nEND:VCARD`;
                                                     const blob = new Blob([vcfData], { type: 'text/vcard' });
@@ -217,14 +217,14 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                     const meta = msg.metadata ? (typeof msg.metadata === 'string' ? JSON.parse(msg.metadata) : msg.metadata) : {};
                                     return (
                                         <div
-                                            className="flex flex-col gap-2 p-3 bg-white border border-gray-100 rounded-xl shadow-sm cursor-pointer hover:bg-gray-50 transition-colors max-w-[220px]"
+                                            className="flex flex-col gap-2 p-3 bg-surface-2 border border-line rounded-xl shadow-sm cursor-pointer hover:bg-surface-3 transition-colors max-w-[220px]"
                                             onClick={() => window.open(`https://www.google.com/maps?q=${meta.lat},${meta.lng}`, '_blank')}
                                         >
                                             <div className="flex items-center gap-2 text-wa-teal mb-1">
                                                 <MapPin size={16} />
                                                 <span className="text-xs font-bold">Location Shared</span>
                                             </div>
-                                            <div className="text-[10px] text-gray-500 bg-gray-100 p-2 rounded-lg break-all">
+                                            <div className="text-[10px] text-mut bg-surface-3/60 p-2 rounded-lg break-all">
                                                 {meta.name || `Lat: ${meta.lat}, Lng: ${meta.lng}`}
                                             </div>
                                             <span className="text-[10px] text-blue-500 underline font-medium">View on Google Maps</span>
@@ -255,7 +255,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                         href={`${msg.mediaPath}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="flex items-center gap-3 p-3 text-xs font-bold text-wa-teal hover:bg-gray-100 transition-colors"
+                                        className="flex items-center gap-3 p-3 text-xs font-bold text-wa-teal hover:bg-surface-3/60 transition-colors"
                                     >
                                         <Paperclip size={16} />
                                         <span className="truncate max-w-[200px]">{msg.mediaPath.split('-').slice(1).join('-')}</span>
@@ -264,7 +264,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                             </div>
                         )}
                         <p className="text-sm font-medium leading-relaxed mb-1">{msg.content}</p>
-                        <div className={`flex items-center justify-end gap-1 ${isSystem ? 'text-wa-sent' : 'text-gray-400'}`}>
+                        <div className={`flex items-center justify-end gap-1 ${isSystem ? 'text-wa-sent' : 'text-mut'}`}>
                             <span className="text-[9px] font-black uppercase opacity-60">
                                 {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
@@ -273,15 +273,15 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                     {(msg.status === 'failed' || msg.ack === -1) ? (
                                         <span title={msg.sendError || 'পাঠানো যায়নি'}><AlertCircle size={13} className="text-rose-500" /></span>
                                     ) : msg.status === 'pending' ? (
-                                        <span title="পাঠানো হচ্ছে…"><Clock size={12} className="text-gray-400 opacity-80" /></span>
+                                        <span title="পাঠানো হচ্ছে…"><Clock size={12} className="text-mut opacity-80" /></span>
                                     ) : msg.status === 'unconfirmed' ? (
                                         <span title="WhatsApp নিশ্চিত করেনি — ফোনে দেখে নিন"><AlertTriangle size={13} className="text-amber-500" /></span>
                                     ) : (msg.status === 'read' || msg.status === 'played' || (msg.ack && msg.ack >= 3)) ? (
                                         <CheckCheck size={13} className="text-[#34B7F1] drop-shadow-sm" />
                                     ) : (msg.status === 'delivered' || msg.ack === 2) ? (
-                                        <CheckCheck size={13} className="text-gray-400 opacity-80" />
+                                        <CheckCheck size={13} className="text-mut opacity-80" />
                                     ) : (
-                                        <Check size={13} className="text-gray-400 opacity-80" />
+                                        <Check size={13} className="text-mut opacity-80" />
                                     )}
                                 </div>
                             )}
@@ -293,7 +293,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                                 </span>
                                 <button
                                     onClick={() => actions.retry(msg)}
-                                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold"
+                                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-100 text-rose-600 text-[10px] font-bold"
                                 >
                                     <RotateCw size={11} /> আবার পাঠান
                                 </button>
@@ -303,7 +303,7 @@ const MessageBubbleImpl: React.FC<Props> = ({ msg, actions, animate, downloadSta
                             <div className="mt-1 text-right text-[10px] text-amber-600">WhatsApp নিশ্চিত করেনি — আবার পাঠানোর আগে ফোনে দেখে নিন</div>
                         )}
                         {msg.reaction && (
-                            <div className={`absolute -bottom-3 ${isSystem ? 'left-2' : 'right-2'} p-1 bg-white shadow-md rounded-full text-xs animate-bounce`}>
+                            <div className={`absolute -bottom-3 ${isSystem ? 'left-2' : 'right-2'} p-1 bg-surface-2 shadow-md rounded-full text-xs animate-bounce`}>
                                 {msg.reaction}
                             </div>
                         )}

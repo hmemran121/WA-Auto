@@ -92,28 +92,28 @@ const RuleGroupBuilder: React.FC<Props> = ({ group, groups, onClose, onSaved }) 
         finally { setBusy(false); }
     };
 
-    const input = 'px-2 py-1.5 rounded-lg border border-gray-200 text-sm bg-white';
+    const input = 'px-2 py-1.5 rounded-lg border border-line text-sm bg-surface-2';
 
     return (
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Dynamic group">
             <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-            <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-6 space-y-5">
+            <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-surface-2 rounded-3xl shadow-2xl p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                     <div>
-                        <h3 className="flex items-center gap-2 text-xl font-black text-gray-900"><Sparkles size={20} className="text-wa-teal" /> {group ? `Rules of “${group.name}”` : 'New dynamic group'}</h3>
-                        <p className="text-xs text-gray-500 mt-1">Members are whoever matches the rules when the group is used, so it stays up to date by itself.</p>
+                        <h3 className="flex items-center gap-2 text-xl font-black text-ink"><Sparkles size={20} className="text-wa-teal" /> {group ? `Rules of “${group.name}”` : 'New dynamic group'}</h3>
+                        <p className="text-xs text-mut mt-1">Members are whoever matches the rules when the group is used, so it stays up to date by itself.</p>
                     </div>
-                    <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-gray-400 hover:bg-gray-100"><X size={18} /></button>
+                    <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-mut hover:bg-surface-3/60"><X size={18} /></button>
                 </div>
 
                 {!group && (
                     <label className="block space-y-1">
-                        <span className="text-[11px] font-bold text-gray-600">Group name</span>
-                        <input value={name} maxLength={150} onChange={(e) => setName(e.target.value)} placeholder="e.g. Saw the offer, no reply" className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" />
+                        <span className="text-[11px] font-bold text-ink/80">Group name</span>
+                        <input value={name} maxLength={150} onChange={(e) => setName(e.target.value)} placeholder="e.g. Saw the offer, no reply" className="w-full px-3 py-2 rounded-xl border border-line text-sm" />
                     </label>
                 )}
 
-                <div className="flex items-center gap-2 text-sm text-gray-700">
+                <div className="flex items-center gap-2 text-sm text-ink/90">
                     Contacts who match
                     <select value={rules.match} onChange={(e) => setRules({ ...rules, match: e.target.value as 'all' | 'any' })} aria-label="Match" className={input}>
                         <option value="all">all of these</option>
@@ -125,7 +125,7 @@ const RuleGroupBuilder: React.FC<Props> = ({ group, groups, onClose, onSaved }) 
                     {rules.conditions.map((c, i) => {
                         const op = FIELDS[c.field].ops.find((o) => o.id === c.op) || FIELDS[c.field].ops[0];
                         return (
-                            <div key={i} className="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-gray-100 bg-gray-50/60">
+                            <div key={i} className="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-line bg-surface-3/60">
                                 <select value={c.field} aria-label={`Condition ${i + 1} field`} onChange={(e) => setRules((r) => ({ ...r, conditions: r.conditions.map((x, j) => (j === i ? fresh(e.target.value as RuleField) : x)) }))} className={input}>
                                     {(Object.keys(FIELDS) as RuleField[]).map((f) => <option key={f} value={f}>{FIELDS[f].label}</option>)}
                                 </select>
@@ -158,13 +158,13 @@ const RuleGroupBuilder: React.FC<Props> = ({ group, groups, onClose, onSaved }) 
                                             <option value="">any campaign</option>
                                             {campaigns.map((cp) => <option key={cp.id} value={cp.id}>{cp.name}</option>)}
                                         </select>
-                                        <span className="text-xs text-gray-500">in the last</span>
+                                        <span className="text-xs text-mut">in the last</span>
                                         <input type="number" min={1} value={c.days ?? ''} placeholder="all" onChange={(e) => setCond(i, { days: e.target.value ? Math.max(1, Number(e.target.value)) : '' })} aria-label="Days" className={`${input} w-20 tabular-nums`} />
-                                        <span className="text-xs text-gray-500">days</span>
+                                        <span className="text-xs text-mut">days</span>
                                     </>
                                 )}
                                 {rules.conditions.length > 1 && (
-                                    <button onClick={() => setRules((r) => ({ ...r, conditions: r.conditions.filter((_, j) => j !== i) }))} aria-label={`Remove condition ${i + 1}`} className="ml-auto p-1.5 rounded-lg text-gray-400 hover:text-rose-600"><Trash2 size={14} /></button>
+                                    <button onClick={() => setRules((r) => ({ ...r, conditions: r.conditions.filter((_, j) => j !== i) }))} aria-label={`Remove condition ${i + 1}`} className="ml-auto p-1.5 rounded-lg text-mut hover:text-rose-600"><Trash2 size={14} /></button>
                                 )}
                             </div>
                         );
@@ -175,17 +175,17 @@ const RuleGroupBuilder: React.FC<Props> = ({ group, groups, onClose, onSaved }) 
                 </div>
 
                 <div className="rounded-2xl bg-wa-teal/5 border border-wa-teal/10 p-4 space-y-2" aria-live="polite">
-                    <p className="text-sm text-gray-700">
+                    <p className="text-sm text-ink/90">
                         {previewing ? <Loader2 size={14} className="inline animate-spin" /> : preview ? <><b className="text-xl tabular-nums text-wa-teal">{preview.count.toLocaleString()}</b> contacts match right now</> : 'Complete the conditions to see who matches.'}
                     </p>
                     {preview && preview.sample.length > 0 && (
-                        <p className="text-xs text-gray-500">{preview.sample.map((s) => (s.name && s.name !== 'Unknown' ? s.name : `+${s.number}`)).join(', ')}{preview.count > preview.sample.length ? ' …' : ''}</p>
+                        <p className="text-xs text-mut">{preview.sample.map((s) => (s.name && s.name !== 'Unknown' ? s.name : `+${s.number}`)).join(', ')}{preview.count > preview.sample.length ? ' …' : ''}</p>
                     )}
                 </div>
 
                 {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
                 <div className="flex justify-end gap-2">
-                    <button onClick={onClose} className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600">Cancel</button>
+                    <button onClick={onClose} className="px-4 py-2 rounded-xl border border-line text-xs font-bold text-ink/80">Cancel</button>
                     <button onClick={save} disabled={busy || (!group && !name.trim())} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-wa-teal text-white text-xs font-bold disabled:opacity-50">
                         {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} {group ? 'Save rules' : 'Create group'}
                     </button>

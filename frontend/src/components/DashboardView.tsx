@@ -43,28 +43,28 @@ const DashboardView: React.FC<DashboardViewProps> = ({ contacts, logs, isConnect
           icon={<Users className="text-blue-500" />}
           label="Total Contacts"
           value={contacts.length.toString()}
-          color="bg-blue-50/50"
+          color="bg-sky-500/50"
           delay={0}
         />
         <StatCard
           icon={<Send className="text-purple-500" />}
           label="Sent Messages"
           value={totalSent.toString()}
-          color="bg-purple-50/50"
+          color="bg-violet-500/50"
           delay={0.1}
         />
         <StatCard
           icon={<CheckCircle2 className="text-emerald-500" />}
           label="Server Status"
           value={isConnected ? "Active" : "Offline"}
-          color="bg-emerald-50/50"
+          color="bg-emerald-500/50"
           delay={0.2}
         />
         <StatCard
           icon={<AlertCircle className="text-amber-500" />}
           label="Pending Messages"
           value="0"
-          color="bg-amber-50/50"
+          color="bg-amber-500/50"
           delay={0.3}
         />
       </div>
@@ -74,47 +74,47 @@ const DashboardView: React.FC<DashboardViewProps> = ({ contacts, logs, isConnect
         className="glass-card rounded-2xl shadow-sm border border-white/20 p-8"
       >
         <div className="flex items-center justify-between mb-6">
-          <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+          <h3 className="text-xl font-bold text-ink flex items-center gap-2">
             <Clock className="text-wa-teal" size={22} /> Recent Activity
           </h3>
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Last 5 Messages</span>
+          <span className="text-xs font-semibold text-mut uppercase tracking-wider">Last 5 Messages</span>
         </div>
 
         {logs.length === 0 ? (
-          <div className="text-center py-16 text-gray-400">
-            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-gray-100">
+          <div className="text-center py-16 text-mut">
+            <div className="w-16 h-16 bg-surface-3 rounded-full flex items-center justify-center mx-auto mb-4 border border-line">
               <Send size={24} className="opacity-20" />
             </div>
-            <p className="font-medium text-gray-500 italic">No messages sent yet.</p>
+            <p className="font-medium text-mut italic">No messages sent yet.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="text-left text-xs font-bold text-gray-400 uppercase tracking-widest border-b border-gray-100">
+                <tr className="text-left text-xs font-bold text-mut uppercase tracking-widest border-b border-line">
                   <th className="pb-4 pr-4 font-bold">Name & Phone</th>
                   <th className="pb-4 pr-4 font-bold">Time</th>
                   <th className="pb-4 font-bold text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-line/40">
                 {logs.slice(0, 5).map((log, index) => (
                   <motion.tr
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.2 + (index * 0.05) }}
                     key={log.id}
-                    className="text-sm group hover:bg-gray-50/50 transition-colors"
+                    className="text-sm group hover:bg-surface-3/50 transition-colors"
                   >
                     <td className="py-4 pr-4">
-                      <div className="font-bold text-gray-800">{log.contactName}</div>
-                      <div className="text-xs text-gray-400">{log.phone}</div>
+                      <div className="font-bold text-ink">{log.contactName}</div>
+                      <div className="text-xs text-mut">{log.phone}</div>
                     </td>
-                    <td className="py-4 pr-4 font-medium text-gray-500">
+                    <td className="py-4 pr-4 font-medium text-mut">
                       {new Date(log.timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                     </td>
                     <td className="py-4 text-right">
-                      <span className="inline-flex items-center px-3 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-100">
+                      <span className="inline-flex items-center px-3 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-100">
                         Sent Successfully
                       </span>
                     </td>
@@ -139,8 +139,8 @@ const StatCard = ({ icon, label, value, color, delay }: { icon: React.ReactNode,
       {icon}
     </div>
     <div>
-      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">{label}</p>
-      <p className="text-2xl font-black text-gray-800">{value}</p>
+      <p className="text-[10px] text-mut font-bold uppercase tracking-widest mb-1">{label}</p>
+      <p className="text-2xl font-black text-ink">{value}</p>
     </div>
   </motion.div>
 );

@@ -96,33 +96,33 @@ const CampaignAudienceOptions: React.FC<Props> = ({ target, delayMin, delayMax, 
     const enabledSeqs = sequences.filter((s) => s.enabled || s.id === followupSequenceId);
 
     return (
-        <div className="space-y-4 rounded-3xl border border-emerald-100 bg-white p-5">
+        <div className="space-y-4 rounded-3xl border border-emerald-100 bg-surface-2 p-5">
             <div className="flex items-center gap-2">
                 <ShieldCheck size={16} className="text-emerald-600" />
-                <p className="text-[10px] font-black text-gray-800 uppercase tracking-widest">Rules & audience</p>
+                <p className="text-[10px] font-black text-ink uppercase tracking-widest">Rules & audience</p>
             </div>
 
             {/* Frequency cap */}
             <div className="space-y-2">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600"><Repeat size={12} /> Don't message the same person too often</p>
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink/80"><Repeat size={12} /> Don't message the same person too often</p>
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Frequency cap for this campaign">
                     {([['default', 'As in Settings'], ['off', 'Off for this campaign'], ['custom', 'Custom']] as [FreqMode, string][]).map(([m, label]) => (
                         <button key={m} type="button" role="radio" aria-checked={freqMode === m} onClick={() => setFreq(m)}
-                            className={`px-3 py-1.5 rounded-full border text-xs font-bold ${freqMode === m ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-200 text-gray-600'}`}>
+                            className={`px-3 py-1.5 rounded-full border text-xs font-bold ${freqMode === m ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700' : 'border-line text-ink/80'}`}>
                             {label}
                         </button>
                     ))}
                 </div>
                 {freqMode === 'custom' && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink/80">
                         At most
                         <input type="number" min={1} max={100} value={custom.max} aria-label="Campaigns at most"
                             onChange={(e) => setFreq('custom', { ...custom, max: Math.max(1, Number(e.target.value) || 1) })}
-                            className="w-14 px-2 py-1 rounded-lg border border-gray-200 tabular-nums" />
+                            className="w-14 px-2 py-1 rounded-lg border border-line tabular-nums" />
                         campaign(s) in
                         <input type="number" min={1} max={365} value={custom.days} aria-label="Days"
                             onChange={(e) => setFreq('custom', { ...custom, days: Math.max(1, Number(e.target.value) || 1) })}
-                            className="w-14 px-2 py-1 rounded-lg border border-gray-200 tabular-nums" />
+                            className="w-14 px-2 py-1 rounded-lg border border-line tabular-nums" />
                         day(s)
                     </div>
                 )}
@@ -130,7 +130,7 @@ const CampaignAudienceOptions: React.FC<Props> = ({ target, delayMin, delayMax, 
             </div>
 
             {/* Safety pause */}
-            <label className="flex items-start gap-2 text-xs text-gray-700">
+            <label className="flex items-start gap-2 text-xs text-ink/90">
                 <input type="checkbox" className="mt-0.5" checked={!safetyOff}
                     onChange={(e) => (e.target.checked ? update({}, ['safety']) : update({ safety: { enabled: false } }))} />
                 <span>
@@ -141,13 +141,13 @@ const CampaignAudienceOptions: React.FC<Props> = ({ target, delayMin, delayMax, 
 
             {/* Follow-up sequence */}
             <label className="block space-y-1">
-                <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600"><CalendarClock size={12} /> Follow-up after the campaign</span>
+                <span className="flex items-center gap-1.5 text-[11px] font-bold text-ink/80"><CalendarClock size={12} /> Follow-up after the campaign</span>
                 <select value={followupSequenceId ?? ''} onChange={(e) => onFollowupChange(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                    className="w-full px-3 py-2 rounded-xl border border-line text-sm bg-surface-2">
                     <option value="">No follow-up</option>
                     {enabledSeqs.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.steps.length} step{s.steps.length === 1 ? '' : 's'}){s.enabled ? '' : ' — paused'}</option>)}
                 </select>
-                <span className="block text-[11px] text-gray-400">
+                <span className="block text-[11px] text-mut">
                     {sequences.length === 0 ? 'Create follow-up sequences under “Follow-up sequences” on this page.' : 'Sent only to people who have not replied, ordered or said STOP.'}
                 </span>
             </label>
@@ -155,30 +155,30 @@ const CampaignAudienceOptions: React.FC<Props> = ({ target, delayMin, delayMax, 
             {/* Pre-launch check */}
             <div className="space-y-3">
                 <button type="button" onClick={check} disabled={checking || (!target.contactId && !target.groupId)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50 disabled:opacity-50">
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-500/10 disabled:opacity-50">
                     {checking ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} Check audience before sending
                 </button>
                 {error && <p role="alert" className="text-xs text-rose-600">{error}</p>}
                 {estimate && (
-                    <div className="rounded-2xl bg-emerald-50/60 border border-emerald-100 p-4 space-y-3 text-sm" aria-live="polite">
+                    <div className="rounded-2xl bg-emerald-500/60 border border-emerald-100 p-4 space-y-3 text-sm" aria-live="polite">
                         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                             <span><b className="text-2xl tabular-nums text-emerald-700">{estimate.willSend.toLocaleString()}</b> will get it</span>
-                            <span className="text-gray-500">of {estimate.total.toLocaleString()} in the audience</span>
+                            <span className="text-mut">of {estimate.total.toLocaleString()} in the audience</span>
                         </div>
                         {skipped.length > 0 && (
-                            <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-600">
+                            <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-ink/80">
                                 {skipped.map((x) => <li key={x.label} className="flex justify-between gap-2"><span>{x.label}</span><b className="tabular-nums">{x.n.toLocaleString()}</b></li>)}
                             </ul>
                         )}
                         {estimate.willSend > 0 && (
-                            <div className="text-xs text-gray-600 space-y-1">
+                            <div className="text-xs text-ink/80 space-y-1">
                                 <p>
                                     Takes about <b>{estimate.days}</b> day{estimate.days === 1 ? '' : 's'} with the daily limit
                                     {estimate.quota.limitToday != null && <> ({estimate.quota.sentToday}/{estimate.quota.limitToday} used today{estimate.quota.warmup ? `, warm-up day ${estimate.quota.warmup.day}` : ''})</>}
                                     ; sending time about {hours(estimate.sendingMinutes)}.
                                 </p>
                                 {estimate.perDay.length > 1 && (
-                                    <p className="tabular-nums text-gray-500">Per day: {estimate.perDay.map((n, i) => `D${i + 1} ${n}`).join(' · ')}{estimate.days > estimate.perDay.length ? ' …' : ''}</p>
+                                    <p className="tabular-nums text-mut">Per day: {estimate.perDay.map((n, i) => `D${i + 1} ${n}`).join(' · ')}{estimate.days > estimate.perDay.length ? ' …' : ''}</p>
                                 )}
                             </div>
                         )}

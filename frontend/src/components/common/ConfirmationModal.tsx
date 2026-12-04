@@ -61,26 +61,26 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
 
                         <div className="p-8">
                             <div className="flex justify-between items-start mb-6">
-                                <div className={`p-4 rounded-2xl bg-white/5 border ${colors.border}`}>
+                                <div className={`p-4 rounded-2xl bg-surface-2/5 border ${colors.border}`}>
                                     {colors.icon}
                                 </div>
                                 <button
                                     onClick={onClose}
-                                    className="p-2 text-gray-500 hover:text-white hover:bg-white/5 rounded-xl transition-all"
+                                    className="p-2 text-mut hover:text-white hover:bg-surface-2/5 rounded-xl transition-all"
                                 >
                                     <X size={20} />
                                 </button>
                             </div>
 
                             <h3 className="text-2xl font-black text-white mb-2">{title}</h3>
-                            <p className="text-gray-400 text-sm leading-relaxed mb-8">
+                            <p className="text-mut text-sm leading-relaxed mb-8">
                                 {message}
                             </p>
 
                             <div className="flex gap-3">
                                 <button
                                     onClick={onClose}
-                                    className="flex-1 px-6 py-4 bg-white/5 hover:bg-white/10 text-white font-bold rounded-2xl border border-white/5 transition-all active:scale-95"
+                                    className="flex-1 px-6 py-4 bg-surface-2/5 hover:bg-surface-2/10 text-white font-bold rounded-2xl border border-white/5 transition-all active:scale-95"
                                 >
                                     {cancelText}
                                 </button>

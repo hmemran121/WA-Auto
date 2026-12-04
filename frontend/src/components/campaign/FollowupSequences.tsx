@@ -100,23 +100,23 @@ const FollowupSequences: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     };
 
     return (
-        <section className="bg-white rounded-3xl border border-gray-100 shadow-sm">
+        <section className="bg-surface-2 rounded-3xl border border-line shadow-sm">
             {!embedded && (
             <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center justify-between gap-4 p-6 text-left">
                 <span className="flex items-center gap-3">
-                    <span className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><CalendarClock size={20} /></span>
+                    <span className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center"><CalendarClock size={20} /></span>
                     <span>
-                        <span className="block font-black text-gray-900 text-lg">Follow-up sequences</span>
-                        <span className="block text-xs text-gray-500">Automatic reminders after a campaign — only to people who have not replied, ordered or said STOP.</span>
+                        <span className="block font-black text-ink text-lg">Follow-up sequences</span>
+                        <span className="block text-xs text-mut">Automatic reminders after a campaign — only to people who have not replied, ordered or said STOP.</span>
                     </span>
                 </span>
-                <ChevronDown size={20} className={`text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                <ChevronDown size={20} className={`text-mut transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
             )}
 
             {open && (
                 <div className={`px-6 pb-6 space-y-4 ${embedded ? "pt-6" : ""}`}>
-                    {unavailable && <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3">Follow-ups are not available yet: the database update for this feature has not been applied.</p>}
+                    {unavailable && <p className="text-sm text-amber-700 bg-amber-500/10 border border-amber-100 rounded-xl p-3">Follow-ups are not available yet: the database update for this feature has not been applied.</p>}
                     {!unavailable && !editing && (
                         <>
                             {canEdit && (
@@ -124,22 +124,22 @@ const FollowupSequences: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                                     <Plus size={14} /> New sequence
                                 </button>
                             )}
-                            {items.length === 0 && <p className="text-sm text-gray-500">No sequences yet. Example: 2 days after the campaign, remind people who saw it but did not reply.</p>}
-                            <div className="divide-y divide-gray-100 border border-gray-100 rounded-2xl">
+                            {items.length === 0 && <p className="text-sm text-mut">No sequences yet. Example: 2 days after the campaign, remind people who saw it but did not reply.</p>}
+                            <div className="divide-y divide-line/60 border border-line rounded-2xl">
                                 {items.map((s) => (
                                     <div key={s.id} className="p-4 flex flex-wrap items-center gap-3">
                                         <div className="flex-1 min-w-[14rem]">
-                                            <p className="font-bold text-gray-800">{s.name} {!s.enabled && <span className="ml-1 text-[11px] font-bold text-amber-600">paused</span>}</p>
-                                            <p className="text-xs text-gray-500">
+                                            <p className="font-bold text-ink">{s.name} {!s.enabled && <span className="ml-1 text-[11px] font-bold text-amber-600">paused</span>}</p>
+                                            <p className="text-xs text-mut">
                                                 {s.steps.map((st, i) => `${i + 1}. after ${waitText(st.wait_hours)} → ${CONDITION_LABEL[st.condition].toLowerCase()}`).join('  ·  ')}
                                             </p>
-                                            <p className="text-[11px] text-gray-400">Used by {s.campaign_count || 0} campaign(s)</p>
+                                            <p className="text-[11px] text-mut">Used by {s.campaign_count || 0} campaign(s)</p>
                                         </div>
                                         {canEdit && (
                                             <div className="flex items-center gap-1">
-                                                <button onClick={() => toggle(s)} className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50">{s.enabled ? 'Pause' : 'Resume'}</button>
-                                                <button onClick={() => { setEditing(JSON.parse(JSON.stringify(s))); setError(null); }} aria-label={`Edit ${s.name}`} className="p-2 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50"><Pencil size={15} /></button>
-                                                <button onClick={() => remove(s)} aria-label={`Delete ${s.name}`} className="p-2 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50"><Trash2 size={15} /></button>
+                                                <button onClick={() => toggle(s)} className="px-3 py-1.5 rounded-lg border border-line text-xs font-bold text-ink/80 hover:bg-surface-3">{s.enabled ? 'Pause' : 'Resume'}</button>
+                                                <button onClick={() => { setEditing(JSON.parse(JSON.stringify(s))); setError(null); }} aria-label={`Edit ${s.name}`} className="p-2 rounded-lg text-mut hover:text-indigo-600 hover:bg-indigo-500/10"><Pencil size={15} /></button>
+                                                <button onClick={() => remove(s)} aria-label={`Delete ${s.name}`} className="p-2 rounded-lg text-mut hover:text-rose-600 hover:bg-rose-500/10"><Trash2 size={15} /></button>
                                             </div>
                                         )}
                                     </div>
@@ -149,58 +149,58 @@ const FollowupSequences: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                     )}
 
                     {editing && (
-                        <div className="space-y-4 rounded-2xl border border-indigo-100 p-5 bg-indigo-50/20">
+                        <div className="space-y-4 rounded-2xl border border-indigo-100 p-5 bg-indigo-500/20">
                             <label className="block space-y-1">
-                                <span className="text-[11px] font-bold text-gray-600">Sequence name</span>
+                                <span className="text-[11px] font-bold text-ink/80">Sequence name</span>
                                 <input value={editing.name} maxLength={150} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Offer reminder"
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" />
+                                    className="w-full px-3 py-2 rounded-xl border border-line text-sm" />
                             </label>
 
                             {editing.steps.map((st, i) => (
-                                <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
+                                <div key={i} className="rounded-xl border border-line bg-surface-2 p-4 space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-sm font-black text-gray-800">Follow-up {i + 1}</p>
+                                        <p className="text-sm font-black text-ink">Follow-up {i + 1}</p>
                                         {editing.steps.length > 1 && (
-                                            <button onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })} aria-label={`Remove follow-up ${i + 1}`} className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600"><Trash2 size={14} /></button>
+                                            <button onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })} aria-label={`Remove follow-up ${i + 1}`} className="p-1.5 rounded-lg text-mut hover:text-rose-600"><Trash2 size={14} /></button>
                                         )}
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                                    <div className="flex flex-wrap items-center gap-2 text-sm text-ink/90">
                                         Send
                                         <input type="number" min={1} max={1440} value={st.wait_hours} aria-label="Wait hours"
                                             onChange={(e) => setStep(i, { wait_hours: Math.max(1, Number(e.target.value) || 1) })}
-                                            className="w-20 px-2 py-1.5 rounded-lg border border-gray-200 tabular-nums" />
+                                            className="w-20 px-2 py-1.5 rounded-lg border border-line tabular-nums" />
                                         hours ({waitText(st.wait_hours)}) after {i === 0 ? 'the campaign message' : `follow-up ${i}`}, to people who
                                         <select value={st.condition} onChange={(e) => setStep(i, { condition: e.target.value as Condition })} aria-label="Who gets it"
-                                            className="px-2 py-1.5 rounded-lg border border-gray-200 text-sm bg-white">
+                                            className="px-2 py-1.5 rounded-lg border border-line text-sm bg-surface-2">
                                             {(Object.keys(CONDITION_LABEL) as Condition[]).map((c) => <option key={c} value={c}>{CONDITION_LABEL[c].toLowerCase()}</option>)}
                                         </select>
                                     </div>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                         <label className="block space-y-1 md:col-span-2">
-                                            <span className="text-[11px] font-bold text-gray-600">Message (use {'{{name}}'} and {'{a|b}'} like in templates)</span>
+                                            <span className="text-[11px] font-bold text-ink/80">Message (use {'{{name}}'} and {'{a|b}'} like in templates)</span>
                                             <textarea value={st.message} maxLength={4000} rows={3} onChange={(e) => setStep(i, { message: e.target.value })}
                                                 placeholder="e.g. {{name}}, the offer ends tomorrow. Reply YES to order."
-                                                className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" />
+                                                className="w-full px-3 py-2 rounded-xl border border-line text-sm" />
                                         </label>
                                         <label className="block space-y-1">
-                                            <span className="text-[11px] font-bold text-gray-600">…or use a template</span>
+                                            <span className="text-[11px] font-bold text-ink/80">…or use a template</span>
                                             <select value={st.template_id ?? ''} onChange={(e) => setStep(i, { template_id: e.target.value ? Number(e.target.value) : null })}
-                                                className="w-full px-2 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                                className="w-full px-2 py-2 rounded-xl border border-line text-sm bg-surface-2">
                                                 <option value="">No template</option>
                                                 {templates.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
                                             </select>
-                                            <span className="block text-[11px] text-gray-400">The message above wins when both are set.</span>
+                                            <span className="block text-[11px] text-mut">The message above wins when both are set.</span>
                                         </label>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                         {st.attachments.map((a, k) => (
-                                            <span key={k} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-xs text-gray-700">
+                                            <span key={k} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-3/60 text-xs text-ink/90">
                                                 <Paperclip size={11} /> {a.name || a.url.split('/').pop()}
-                                                <button aria-label="Remove attachment" onClick={() => setStep(i, { attachments: st.attachments.filter((_, x) => x !== k) })} className="text-gray-400 hover:text-rose-600"><X size={11} /></button>
+                                                <button aria-label="Remove attachment" onClick={() => setStep(i, { attachments: st.attachments.filter((_, x) => x !== k) })} className="text-mut hover:text-rose-600"><X size={11} /></button>
                                             </span>
                                         ))}
                                         {st.attachments.length < 5 && (
-                                            <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-dashed border-gray-300 text-xs text-gray-500 cursor-pointer hover:border-indigo-300">
+                                            <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-dashed border-line/70 text-xs text-mut cursor-pointer hover:border-indigo-300">
                                                 <Paperclip size={12} /> Add photo / video / file
                                                 <input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(i, f); e.target.value = ''; }} />
                                             </label>
@@ -216,15 +216,15 @@ const FollowupSequences: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                             )}
 
                             <fieldset className="space-y-2">
-                                <legend className="text-[11px] font-bold text-gray-600">Stop the sequence for a person when they</legend>
+                                <legend className="text-[11px] font-bold text-ink/80">Stop the sequence for a person when they</legend>
                                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.stop_on.reply} onChange={(e) => setEditing({ ...editing, stop_on: { ...editing.stop_on, reply: e.target.checked } })} /> reply</label>
                                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.stop_on.order} onChange={(e) => setEditing({ ...editing, stop_on: { ...editing.stop_on, order: e.target.checked } })} /> place an order</label>
                                 <label className="block text-sm space-y-1">
                                     <span>get one of these tags (comma separated)</span>
                                     <input value={editing.stop_on.tags.join(', ')} onChange={(e) => setEditing({ ...editing, stop_on: { ...editing.stop_on, tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) } })}
-                                        placeholder="e.g. not_interested, ordered" className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" />
+                                        placeholder="e.g. not_interested, ordered" className="w-full px-3 py-2 rounded-xl border border-line text-sm" />
                                 </label>
-                                <p className="text-[11px] text-gray-400">People who say STOP always leave the sequence.</p>
+                                <p className="text-[11px] text-mut">People who say STOP always leave the sequence.</p>
                             </fieldset>
 
                             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.enabled} onChange={(e) => setEditing({ ...editing, enabled: e.target.checked })} /> Active</label>
@@ -234,7 +234,7 @@ const FollowupSequences: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                                 <button onClick={save} disabled={busy} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold disabled:opacity-50">
                                     {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save sequence
                                 </button>
-                                <button onClick={() => setEditing(null)} className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600">Cancel</button>
+                                <button onClick={() => setEditing(null)} className="px-4 py-2 rounded-xl border border-line text-xs font-bold text-ink/80">Cancel</button>
                             </div>
                         </div>
                     )}

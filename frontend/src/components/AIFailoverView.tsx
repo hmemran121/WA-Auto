@@ -18,9 +18,9 @@ export default function AIFailoverView() {
                     <div className="w-12 h-12 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-xl shadow-purple-200">
                         <ShieldCheck className="text-white" size={26} />
                     </div>
-                    <h1 className="text-3xl font-black text-gray-900 tracking-tight">AI Failover Center</h1>
+                    <h1 className="text-3xl font-black text-ink tracking-tight">AI Failover Center</h1>
                 </div>
-                <p className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] pl-1">AI keys, automatic rotation and usage</p>
+                <p className="text-[11px] font-black text-mut uppercase tracking-[0.2em] pl-1">AI keys, automatic rotation and usage</p>
             </div>
 
             <AIKeyPool

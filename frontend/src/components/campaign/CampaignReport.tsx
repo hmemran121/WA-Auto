@@ -33,12 +33,12 @@ interface Recipient {
 type Filter = '' | 'sent' | 'delivered' | 'read' | 'replied' | 'read_no_reply' | 'no_reply' | 'failed' | 'unconfirmed' | 'skipped' | 'opted_out';
 
 const STATUS_STYLE: Record<Recipient['status'], string> = {
-    read: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    sent: 'bg-gray-100 text-gray-700 border-gray-200',
-    unconfirmed: 'bg-amber-50 text-amber-700 border-amber-200',
-    failed: 'bg-rose-50 text-rose-700 border-rose-200',
-    skipped: 'bg-gray-50 text-gray-500 border-gray-200',
+    read: 'bg-indigo-500/10 text-indigo-700 border-indigo-200',
+    delivered: 'bg-emerald-500/10 text-emerald-700 border-emerald-200',
+    sent: 'bg-surface-3/60 text-ink/90 border-line',
+    unconfirmed: 'bg-amber-500/10 text-amber-700 border-amber-200',
+    failed: 'bg-rose-500/10 text-rose-700 border-rose-200',
+    skipped: 'bg-surface-3 text-mut border-line',
 };
 const SKIP_LABEL: Record<string, string> = {
     opt_out: 'said STOP', not_on_whatsapp: 'not on WhatsApp', manual: 'blocklisted',
@@ -111,8 +111,8 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
     if (!funnel) return null;
 
     const cards: { id: Filter; label: string; value: number; hint: string; tone: string }[] = [
-        { id: '', label: 'Recipients', value: funnel.total || funnel.processed, hint: `${funnel.processed} processed`, tone: 'text-gray-800' },
-        { id: 'sent', label: 'Sent', value: funnel.sent, hint: pct(funnel.sent, funnel.processed), tone: 'text-gray-800' },
+        { id: '', label: 'Recipients', value: funnel.total || funnel.processed, hint: `${funnel.processed} processed`, tone: 'text-ink' },
+        { id: 'sent', label: 'Sent', value: funnel.sent, hint: pct(funnel.sent, funnel.processed), tone: 'text-ink' },
         { id: 'delivered', label: 'Delivered', value: funnel.delivered, hint: pct(funnel.delivered, funnel.sent), tone: 'text-emerald-700' },
         { id: 'read', label: 'Seen', value: funnel.read, hint: pct(funnel.read, funnel.delivered), tone: 'text-indigo-700' },
         { id: 'replied', label: 'Replied', value: funnel.replied, hint: pct(funnel.replied, funnel.sent), tone: 'text-teal-700' },
@@ -133,11 +133,11 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                         key={c.label}
                         onClick={() => setFilter(c.id)}
                         aria-pressed={filter === c.id}
-                        className={`text-left bg-white p-4 rounded-xl border shadow-sm transition-colors ${filter === c.id ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-gray-100 hover:border-gray-300'}`}
+                        className={`text-left bg-surface-2 p-4 rounded-xl border shadow-sm transition-colors ${filter === c.id ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-line hover:border-line/70'}`}
                     >
-                        <div className="text-xs font-medium text-gray-500">{c.label}</div>
+                        <div className="text-xs font-medium text-mut">{c.label}</div>
                         <div className={`text-2xl font-black tabular-nums ${c.tone}`}>{c.value}</div>
-                        <div className="text-[11px] text-gray-400 tabular-nums">{c.hint}</div>
+                        <div className="text-[11px] text-mut tabular-nums">{c.hint}</div>
                     </button>
                 ))}
             </div>
@@ -148,7 +148,7 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                         key={m.id}
                         onClick={() => setFilter(filter === m.id ? '' : m.id)}
                         aria-pressed={filter === m.id}
-                        className={`px-3 py-1.5 rounded-full border text-xs font-bold ${filter === m.id ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}
+                        className={`px-3 py-1.5 rounded-full border text-xs font-bold ${filter === m.id ? 'border-indigo-400 bg-indigo-500/10 text-indigo-700' : 'border-line bg-surface-2 text-ink/80 hover:border-line/70'}`}
                     >
                         {m.label} <span className="ml-1 tabular-nums opacity-70">{m.value}</span>
                     </button>
@@ -170,20 +170,20 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
             <RevenueCard campaignId={campaignId} refreshKey={tick} />
 
             {funnel.processed === 0 ? (
-                <p className="text-sm text-gray-500 bg-white rounded-xl border border-gray-100 p-4">
+                <p className="text-sm text-mut bg-surface-2 rounded-xl border border-line p-4">
                     No per-number tracking for this campaign yet (campaigns sent before this report existed only show totals).
                 </p>
             ) : (
                 <>
                 <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-black text-gray-800">Recipients <span className="font-medium text-gray-400 tabular-nums">· {items.length.toLocaleString()}</span></p>
-                    <button onClick={exportCsv} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-xs font-bold hover:border-indigo-300 hover:text-indigo-700">
+                    <p className="text-sm font-black text-ink">Recipients <span className="font-medium text-mut tabular-nums">· {items.length.toLocaleString()}</span></p>
+                    <button onClick={exportCsv} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-surface-2 text-ink/80 text-xs font-bold hover:border-indigo-300 hover:text-indigo-700">
                         <Download size={14} /> Export CSV
                     </button>
                 </div>
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm max-h-[24rem] overflow-y-auto custom-scrollbar">
+                <div className="bg-surface-2 border border-line rounded-xl overflow-hidden shadow-sm max-h-[24rem] overflow-y-auto custom-scrollbar">
                     <table className="w-full text-left text-sm">
-                        <thead className="bg-gray-50 sticky top-0 border-b text-xs text-gray-500">
+                        <thead className="bg-surface-3 sticky top-0 border-b text-xs text-mut">
                             <tr>
                                 <th className="p-3">Contact</th>
                                 <th className="p-3">Status</th>
@@ -191,18 +191,18 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                                 <th className="p-3">Reply</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-line/60">
                             {items.length === 0 && (
-                                <tr><td colSpan={4} className="p-4 text-gray-400">No one in this group.</td></tr>
+                                <tr><td colSpan={4} className="p-4 text-mut">No one in this group.</td></tr>
                             )}
                             {items.map((r) => (
                                 <tr key={r.phone} className="align-top">
                                     <td className="p-3">
-                                        <div className="font-medium text-gray-800">{r.name && r.name !== 'Unknown' ? r.name : `+${r.phone}`}</div>
-                                        {r.name && r.name !== 'Unknown' && <div className="text-[11px] text-gray-400 tabular-nums">+{r.phone}</div>}
+                                        <div className="font-medium text-ink">{r.name && r.name !== 'Unknown' ? r.name : `+${r.phone}`}</div>
+                                        {r.name && r.name !== 'Unknown' && <div className="text-[11px] text-mut tabular-nums">+{r.phone}</div>}
                                         {Array.isArray(r.tags) && r.tags.length > 0 && (
                                             <div className="flex flex-wrap gap-1 mt-1">
-                                                {r.tags.slice(-4).map((t) => <span key={t} className="px-1.5 py-0.5 rounded bg-gray-100 text-[10px] text-gray-600">{t}</span>)}
+                                                {r.tags.slice(-4).map((t) => <span key={t} className="px-1.5 py-0.5 rounded bg-surface-3/60 text-[10px] text-ink/80">{t}</span>)}
                                             </div>
                                         )}
                                     </td>
@@ -210,11 +210,11 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                                         <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${STATUS_STYLE[r.status]}`}>
                                             {r.status === 'read' ? 'seen' : r.status}
                                         </span>
-                                        {r.status === 'skipped' && r.skip_reason && <div className="text-[11px] text-gray-400 mt-1">{SKIP_LABEL[r.skip_reason] || r.skip_reason}</div>}
+                                        {r.status === 'skipped' && r.skip_reason && <div className="text-[11px] text-mut mt-1">{SKIP_LABEL[r.skip_reason] || r.skip_reason}</div>}
                                         {(r.status === 'failed' || r.status === 'unconfirmed') && r.error && <div className="text-[11px] text-rose-500 mt-1 max-w-[14rem] truncate" title={r.error}>{r.error}</div>}
                                         {r.opted_out_at && <div className="text-[11px] text-rose-600 mt-1">said STOP</div>}
                                     </td>
-                                    <td className="p-3 text-xs text-gray-500 hidden md:table-cell tabular-nums">
+                                    <td className="p-3 text-xs text-mut hidden md:table-cell tabular-nums">
                                         <div>{when(r.sent_at)}</div>
                                         {r.read_at && <div className="text-indigo-600">seen {when(r.read_at)}</div>}
                                     </td>
@@ -224,9 +224,9 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                                                 <div className="flex items-center gap-1 text-teal-700 font-semibold">
                                                     <MessageCircle size={12} /> {when(r.replied_at)}{r.reply_count > 1 ? ` · ${r.reply_count} msgs` : ''}
                                                 </div>
-                                                {r.first_reply && <div className="text-gray-600 mt-0.5 line-clamp-2 max-w-[18rem]">“{r.first_reply}”</div>}
+                                                {r.first_reply && <div className="text-ink/80 mt-0.5 line-clamp-2 max-w-[18rem]">“{r.first_reply}”</div>}
                                             </div>
-                                        ) : <span className="text-gray-300">—</span>}
+                                        ) : <span className="text-mut/70">—</span>}
                                     </td>
                                 </tr>
                             ))}
@@ -235,7 +235,7 @@ const CampaignReport: React.FC<{ campaignId: number | string; socket?: any }> = 
                 </div>
                 </>
             )}
-            {items.length >= 1000 && <p className="text-[11px] text-gray-400">Showing 1,000 recipients; use the filters to narrow down.</p>}
+            {items.length >= 1000 && <p className="text-[11px] text-mut">Showing 1,000 recipients; use the filters to narrow down.</p>}
         </div>
     );
 };

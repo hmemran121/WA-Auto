@@ -23,9 +23,9 @@ const Toggle: React.FC<{ on: boolean; disabled?: boolean; onChange: (v: boolean)
         aria-label={label}
         disabled={disabled}
         onClick={() => onChange(!on)}
-        className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${on ? 'bg-wa-teal' : 'bg-gray-300'} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+        className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${on ? 'bg-wa-teal' : 'bg-surface-3/30'} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
-        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-surface-2 rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
     </button>
 );
 
@@ -81,7 +81,7 @@ const WhatsAppSourcesSettings: React.FC = () => {
     };
 
     if (!policy) {
-        return <section className="bg-white rounded-3xl border border-gray-100 p-6 text-sm text-gray-500">{error || 'Loading WhatsApp sources…'}</section>;
+        return <section className="bg-surface-2 rounded-3xl border border-line p-6 text-sm text-mut">{error || 'Loading WhatsApp sources…'}</section>;
     }
 
     const groups = sources.filter((s) => s.kind === 'group');
@@ -93,11 +93,11 @@ const WhatsAppSourcesSettings: React.FC = () => {
     ];
 
     return (
-        <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-6">
+        <section className="bg-surface-2 rounded-3xl border border-line shadow-sm p-6 space-y-6">
             <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                    <h2 className="font-black text-gray-900 text-2xl uppercase tracking-tighter">WhatsApp Sources</h2>
-                    <p className="text-sm text-gray-500 mt-1 max-w-2xl">
+                    <h2 className="font-black text-ink text-2xl uppercase tracking-tighter">WhatsApp Sources</h2>
+                    <p className="text-sm text-mut mt-1 max-w-2xl">
                         Which groups, status updates, channels and broadcast lists the inbox keeps. Direct customer chats are always on.
                         Groups are never saved as customers and the AI never replies in a group; staff can reply in groups that are on.
                     </p>
@@ -111,43 +111,43 @@ const WhatsAppSourcesSettings: React.FC = () => {
                 </button>
             </div>
             {error && <p className="text-sm text-rose-600">{error}</p>}
-            {!canManage && <p className="text-xs text-gray-400">Only managers can change these settings.</p>}
+            {!canManage && <p className="text-xs text-mut">Only managers can change these settings.</p>}
 
             <div>
-                <h3 className="flex items-center gap-2 font-bold text-gray-800 mb-3"><Users size={16} /> Groups</h3>
+                <h3 className="flex items-center gap-2 font-bold text-ink mb-3"><Users size={16} /> Groups</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
                     {modes.map((m) => (
                         <button
                             key={m.id}
                             disabled={!canManage || busy}
                             onClick={() => savePolicy({ groups: m.id })}
-                            className={`text-left p-3 rounded-2xl border transition-all ${policy.groups === m.id ? 'border-wa-teal bg-wa-teal/5' : 'border-gray-200 hover:border-gray-300'} disabled:cursor-not-allowed`}
+                            className={`text-left p-3 rounded-2xl border transition-all ${policy.groups === m.id ? 'border-wa-teal bg-wa-teal/5' : 'border-line hover:border-line/70'} disabled:cursor-not-allowed`}
                         >
-                            <span className="block text-sm font-bold text-gray-800">{m.label}</span>
-                            <span className="block text-[11px] text-gray-500">{m.hint}</span>
+                            <span className="block text-sm font-bold text-ink">{m.label}</span>
+                            <span className="block text-[11px] text-mut">{m.hint}</span>
                         </button>
                     ))}
                 </div>
 
                 {policy.groups !== 'off' && (
-                    <div className="divide-y divide-gray-100 border border-gray-100 rounded-2xl">
+                    <div className="divide-y divide-line/60 border border-line rounded-2xl">
                         {groups.length === 0 && (
-                            <p className="p-4 text-sm text-gray-500">No groups yet. Connect WhatsApp and press “Refresh from WhatsApp”.</p>
+                            <p className="p-4 text-sm text-mut">No groups yet. Connect WhatsApp and press “Refresh from WhatsApp”.</p>
                         )}
                         {groups.map((g) => {
                             const listening = policy.groups === 'all' || g.enabled;
                             return (
                                 <div key={g.jid} className="flex items-center gap-3 p-3 flex-wrap">
                                     <div className="flex-1 min-w-[12rem]">
-                                        <p className="text-sm font-semibold text-gray-800">{g.name || g.chat_key}</p>
-                                        <p className="text-[11px] text-gray-400">{g.message_count} saved message(s){policy.groups === 'all' ? ' · on (all groups mode)' : ''}</p>
+                                        <p className="text-sm font-semibold text-ink">{g.name || g.chat_key}</p>
+                                        <p className="text-[11px] text-mut">{g.message_count} saved message(s){policy.groups === 'all' ? ' · on (all groups mode)' : ''}</p>
                                     </div>
                                     {policy.groups === 'selected' && (
-                                        <label className="flex items-center gap-2 text-xs text-gray-600">
+                                        <label className="flex items-center gap-2 text-xs text-ink/80">
                                             Listen <Toggle label={`Listen to ${g.name || g.chat_key}`} on={g.enabled} disabled={!canManage} onChange={(v) => saveSource(g.jid, { enabled: v })} />
                                         </label>
                                     )}
-                                    <label className="flex items-center gap-2 text-xs text-gray-600">
+                                    <label className="flex items-center gap-2 text-xs text-ink/80">
                                         <ImageIcon size={14} /> Media
                                         <Toggle label={`Download media of ${g.name || g.chat_key}`} on={g.download_media} disabled={!canManage || !listening} onChange={(v) => saveSource(g.jid, { download_media: v })} />
                                     </label>
@@ -164,10 +164,10 @@ const WhatsAppSourcesSettings: React.FC = () => {
                     { key: 'channels', label: `Channels${channels.length ? ` (${channels.length})` : ''}`, icon: <Radio size={16} />, hint: 'WhatsApp channels you follow' },
                     { key: 'broadcast', label: 'Broadcast lists', icon: <Megaphone size={16} />, hint: 'Messages sent to broadcast lists' },
                 ] as const).map((item) => (
-                    <div key={item.key} className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-gray-100">
+                    <div key={item.key} className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-line">
                         <div>
-                            <p className="flex items-center gap-2 text-sm font-bold text-gray-800">{item.icon} {item.label}</p>
-                            <p className="text-[11px] text-gray-500">{item.hint}</p>
+                            <p className="flex items-center gap-2 text-sm font-bold text-ink">{item.icon} {item.label}</p>
+                            <p className="text-[11px] text-mut">{item.hint}</p>
                         </div>
                         <Toggle label={item.label} on={policy[item.key]} disabled={!canManage || busy} onChange={(v) => savePolicy({ [item.key]: v } as Partial<Policy>)} />
                     </div>

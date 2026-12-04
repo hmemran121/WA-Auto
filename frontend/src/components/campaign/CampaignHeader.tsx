@@ -22,7 +22,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
 const Tile: React.FC<{ icon: React.ReactNode; label: string; value: React.ReactNode; sub: React.ReactNode; children?: React.ReactNode; delay: number }> = ({ icon, label, value, sub, children, delay }) => (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.4 }}
-        className="relative rounded-2xl bg-white/[0.06] border border-white/10 p-4 backdrop-blur-md hover:bg-white/[0.09] transition-colors">
+        className="relative rounded-2xl bg-surface-2/[0.06] border border-white/10 p-4 backdrop-blur-md hover:bg-surface-2/[0.09] transition-colors">
         <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.18em] text-white/50">{icon}{label}</div>
         <div className="mt-2 text-3xl font-black text-white tabular-nums tracking-tight">{value}</div>
         <div className="mt-0.5 text-xs text-white/50">{sub}</div>
@@ -102,7 +102,7 @@ const CampaignHeader: React.FC<Props> = ({ isConnected, campaigns, overview, onN
                         value={sentToday ?? '—'}
                         sub={limit ? `of ${limit.toLocaleString()} daily limit${q?.warmup ? ' (warm-up)' : ''}` : 'No daily limit'}>
                         {limit ? (
-                            <div className="mt-3 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div className="mt-3 h-1.5 rounded-full bg-surface-2/10 overflow-hidden">
                                 <motion.div initial={{ width: 0 }} animate={{ width: `${Math.min(100, pct(sentToday || 0, limit))}%` }} transition={{ duration: 0.8 }}
                                     className={`h-full rounded-full ${q?.reached ? 'bg-amber-400' : 'bg-gradient-to-r from-wa-teal to-emerald-300'}`} />
                             </div>
@@ -127,7 +127,7 @@ const CampaignHeader: React.FC<Props> = ({ isConnected, campaigns, overview, onN
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 mr-1">Rules</span>
                         {rules.map((r) => (
-                            <span key={r.text} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${r.on ? 'bg-white/10 border-white/15 text-white/90' : 'bg-transparent border-white/10 text-white/40'}`}>
+                            <span key={r.text} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${r.on ? 'bg-surface-2/10 border-white/15 text-white/90' : 'bg-transparent border-white/10 text-white/40'}`}>
                                 {r.icon}{r.text}
                             </span>
                         ))}

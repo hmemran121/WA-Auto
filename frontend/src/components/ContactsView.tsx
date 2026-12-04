@@ -693,9 +693,9 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Left Sidebar - Groups & Segments */}
           <aside className="w-full lg:w-72 space-y-6">
-            <div className="glass-card bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-xl border border-white p-6">
+            <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-[2rem] shadow-xl border border-white p-6">
               <div className="flex justify-between items-center mb-6">
-                <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                <h3 className="text-sm font-black text-mut uppercase tracking-widest flex items-center gap-2">
                   <Users size={16} className="text-wa-teal" /> Groups
                 </h3>
                 <div className="flex items-center gap-1">
@@ -719,24 +719,24 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               <div className="space-y-1">
                 <button
                   onClick={() => setSelectedGroup(null)}
-                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl transition-all font-bold text-sm ${selectedGroup === null ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-gray-600 hover:bg-gray-50'}`}
+                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl transition-all font-bold text-sm ${selectedGroup === null ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-ink/80 hover:bg-surface-3'}`}
                 >
                   <span className="flex items-center gap-3"><Filter size={16} /> All Contacts</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedGroup === null ? 'bg-white/20' : 'bg-gray-100'}`}>{contacts.length}</span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedGroup === null ? 'bg-surface-2/20' : 'bg-surface-3/60'}`}>{contacts.length}</span>
                 </button>
 
                 {groups.map(group => (
                   <div key={group.id} className="w-full transition-all duration-300 ease-out rounded-2xl border-2 border-transparent">
-                    <div className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl font-bold text-sm transition-all duration-300 ease-out cursor-pointer ${selectedGroup === group.id ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20 border-transparent' : 'text-gray-600 hover:bg-gray-50/80 hover:scale-[1.01] hover:shadow-sm border-transparent'}`}>
+                    <div className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl font-bold text-sm transition-all duration-300 ease-out cursor-pointer ${selectedGroup === group.id ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20 border-transparent' : 'text-ink/80 hover:bg-surface-3/80 hover:scale-[1.01] hover:shadow-sm border-transparent'}`}>
                       <button
                         onClick={() => setSelectedGroup(group.id)}
                         className="flex-1 flex items-center gap-3 truncate text-left"
                       >
                         {group.rules ? <Sparkles size={16} /> : <Users size={16} />} {group.name}
-                        {group.rules && <span className={`ml-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${selectedGroup === group.id ? 'bg-white/20' : 'bg-wa-teal/10 text-wa-teal'}`}>Dynamic</span>}
+                        {group.rules && <span className={`ml-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${selectedGroup === group.id ? 'bg-surface-2/20' : 'bg-wa-teal/10 text-wa-teal'}`}>Dynamic</span>}
                       </button>
                       <div className="flex items-center gap-2">
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedGroup === group.id ? 'bg-white/20' : 'bg-gray-100'} font-black`}>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedGroup === group.id ? 'bg-surface-2/20' : 'bg-surface-3/60'} font-black`}>
                           {(group as any).contactCount || 0}
                         </span>
                         <button
@@ -744,7 +744,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             e.stopPropagation();
                             if (group.rules) setRuleBuilder(group); else openManageGroup(group.id);
                           }}
-                          className="opacity-0 group-hover:opacity-100 p-1 hover:bg-white/20 rounded-md transition-all"
+                          className="opacity-0 group-hover:opacity-100 p-1 hover:bg-surface-2/20 rounded-md transition-all"
                           title={group.rules ? 'Edit rules' : 'Manage Contacts'}
                         >
                           <UserPlus size={14} className={selectedGroup === group.id ? 'text-white' : 'text-wa-teal'} />
@@ -772,7 +772,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   <input
                     autoFocus
                     placeholder="Group Name..."
-                    className="w-full px-4 py-2 bg-white rounded-xl outline-none text-sm font-bold text-gray-700 border border-wa-teal/10 focus:border-wa-teal/40"
+                    className="w-full px-4 py-2 bg-surface-2 rounded-xl outline-none text-sm font-bold text-ink/90 border border-wa-teal/10 focus:border-wa-teal/40"
                     value={newGroupName}
                     onChange={(e) => setNewGroupName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleAddGroup()}
@@ -783,7 +783,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         setIsAddingGroup(false);
                         setNewGroupName('');
                       }}
-                      className="flex-1 py-1.5 text-[10px] font-black uppercase text-gray-400 hover:bg-white rounded-lg transition-all"
+                      className="flex-1 py-1.5 text-[10px] font-black uppercase text-mut hover:bg-surface-2 rounded-lg transition-all"
                     >
                       Cancel
                     </button>
@@ -806,7 +806,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
             >
               <div className="relative z-10">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-white/20 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/20">
+                  <div className="w-10 h-10 bg-surface-2/20 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/20">
                     <Upload size={20} className="text-white" />
                   </div>
                   <h4 className="font-black text-sm uppercase tracking-widest leading-none">Bulk Import</h4>
@@ -821,13 +821,13 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     setImportStep(1);
                     setShowImportModal(true);
                   }}
-                  className="w-full bg-white text-indigo-600 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-gray-50 transition-all border-b-2 border-indigo-100 active:border-b-0"
+                  className="w-full bg-surface-2 text-indigo-600 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-surface-3 transition-all border-b-2 border-indigo-100 active:border-b-0"
                 >
                   Start Wizard
                 </motion.button>
               </div>
               {/* Design Decorations */}
-              <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
+              <div className="absolute top-0 right-0 w-24 h-24 bg-surface-2/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
               <div className="absolute -bottom-10 -left-10 w-20 h-20 bg-indigo-400/20 rounded-full blur-2xl"></div>
             </motion.div>
 
@@ -840,7 +840,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               >
                 <div className="relative z-10">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 bg-white/20 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/20">
+                    <div className="w-10 h-10 bg-surface-2/20 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/20">
                       <ShieldCheck size={20} className="text-white" />
                     </div>
                     <h4 className="font-black text-sm uppercase tracking-widest leading-none">Duplicates</h4>
@@ -852,12 +852,12 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setShowDuplicateModal(true)}
-                    className="w-full bg-white text-orange-600 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-orange-50 transition-all border-b-2 border-orange-200 active:border-b-0"
+                    className="w-full bg-surface-2 text-orange-600 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-orange-500/10 transition-all border-b-2 border-orange-200 active:border-b-0"
                   >
                     Resolve Now
                   </motion.button>
                 </div>
-                <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
+                <div className="absolute top-0 right-0 w-24 h-24 bg-surface-2/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
               </motion.div>
             )}
           </aside>
@@ -866,11 +866,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
           <div className="flex-1 space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
               <div>
-                <h2 className="text-3xl font-black text-gray-800 flex items-center gap-3">
+                <h2 className="text-3xl font-black text-ink flex items-center gap-3">
                   <Users className="text-wa-teal" size={32} />
                   {selectedGroup ? groups.find(g => g.id === selectedGroup)?.name : 'All Contacts'}
                 </h2>
-                <p className="text-gray-500 mt-1 font-medium italic">
+                <p className="text-mut mt-1 font-medium italic">
                   {selectedGroup ? 'Managing specialized group segment' : 'Manage all your WhatsApp contacts from here'}
                 </p>
               </div>
@@ -889,51 +889,51 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
             {/* Analytics Widget (Premium CRM Feature) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <motion.div variants={itemVariants} className="bg-white/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-gray-100 flex items-center justify-between group">
+              <motion.div variants={itemVariants} className="bg-surface-2/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-line flex items-center justify-between group">
                 <div>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Total Audience</p>
-                  <h3 className="text-3xl font-black text-gray-800 transition-colors group-hover:text-wa-teal">{stats.total}</h3>
+                  <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">Total Audience</p>
+                  <h3 className="text-3xl font-black text-ink transition-colors group-hover:text-wa-teal">{stats.total}</h3>
                 </div>
-                <div className="w-14 h-14 bg-blue-50 text-blue-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+                <div className="w-14 h-14 bg-sky-500/10 text-blue-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
                   <Users size={24} />
                 </div>
               </motion.div>
-              <motion.div variants={itemVariants} className="bg-white/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-gray-100 flex items-center justify-between group">
+              <motion.div variants={itemVariants} className="bg-surface-2/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-line flex items-center justify-between group">
                 <div>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Highly Active</p>
-                  <h3 className="text-3xl font-black text-gray-800 transition-colors group-hover:text-wa-teal">{stats.active}</h3>
+                  <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">Highly Active</p>
+                  <h3 className="text-3xl font-black text-ink transition-colors group-hover:text-wa-teal">{stats.active}</h3>
                 </div>
-                <div className="w-14 h-14 bg-emerald-50 text-emerald-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+                <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
                   <Zap size={24} />
                 </div>
               </motion.div>
-              <motion.div variants={itemVariants} className="bg-white/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-gray-100 flex items-center justify-between group">
+              <motion.div variants={itemVariants} className="bg-surface-2/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-line flex items-center justify-between group">
                 <div>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">New This Week</p>
-                  <h3 className="text-3xl font-black text-gray-800 transition-colors group-hover:text-wa-teal">+{stats.newThisWeek}</h3>
+                  <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">New This Week</p>
+                  <h3 className="text-3xl font-black text-ink transition-colors group-hover:text-wa-teal">+{stats.newThisWeek}</h3>
                 </div>
-                <div className="w-14 h-14 bg-indigo-50 text-indigo-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+                <div className="w-14 h-14 bg-indigo-500/10 text-indigo-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
                   <Search size={24} />
                 </div>
               </motion.div>
             </div>
 
-            <div className="glass-card bg-white/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white overflow-hidden flex flex-col">
-              <div className="px-6 py-4 border-b border-gray-100 flex flex-col md:flex-row justify-between items-center gap-4 relative">
+            <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white overflow-hidden flex flex-col">
+              <div className="px-6 py-4 border-b border-line flex flex-col md:flex-row justify-between items-center gap-4 relative">
                 <div className="relative w-full md:w-80 flex gap-2">
                   <div className="relative flex-1">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={16} />
                     <input
                       type="text"
                       placeholder="Quick search..."
-                      className="w-full pl-10 pr-4 py-2 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-xl outline-none transition-all font-bold text-gray-700 text-sm"
+                      className="w-full pl-10 pr-4 py-2 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-xl outline-none transition-all font-bold text-ink/90 text-sm"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
                   <button
                     onClick={() => setShowFilters(!showFilters)}
-                    className={`p-2 rounded-xl border-2 transition-all flex items-center justify-center ${showFilters || filterTags.length > 0 || minEngagement > 0 ? 'bg-wa-teal border-wa-teal text-white shadow-md' : 'bg-gray-50 border-transparent text-gray-400 hover:bg-gray-100 hover:text-gray-600'}`}
+                    className={`p-2 rounded-xl border-2 transition-all flex items-center justify-center ${showFilters || filterTags.length > 0 || minEngagement > 0 ? 'bg-wa-teal border-wa-teal text-white shadow-md' : 'bg-surface-3 border-transparent text-mut hover:bg-surface-3/60 hover:text-ink/80'}`}
                   >
                     <Filter size={18} />
                   </button>
@@ -946,10 +946,10 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute top-full left-6 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 p-5 z-[50]"
+                      className="absolute top-full left-6 mt-2 w-80 bg-surface-2 rounded-2xl shadow-2xl border border-line p-5 z-[50]"
                     >
                       <div className="mb-4">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Filter by Tags</label>
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2">Filter by Tags</label>
                         <div className="flex flex-wrap gap-2">
                           {availableTags.length > 0 ? availableTags.map(tag => {
                             const tagStr = String(tag);
@@ -957,19 +957,19 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                               <button
                                 key={tagStr}
                                 onClick={() => toggleFilterTag(tagStr)}
-                                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${filterTags.includes(tagStr) ? 'bg-indigo-100 text-indigo-700 border-indigo-200 border' : 'bg-gray-50 text-gray-500 hover:bg-gray-100 border border-transparent'}`}
+                                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${filterTags.includes(tagStr) ? 'bg-indigo-100 text-indigo-700 border-indigo-200 border' : 'bg-surface-3 text-mut hover:bg-surface-3/60 border border-transparent'}`}
                               >
                                 {tagStr}
                               </button>
                             );
                           }) : (
-                            <span className="text-xs text-gray-400 italic font-medium">No tags available yet</span>
+                            <span className="text-xs text-mut italic font-medium">No tags available yet</span>
                           )}
                         </div>
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 flex justify-between">
+                        <label className="text-[10px] font-black text-mut uppercase tracking-widest block mb-2 flex justify-between">
                           <span>Min. Engagement Score</span>
                           <span className="text-wa-teal">{minEngagement}</span>
                         </label>
@@ -986,7 +986,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       {(filterTags.length > 0 || minEngagement > 0) && (
                         <button
                           onClick={() => { setFilterTags([]); setMinEngagement(0); }}
-                          className="w-full mt-4 py-2 text-xs font-bold text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          className="w-full mt-4 py-2 text-xs font-bold text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
                         >
                           Clear Filters
                         </button>
@@ -995,7 +995,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   )}
                 </AnimatePresence>
 
-                <div className="flex items-center gap-4 text-[10px] font-black text-gray-400 uppercase tracking-widest bg-gray-50 px-4 py-2 rounded-xl">
+                <div className="flex items-center gap-4 text-[10px] font-black text-mut uppercase tracking-widest bg-surface-3 px-4 py-2 rounded-xl">
                   <span>Total: <span className="text-wa-teal text-sm">{sortedAndFilteredContacts.length}</span></span>
                 </div>
               </div>
@@ -1040,20 +1040,20 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 </AnimatePresence>
 
                 <table className="w-full border-separate border-spacing-0">
-                  <thead className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm">
-                    <tr className="bg-gray-50/50 text-left border-b border-gray-100">
+                  <thead className="sticky top-0 z-10 bg-surface-2/95 backdrop-blur-sm">
+                    <tr className="bg-surface-3/50 text-left border-b border-line">
                       <th className="px-6 py-4 w-12">
                         <div className="flex items-center justify-center">
                           <input
                             type="checkbox"
-                            className="w-4 h-4 rounded-md border-2 border-gray-200 text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
+                            className="w-4 h-4 rounded-md border-2 border-line text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
                             checked={selectedContacts.length === paginatedContacts.length && paginatedContacts.length > 0}
                             onChange={handleSelectAll}
                           />
                         </div>
                       </th>
                       <th
-                        className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors"
+                        className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors"
                         onClick={() => toggleSort('name')}
                       >
                         <div className="flex items-center gap-2">
@@ -1064,7 +1064,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         </div>
                       </th>
                        <th
-                        className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors"
+                        className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors"
                         onClick={() => toggleSort('phone')}
                       >
                         <div className="flex items-center gap-2">
@@ -1074,12 +1074,12 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                           )}
                         </div>
                       </th>
-                      <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Funnel Stage</th>
-                      <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">LTV / Revenue</th>
-                      <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Status</th>
+                      <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em]">Funnel Stage</th>
+                      <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em]">LTV / Revenue</th>
+                      <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em]">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-line/60">
                     <AnimatePresence mode="popLayout">
                       {paginatedContacts.length === 0 ? (
                         <motion.tr
@@ -1089,10 +1089,10 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         >
                           <td colSpan={4} className="px-8 py-20 text-center">
                             <div className="flex flex-col items-center gap-4 group">
-                              <div className="p-6 bg-gray-50 rounded-full text-gray-300">
+                              <div className="p-6 bg-surface-3 rounded-full text-mut/70">
                                 <Search size={48} />
                               </div>
-                              <p className="text-gray-400 font-bold">No contacts found!</p>
+                              <p className="text-mut font-bold">No contacts found!</p>
                             </div>
                           </td>
                         </motion.tr>
@@ -1102,14 +1102,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                           return (
                             <tr
                               key={contact.id}
-                              className={`hover:bg-emerald-50/20 transition-all duration-200 group ${isSelected ? 'bg-emerald-50/50' : ''} z-10`}
+                              className={`hover:bg-emerald-500/20 transition-all duration-200 group ${isSelected ? 'bg-emerald-500/50' : ''} z-10`}
                             >
                               <td className="px-6 py-4">
                                 <div className="flex items-center gap-3">
                                   <div className="flex items-center justify-center pl-2">
                                     <input
                                       type="checkbox"
-                                      className="w-4 h-4 rounded-md border-2 border-gray-200 text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
+                                      className="w-4 h-4 rounded-md border-2 border-line text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
                                       checked={isSelected}
                                       onChange={(e) => {
                                         e.stopPropagation();
@@ -1137,7 +1137,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                       <input
                                         type="text"
                                         autoFocus
-                                        className="font-black text-gray-800 text-sm bg-white border-2 border-wa-teal/50 rounded-md px-2 py-0.5 outline-none w-32 shadow-sm"
+                                        className="font-black text-ink text-sm bg-surface-2 border-2 border-wa-teal/50 rounded-md px-2 py-0.5 outline-none w-32 shadow-sm"
                                         value={editingName}
                                         onChange={(e) => setEditingName(e.target.value)}
                                         onBlur={() => updateContactName(contact.id)}
@@ -1154,7 +1154,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                           setEditingName(contact.name);
                                           setEditingContactId(contact.id);
                                         }}
-                                        className="font-black text-gray-800 text-sm group-hover:text-wa-teal transition-colors flex items-center gap-2 leading-none"
+                                        className="font-black text-ink text-sm group-hover:text-wa-teal transition-colors flex items-center gap-2 leading-none"
                                       >
                                         {contact.name || 'Unknown'}
                                         {isSelected && <CheckCircle2 size={12} className="text-wa-teal" />}
@@ -1162,14 +1162,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                     )}
                                     <div className="flex flex-wrap gap-1 mt-1">
                                       {String(contact.groupNames || '').split(',').filter(Boolean).length > 0 ? String(contact.groupNames).split(',').map((gn, idx) => (
-                                        <span key={idx} className="text-[8px] font-black bg-indigo-50/50 text-indigo-500 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-indigo-100/30">
+                                        <span key={idx} className="text-[8px] font-black bg-indigo-500/50 text-indigo-500 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-indigo-100/30">
                                           {gn}
                                         </span>
                                       )) : (
-                                        <span className="text-[8px] font-bold text-gray-300 italic">No Group</span>
+                                        <span className="text-[8px] font-bold text-mut/70 italic">No Group</span>
                                       )}
                                       {contact.tags && contact.tags.map((tag, idx) => (
-                                        <span key={'tag-' + idx} className="text-[8px] font-black bg-fuchsia-50/50 text-fuchsia-600 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-fuchsia-100/30">
+                                        <span key={'tag-' + idx} className="text-[8px] font-black bg-fuchsia-500/50 text-fuchsia-600 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-fuchsia-100/30">
                                           #{tag}
                                         </span>
                                       ))}
@@ -1182,7 +1182,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                 setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
                               }}>
                                 <div className="flex flex-col gap-1">
-                                  <div className="flex items-center gap-2 font-bold text-gray-600 text-xs">
+                                  <div className="flex items-center gap-2 font-bold text-ink/80 text-xs">
                                     <Phone size={12} className="text-wa-teal/50" />
                                     {contact.phone}
                                   </div>
@@ -1190,7 +1190,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                     <div className="flex items-center gap-1 mt-1" title={`Engagement Score: ${contact.engagementScore}`}>
                                       <div className="flex gap-0.5">
                                         {[...Array(5)].map((_, i) => (
-                                          <div key={i} className={`w-1 h-3 rounded-full ${i < Math.min(5, Math.ceil(contact.engagementScore! / 20)) ? 'bg-amber-400' : 'bg-gray-200'}`} />
+                                          <div key={i} className={`w-1 h-3 rounded-full ${i < Math.min(5, Math.ceil(contact.engagementScore! / 20)) ? 'bg-amber-400' : 'bg-surface-3/40'}`} />
                                         ))}
                                       </div>
                                       <span className="text-[8px] font-black text-amber-500">{contact.engagementScore}</span>
@@ -1200,22 +1200,22 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                               </td>
                               <td className="px-6 py-4">
                                 <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
-                                  contact.lifecycleStage === 'customer' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' :
-                                  contact.lifecycleStage === 'prospect' ? 'bg-blue-50 text-blue-600 border border-blue-100' :
+                                  contact.lifecycleStage === 'customer' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-100' :
+                                  contact.lifecycleStage === 'prospect' ? 'bg-sky-500/10 text-blue-600 border border-blue-100' :
                                   contact.lifecycleStage === 'vip' ? 'bg-purple-600 text-white border border-purple-700 shadow-sm' :
-                                  'bg-gray-50 text-gray-400 border border-gray-100'
+                                  'bg-surface-3 text-mut border border-line'
                                 }`}>
                                   {contact.lifecycleStage || 'Lead'}
                                 </span>
                               </td>
                               <td className="px-6 py-4">
                                 <div className="flex flex-col">
-                                  <span className="text-sm font-black text-gray-900 leading-none">৳{contact.lifetimeValue || 0}</span>
-                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mt-1">LTV</span>
+                                  <span className="text-sm font-black text-ink leading-none">৳{contact.lifetimeValue || 0}</span>
+                                  <span className="text-[9px] font-bold text-mut uppercase tracking-widest mt-1">LTV</span>
                                 </div>
                               </td>
                               <td className="px-6 py-4">
-                                <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${contact.status === 'active' ? 'bg-emerald-100/50 text-wa-teal border border-emerald-200/50' : 'bg-gray-100 text-gray-400'}`}>
+                                <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${contact.status === 'active' ? 'bg-emerald-100/50 text-wa-teal border border-emerald-200/50' : 'bg-surface-3/60 text-mut'}`}>
                                   <ShieldCheck size={10} /> {contact.status}
                                 </span>
                               </td>
@@ -1229,15 +1229,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               </div>
 
               {/* Pagination Footer */}
-              <div className="px-8 py-4 bg-gray-50/50 border-t border-gray-100 flex items-center justify-between">
-                <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+              <div className="px-8 py-4 bg-surface-3/50 border-t border-line flex items-center justify-between">
+                <div className="text-[10px] font-black text-mut uppercase tracking-widest">
                   Page <span className="text-wa-teal">{currentPage}</span> of <span className="text-wa-teal">{totalPages || 1}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     disabled={currentPage === 1}
                     onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                    className="px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-30 disabled:cursor-not-allowed hover:bg-white border border-transparent hover:border-gray-200 text-gray-500"
+                    className="px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-30 disabled:cursor-not-allowed hover:bg-surface-2 border border-transparent hover:border-line text-mut"
                   >
                     Previous
                   </button>
@@ -1246,7 +1246,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       <button
                         key={i}
                         onClick={() => setCurrentPage(i + 1)}
-                        className={`w-8 h-8 rounded-xl font-black text-[10px] transition-all ${currentPage === i + 1 ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-gray-400 hover:bg-white hover:text-wa-teal'}`}
+                        className={`w-8 h-8 rounded-xl font-black text-[10px] transition-all ${currentPage === i + 1 ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-mut hover:bg-surface-2 hover:text-wa-teal'}`}
                       >
                         {i + 1}
                       </button>
@@ -1255,7 +1255,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   <button
                     disabled={currentPage === totalPages || totalPages === 0}
                     onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                    className="px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-30 disabled:cursor-not-allowed hover:bg-white border border-transparent hover:border-gray-200 text-gray-500"
+                    className="px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-30 disabled:cursor-not-allowed hover:bg-surface-2 border border-transparent hover:border-line text-mut"
                   >
                     Next
                   </button>
@@ -1294,14 +1294,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 {/* Quick Group Assign Dropdown */}
                 <div className="relative group/dropdown">
                   <button
-                    className="flex items-center gap-2 px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all"
+                    className="flex items-center gap-2 px-5 py-2.5 bg-surface-2/10 hover:bg-surface-2/20 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all"
                   >
                     <Users size={14} /> Assign
                   </button>
                   {/* Dropdown Container with Hover Bridge */}
                   <div className="absolute bottom-full right-0 pb-3 opacity-0 translate-y-2 pointer-events-none group-hover/dropdown:opacity-100 group-hover/dropdown:translate-y-0 group-hover/dropdown:pointer-events-auto transition-all duration-300 ease-out z-[200]">
                     <div className="bg-gray-800 rounded-2xl shadow-2xl border border-white/10 py-2 min-w-[180px] overflow-hidden">
-                      <p className="px-4 py-2 text-[8px] font-black text-gray-500 uppercase tracking-widest border-b border-white/5 mb-1 flex items-center gap-2">
+                      <p className="px-4 py-2 text-[8px] font-black text-mut uppercase tracking-widest border-b border-white/5 mb-1 flex items-center gap-2">
                         <Users size={10} /> Target Group
                       </p>
                       <div className="max-h-[200px] overflow-y-auto custom-scrollbar">
@@ -1316,7 +1316,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                           </button>
                         ))}
                         {groups.length === 0 && (
-                          <p className="px-5 py-3 text-[8px] text-gray-500 italic font-bold">No groups found</p>
+                          <p className="px-5 py-3 text-[8px] text-mut italic font-bold">No groups found</p>
                         )}
                       </div>
                     </div>
@@ -1352,15 +1352,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden border border-white"
+              className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden border border-white"
             >
-              <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-wa-teal/5 to-white">
+              <div className="p-8 border-b border-line flex justify-between items-center bg-gradient-to-r from-wa-teal/5 to-white">
                 <div>
-                  <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
+                  <h3 className="text-2xl font-black text-ink flex items-center gap-3">
                     <Users className="text-wa-teal" size={24} />
                     Manage Group: <span className="text-wa-teal">{groups.find(g => g.id === managingGroupId)?.name}</span>
                   </h3>
-                  <p className="text-xs text-gray-500 font-bold mt-1 uppercase tracking-widest">Select members from All Contacts</p>
+                  <p className="text-xs text-mut font-bold mt-1 uppercase tracking-widest">Select members from All Contacts</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button
@@ -1374,7 +1374,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   </button>
                   <button
                     onClick={() => setShowManageGroupModal(false)}
-                    className="p-3 hover:bg-gray-50 rounded-2xl text-gray-400 transition-all"
+                    className="p-3 hover:bg-surface-3 rounded-2xl text-mut transition-all"
                   >
                     <X size={24} />
                   </button>
@@ -1383,11 +1383,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
               <div className="p-8 flex-1 overflow-y-auto custom-scrollbar">
                 <div className="relative mb-6">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={18} />
                   <input
                     type="text"
                     placeholder="Search all contacts..."
-                    className="w-full pl-12 pr-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700 text-sm"
+                    className="w-full pl-12 pr-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90 text-sm"
                     value={groupManageSearch}
                     onChange={(e) => setGroupManageSearch(e.target.value)}
                   />
@@ -1408,15 +1408,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                               setSelectedContactsForGroup(prev => [...prev, contact.id]);
                             }
                           }}
-                          className={`flex items-center justify-between p-4 rounded-2xl border-2 cursor-pointer transition-all ${isSelected ? 'border-wa-teal bg-wa-teal/5' : 'border-gray-50 hover:border-gray-100'}`}
+                          className={`flex items-center justify-between p-4 rounded-2xl border-2 cursor-pointer transition-all ${isSelected ? 'border-wa-teal bg-wa-teal/5' : 'border-gray-50 hover:border-line'}`}
                         >
                           <div className="flex items-center gap-4">
-                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-xs ${isSelected ? 'bg-wa-teal' : 'bg-gray-200'}`}>
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-xs ${isSelected ? 'bg-wa-teal' : 'bg-surface-3/40'}`}>
                               {contact.name.charAt(0)}
                             </div>
                             <div>
-                              <p className="font-bold text-gray-800 text-sm">{contact.name}</p>
-                              <p className="text-[10px] text-gray-400 font-bold">{contact.phone}</p>
+                              <p className="font-bold text-ink text-sm">{contact.name}</p>
+                              <p className="text-[10px] text-mut font-bold">{contact.phone}</p>
                               {String(contact.groupNames || '').split(',').filter(Boolean).length > 0 && (
                                 <p className="text-[8px] text-indigo-400/60 font-medium uppercase tracking-tighter mt-0.5 leading-none">
                                   Existing: {String(contact.groupNames).split(',').join(' • ')}
@@ -1424,7 +1424,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                               )}
                             </div>
                           </div>
-                          <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-wa-teal border-wa-teal' : 'border-gray-200'}`}>
+                          <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-wa-teal border-wa-teal' : 'border-line'}`}>
                             {isSelected && <CheckCircle2 size={14} className="text-white" />}
                           </div>
                         </div>
@@ -1433,10 +1433,10 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 </div>
               </div>
 
-              <div className="p-8 border-t border-gray-100 bg-gray-50 flex gap-4">
+              <div className="p-8 border-t border-line bg-surface-3 flex gap-4">
                 <button
                   onClick={() => setShowManageGroupModal(false)}
-                  className="flex-1 py-4 border-2 border-gray-200 rounded-2xl font-black text-gray-400 hover:bg-white transition-all uppercase tracking-widest text-[10px]"
+                  className="flex-1 py-4 border-2 border-line rounded-2xl font-black text-mut hover:bg-surface-2 transition-all uppercase tracking-widest text-[10px]"
                 >
                   Cancel
                 </button>
@@ -1467,36 +1467,36 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white"
+              className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white"
             >
-              <div className="p-10 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-wa-teal/5 to-white">
-                <h3 className="text-3xl font-black text-gray-800 flex items-center gap-3">
+              <div className="p-10 border-b border-line flex justify-between items-center bg-gradient-to-r from-wa-teal/5 to-white">
+                <h3 className="text-3xl font-black text-ink flex items-center gap-3">
                   <UserPlus className="text-wa-teal" size={32} /> Single Add
                 </h3>
-                <button onClick={() => setShowModal(false)} className="p-3 hover:bg-gray-50 rounded-2xl text-gray-400">
+                <button onClick={() => setShowModal(false)} className="p-3 hover:bg-surface-3 rounded-2xl text-mut">
                   <X size={24} />
                 </button>
               </div>
               <form onSubmit={addContact} className="p-10 space-y-6">
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Full Name</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Full Name</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Rahim Khan"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={newContact.name}
                       onChange={(e) => setNewContact({ ...newContact, name: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Phone Number</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Phone Number</label>
                     <input
                       type="text"
                       required
                       placeholder="017xxxxxxxx"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={newContact.phone}
                       onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
                     />
@@ -1505,21 +1505,21 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">City</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">City</label>
                     <input
                       type="text"
                       placeholder="e.g. Dhaka"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={newContact.city || ''}
                       onChange={(e) => setNewContact({ ...newContact, city: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Company</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Company</label>
                     <input
                       type="text"
                       placeholder="e.g. Acme Corp"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={newContact.companyName || ''}
                       onChange={(e) => setNewContact({ ...newContact, companyName: e.target.value })}
                     />
@@ -1528,21 +1528,21 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
                 <div className="grid grid-cols-1 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Email Address</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Email Address</label>
                     <input
                       type="email"
                       placeholder="rahim@example.com"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={newContact.email || ''}
                       onChange={(e) => setNewContact({ ...newContact, email: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Full Address</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Full Address</label>
                     <input
                       type="text"
                       placeholder="123 Street, Area"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={newContact.address || ''}
                       onChange={(e) => setNewContact({ ...newContact, address: e.target.value })}
                     />
@@ -1575,30 +1575,30 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-white"
+              className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-white"
             >
-              <div className="p-10 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-indigo-50 to-white">
+              <div className="p-10 border-b border-line flex justify-between items-center bg-gradient-to-r from-indigo-50 to-white">
                 <div>
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white">
                       <Upload size={20} />
                     </div>
-                    <h3 className="text-3xl font-black text-gray-800">Bulk Import Wizard</h3>
+                    <h3 className="text-3xl font-black text-ink">Bulk Import Wizard</h3>
                   </div>
                   <div className="flex items-center gap-2 mt-3 overflow-hidden">
                     {[1, 2, 3].map(step => (
                       <div key={step} className="flex items-center gap-2">
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black ${importStep >= step ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-400'}`}>
+                        <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black ${importStep >= step ? 'bg-indigo-600 text-white' : 'bg-surface-3/60 text-mut'}`}>
                           {step}
                         </div>
-                        {step < 3 && <div className={`w-8 h-0.5 ${importStep > step ? 'bg-indigo-600' : 'bg-gray-100'}`}></div>}
+                        {step < 3 && <div className={`w-8 h-0.5 ${importStep > step ? 'bg-indigo-600' : 'bg-surface-3/60'}`}></div>}
                       </div>
                     ))}
                   </div>
                 </div>
                 <button
                   onClick={() => !isImporting && setShowImportModal(false)}
-                  className="p-3 hover:bg-white rounded-2xl text-gray-400 hover:text-gray-800 transition-all shadow-sm"
+                  className="p-3 hover:bg-surface-2 rounded-2xl text-mut hover:text-ink transition-all shadow-sm"
                 >
                   <X size={24} />
                 </button>
@@ -1607,16 +1607,16 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               <div className="p-10 flex-1 overflow-y-auto custom-scrollbar">
                 {importStep === 1 && (
                   <div className="space-y-8">
-                    <div className="flex bg-gray-50 p-2 rounded-2xl">
+                    <div className="flex bg-surface-3 p-2 rounded-2xl">
                       <button
                         onClick={() => setImportMethod('text')}
-                        className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${importMethod === 'text' ? 'bg-white text-indigo-600 shadow-md' : 'text-gray-400'}`}
+                        className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${importMethod === 'text' ? 'bg-surface-2 text-indigo-600 shadow-md' : 'text-mut'}`}
                       >
                         Smart Paste
                       </button>
                       <button
                         onClick={() => setImportMethod('file')}
-                        className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${importMethod === 'file' ? 'bg-white text-indigo-600 shadow-md' : 'text-gray-400'}`}
+                        className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${importMethod === 'file' ? 'bg-surface-2 text-indigo-600 shadow-md' : 'text-mut'}`}
                       >
                         Upload File
                       </button>
@@ -1624,20 +1624,20 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
                     {importMethod === 'text' ? (
                       <div className="space-y-4">
-                        <div className="p-6 rounded-[2rem] bg-indigo-50/30 border border-indigo-100">
+                        <div className="p-6 rounded-[2rem] bg-indigo-500/30 border border-indigo-100">
                           <p className="text-xs text-indigo-600 font-bold leading-relaxed">
                             <Zap size={14} className="inline mr-1 mb-1" />
                             <b>Smart Logic:</b> আপনি নাম এবং নাম্বার যেকোনো ভাবে দিতে পারেন (যেমন: <code>Name, Number, Name, Number</code> অথবা শুধু <code>Number</code>)। আমাদের প্রো-পার্সার অটোমেটিক্যালি সেগুলোকে জোড়া লাগিয়ে নিবে।
                           </p>
                         </div>
                         <div className="flex justify-between items-center ml-1">
-                          <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                          <label className="block text-[10px] font-black text-mut uppercase tracking-widest">
                             Smart Input Data
                           </label>
                           <span className="text-[10px] font-black text-wa-teal uppercase bg-wa-teal/10 px-2 py-0.5 rounded-md">Pro Parser</span>
                         </div>
                         <textarea
-                          className="w-full h-32 p-6 bg-gray-50 border-2 border-transparent focus:border-indigo-500/20 focus:bg-white rounded-3xl outline-none transition-all font-bold text-gray-700 text-sm resize-none"
+                          className="w-full h-32 p-6 bg-surface-3 border-2 border-transparent focus:border-indigo-500/20 focus:bg-surface-2 rounded-3xl outline-none transition-all font-bold text-ink/90 text-sm resize-none"
                           placeholder="e.g. Rahim, 01700..., Karim, 01800..., 01900..."
                           value={manualList}
                           onChange={(e) => setManualList(e.target.value)}
@@ -1645,7 +1645,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       </div>
                     ) : (
                       <div className="flex flex-col gap-4">
-                        <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Select CSV or Excel File</label>
+                        <label className="block text-[10px] font-black text-mut uppercase tracking-widest ml-1">Select CSV or Excel File</label>
                         <div className="relative group">
                           <input
                             type="file"
@@ -1653,19 +1653,19 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             onChange={handleFileChange}
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                           />
-                          <div className="w-full py-12 border-2 border-dashed border-gray-200 rounded-[2rem] bg-gray-50 flex flex-col items-center justify-center gap-4 group-hover:bg-indigo-50 group-hover:border-indigo-200 transition-all">
-                            <div className="w-16 h-16 bg-white rounded-2xl shadow-sm flex items-center justify-center text-indigo-600">
+                          <div className="w-full py-12 border-2 border-dashed border-line rounded-[2rem] bg-surface-3 flex flex-col items-center justify-center gap-4 group-hover:bg-indigo-500/10 group-hover:border-indigo-200 transition-all">
+                            <div className="w-16 h-16 bg-surface-2 rounded-2xl shadow-sm flex items-center justify-center text-indigo-600">
                               <FileText size={32} />
                             </div>
                             <div className="text-center">
-                              <p className="font-black text-gray-800 text-sm">Click to browse or drag & drop</p>
-                              <p className="text-[10px] text-gray-400 font-bold uppercase mt-1 tracking-widest">Supports .xlsx, .csv, .xls</p>
+                              <p className="font-black text-ink text-sm">Click to browse or drag & drop</p>
+                              <p className="text-[10px] text-mut font-bold uppercase mt-1 tracking-widest">Supports .xlsx, .csv, .xls</p>
                             </div>
                           </div>
                         </div>
                         <button
                           onClick={downloadSampleFile}
-                          className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-indigo-100 text-indigo-600 font-bold text-xs hover:bg-indigo-50 transition-all"
+                          className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-indigo-100 text-indigo-600 font-bold text-xs hover:bg-indigo-500/10 transition-all"
                         >
                           <Upload size={14} className="rotate-180" />
                           Download Sample CSV/Excel
@@ -1674,14 +1674,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     )}
 
                     {manualList.trim() && (
-                      <div className="bg-gray-50/50 rounded-3xl p-6 border border-dashed border-gray-200">
-                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                      <div className="bg-surface-3/50 rounded-3xl p-6 border border-dashed border-line">
+                        <h4 className="text-[10px] font-black text-mut uppercase tracking-widest mb-4 flex items-center gap-2">
                           <ShieldCheck size={14} className="text-emerald-500" /> Parsed Preview ({parseSmartContacts(manualList).length})
                         </h4>
                         <div className="max-h-32 overflow-y-auto custom-scrollbar space-y-2">
                           {parseSmartContacts(manualList).map((c, i) => (
-                            <div key={i} className="flex justify-between items-center bg-white p-2 px-4 rounded-xl border border-gray-100">
-                              <span className="text-xs font-bold text-gray-700 truncate max-w-[120px]">{c.name}</span>
+                            <div key={i} className="flex justify-between items-center bg-surface-2 p-2 px-4 rounded-xl border border-line">
+                              <span className="text-xs font-bold text-ink/90 truncate max-w-[120px]">{c.name}</span>
                               <span className="text-[10px] text-wa-teal font-black">{c.number}</span>
                             </div>
                           ))}
@@ -1702,11 +1702,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 {importStep === 2 && (
                   <div className="space-y-8 text-center">
                     <div className="p-8 bg-wa-teal/5 rounded-[2rem] border border-wa-teal/10">
-                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-6">Assign to a Group (Optional)</h4>
+                      <h4 className="text-[10px] font-black text-mut uppercase tracking-widest mb-6">Assign to a Group (Optional)</h4>
                       <div className="grid grid-cols-2 gap-3">
                         <button
                           onClick={() => setImportGroupId('')}
-                          className={`px-4 py-3 rounded-2xl border-2 font-bold text-xs transition-all ${importGroupId === '' ? 'border-wa-teal bg-wa-teal text-white' : 'border-gray-100 text-gray-500 hover:border-wa-teal/30'}`}
+                          className={`px-4 py-3 rounded-2xl border-2 font-bold text-xs transition-all ${importGroupId === '' ? 'border-wa-teal bg-wa-teal text-white' : 'border-line text-mut hover:border-wa-teal/30'}`}
                         >
                           None (Individual)
                         </button>
@@ -1714,7 +1714,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                           <button
                             key={group.id}
                             onClick={() => setImportGroupId(group.id)}
-                            className={`px-4 py-3 rounded-2xl border-2 font-bold text-xs transition-all truncate ${importGroupId === group.id ? 'border-wa-teal bg-wa-teal text-white' : 'border-gray-100 text-gray-500 hover:border-wa-teal/30'}`}
+                            className={`px-4 py-3 rounded-2xl border-2 font-bold text-xs transition-all truncate ${importGroupId === group.id ? 'border-wa-teal bg-wa-teal text-white' : 'border-line text-mut hover:border-wa-teal/30'}`}
                           >
                             {group.name}
                           </button>
@@ -1725,7 +1725,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     <div className="flex gap-4 pt-4">
                       <button
                         onClick={() => setImportStep(1)}
-                        className="flex-1 py-5 border-2 border-gray-100 rounded-2xl font-black text-gray-400 hover:bg-gray-50 transition-all uppercase tracking-widest text-xs"
+                        className="flex-1 py-5 border-2 border-line rounded-2xl font-black text-mut hover:bg-surface-3 transition-all uppercase tracking-widest text-xs"
                       >
                         Back
                       </button>
@@ -1745,18 +1745,18 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       <CheckCircle2 size={40} />
                     </div>
                     <div>
-                      <h3 className="text-2xl font-black text-gray-800">Ready to Import</h3>
-                      <p className="text-gray-500 font-medium italic mt-2">You are about to add {parseSmartContacts(manualList).length} contacts.</p>
+                      <h3 className="text-2xl font-black text-ink">Ready to Import</h3>
+                      <p className="text-mut font-medium italic mt-2">You are about to add {parseSmartContacts(manualList).length} contacts.</p>
                     </div>
 
-                    <div className="bg-gray-50 p-6 rounded-3xl flex justify-around items-center">
+                    <div className="bg-surface-3 p-6 rounded-3xl flex justify-around items-center">
                       <div className="text-center">
-                        <p className="text-[10px] font-black text-gray-400 uppercase mb-1">Method</p>
+                        <p className="text-[10px] font-black text-mut uppercase mb-1">Method</p>
                         <p className="font-bold text-indigo-600 uppercase text-xs">Smart Parser</p>
                       </div>
-                      <div className="w-[1px] h-8 bg-gray-200"></div>
+                      <div className="w-[1px] h-8 bg-surface-3/40"></div>
                       <div className="text-center">
-                        <p className="text-[10px] font-black text-gray-400 uppercase mb-1">Target Group</p>
+                        <p className="text-[10px] font-black text-mut uppercase mb-1">Target Group</p>
                         <p className="font-bold text-wa-teal uppercase text-xs">
                           {importGroupId ? groups.find(g => g.id === importGroupId)?.name : 'None'}
                         </p>
@@ -1764,13 +1764,13 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     </div>
 
                     {importError && (
-                      <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-2xl p-4">{importError}</p>
+                      <p role="alert" className="text-sm text-rose-600 bg-rose-500/10 border border-rose-100 rounded-2xl p-4">{importError}</p>
                     )}
                     <div className="flex gap-4 pt-4">
                       <button
                         onClick={() => setImportStep(2)}
                         disabled={isImporting}
-                        className="flex-1 py-5 border-2 border-gray-100 rounded-2xl font-black text-gray-400 hover:bg-gray-50 transition-all uppercase tracking-widest text-xs"
+                        className="flex-1 py-5 border-2 border-line rounded-2xl font-black text-mut hover:bg-surface-3 transition-all uppercase tracking-widest text-xs"
                       >
                         Back
                       </button>
@@ -1812,7 +1812,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 h-full w-full max-w-3xl bg-white shadow-2xl z-[130] flex flex-col border-l border-white overflow-hidden"
+              className="fixed top-0 right-0 h-full w-full max-w-3xl bg-surface-2 shadow-2xl z-[130] flex flex-col border-l border-white overflow-hidden"
             >
               {isProfileLoading ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-wa-teal">
@@ -1825,7 +1825,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     <div className="p-8 bg-gradient-to-br from-wa-teal/10 to-emerald-50 relative shrink-0">
                       <button
                         onClick={() => setActiveProfileId(null)}
-                        className="absolute top-6 right-6 p-2 bg-white/50 hover:bg-white text-gray-500 rounded-xl transition-all shadow-sm"
+                        className="absolute top-6 right-6 p-2 bg-surface-2/50 hover:bg-surface-2 text-mut rounded-xl transition-all shadow-sm"
                       >
                         <X size={20} />
                       </button>
@@ -1836,24 +1836,24 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         >
                           {profileData.contact.name ? profileData.contact.name.charAt(0) : '?'}
                         </div>
-                        <h3 className="text-2xl font-black text-gray-800">{profileData.contact.name}</h3>
-                        <p className="text-wa-teal font-bold flex items-center justify-center gap-2 mt-1 bg-white px-3 py-1 rounded-full shadow-sm text-sm border border-emerald-100">
+                        <h3 className="text-2xl font-black text-ink">{profileData.contact.name}</h3>
+                        <p className="text-wa-teal font-bold flex items-center justify-center gap-2 mt-1 bg-surface-2 px-3 py-1 rounded-full shadow-sm text-sm border border-emerald-100">
                           <Phone size={14} /> {profileData.contact.number}
                         </p>
 
                         <div className="flex flex-col items-center justify-center gap-2 mt-4">
                           <div className="flex flex-wrap items-center justify-center gap-2">
                             {String(profileData.contact.groupNames || '').split(',').filter(Boolean).length > 0 ? String(profileData.contact.groupNames).split(',').map((gn: string, idx: number) => (
-                              <span key={idx} className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-indigo-100 shadow-sm">
+                              <span key={idx} className="bg-indigo-500/10 text-indigo-600 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-indigo-100 shadow-sm">
                                 <Users size={10} className="inline mr-1 mb-0.5" /> {gn}
                               </span>
                             )) : (
-                              <span className="bg-gray-100 text-gray-400 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-gray-200">No Groups</span>
+                              <span className="bg-surface-3/60 text-mut px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-line">No Groups</span>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
                             {profileData.contact.tags && toTagList(profileData.contact.tags).map((tag: string, idx: number) => (
-                              <span key={idx} className="bg-fuchsia-50 text-fuchsia-600 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-fuchsia-100 shadow-sm flex items-center gap-1 group">
+                              <span key={idx} className="bg-fuchsia-500/10 text-fuchsia-600 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border border-fuchsia-100 shadow-sm flex items-center gap-1 group">
                                 #{tag}
                                 <button
                                   onClick={async () => {
@@ -1882,7 +1882,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                               <input
                                 type="text"
                                 placeholder="+ Add Tag"
-                                className="text-[10px] font-black uppercase tracking-widest px-3 py-1 bg-white border border-dashed border-gray-300 rounded-lg outline-none w-24 focus:w-32 focus:border-wa-teal focus:ring-2 focus:ring-wa-teal/20 transition-all placeholder:text-gray-400"
+                                className="text-[10px] font-black uppercase tracking-widest px-3 py-1 bg-surface-2 border border-dashed border-line/70 rounded-lg outline-none w-24 focus:w-32 focus:border-wa-teal focus:ring-2 focus:ring-wa-teal/20 transition-all placeholder:text-mut"
                                 onKeyDown={async (e) => {
                                   if (e.key === 'Enter') {
                                     const inputField = e.currentTarget;
@@ -1914,11 +1914,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             </div>
                           </div>
                           {profileData.contact.engagement_score !== undefined && (
-                            <div className="mt-2 bg-white/50 px-4 py-2 rounded-xl flex items-center gap-3">
-                              <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Engagement</span>
+                            <div className="mt-2 bg-surface-2/50 px-4 py-2 rounded-xl flex items-center gap-3">
+                              <span className="text-[10px] font-black text-mut uppercase tracking-widest">Engagement</span>
                               <div className="flex gap-1" title={`${profileData.contact.engagement_score}`}>
                                 {[...Array(5)].map((_, i) => (
-                                  <div key={i} className={`w-2 h-4 rounded-full ${i < Math.min(5, Math.ceil(profileData.contact.engagement_score / 20)) ? 'bg-amber-400' : 'bg-gray-300'}`} />
+                                  <div key={i} className={`w-2 h-4 rounded-full ${i < Math.min(5, Math.ceil(profileData.contact.engagement_score / 20)) ? 'bg-amber-400' : 'bg-surface-3/30'}`} />
                                 ))}
                               </div>
                               <span className="text-sm font-black text-amber-500">{profileData.contact.engagement_score}</span>
@@ -1927,12 +1927,12 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         </div>
                       </div>
 
-                    <div className="flex px-8 py-4 bg-white border-b border-gray-100 sticky top-0 z-20">
+                    <div className="flex px-8 py-4 bg-surface-2 border-b border-line sticky top-0 z-20">
                       {(['overview', 'finance', 'messages'] as const).map(tab => (
                         <button
                           key={tab}
                           onClick={() => setActiveProfileTab(tab)}
-                          className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest transition-all relative ${activeProfileTab === tab ? 'text-wa-teal' : 'text-gray-400 hover:text-gray-600'}`}
+                          className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest transition-all relative ${activeProfileTab === tab ? 'text-wa-teal' : 'text-mut hover:text-ink/80'}`}
                         >
                           {tab}
                           {activeProfileTab === tab && (
@@ -1942,7 +1942,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       ))}
                     </div>
 
-                    <div className="flex-1 bg-gray-50/50 p-8">
+                    <div className="flex-1 bg-surface-3/50 p-8">
                       <AnimatePresence mode="wait">
                         {activeProfileTab === 'overview' && (
                           <motion.div
@@ -1958,39 +1958,39 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             )}
 
                             <div className="grid grid-cols-2 gap-4">
-                              <div className="bg-white p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-50/30">
-                                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1">City</p>
-                                <p className="text-sm font-bold text-gray-700">{profileData.contact.city || 'Not Set'}</p>
+                              <div className="bg-surface-2 p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-500/30">
+                                <p className="text-[8px] font-black text-mut uppercase tracking-widest mb-1">City</p>
+                                <p className="text-sm font-bold text-ink/90">{profileData.contact.city || 'Not Set'}</p>
                               </div>
-                              <div className="bg-white p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-50/30">
-                                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1">Company</p>
-                                <p className="text-sm font-bold text-gray-700">{profileData.contact.companyName || profileData.contact.company_name || 'Not Set'}</p>
+                              <div className="bg-surface-2 p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-500/30">
+                                <p className="text-[8px] font-black text-mut uppercase tracking-widest mb-1">Company</p>
+                                <p className="text-sm font-bold text-ink/90">{profileData.contact.companyName || profileData.contact.company_name || 'Not Set'}</p>
                               </div>
-                              <div className="bg-white p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-50/30 col-span-2">
-                                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1">Email</p>
-                                <p className="text-sm font-bold text-gray-700 truncate">{profileData.contact.email || 'Not Set'}</p>
+                              <div className="bg-surface-2 p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-500/30 col-span-2">
+                                <p className="text-[8px] font-black text-mut uppercase tracking-widest mb-1">Email</p>
+                                <p className="text-sm font-bold text-ink/90 truncate">{profileData.contact.email || 'Not Set'}</p>
                               </div>
-                              <div className="bg-white p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-50/30 col-span-2">
-                                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1">Address</p>
-                                <p className="text-sm font-bold text-gray-700">{profileData.contact.address || 'Not Set'}</p>
+                              <div className="bg-surface-2 p-5 rounded-[2rem] border border-emerald-100/50 shadow-sm transition-all hover:bg-emerald-500/30 col-span-2">
+                                <p className="text-[8px] font-black text-mut uppercase tracking-widest mb-1">Address</p>
+                                <p className="text-sm font-bold text-ink/90">{profileData.contact.address || 'Not Set'}</p>
                               </div>
                             </div>
                             
                             {/* Behavioral Pulse (Engagement Star) */}
                             {profileData.contact.engagement_score !== undefined && (
-                              <div className="bg-white p-6 rounded-[2rem] border border-amber-100/50 flex items-center justify-between shadow-sm">
+                              <div className="bg-surface-2 p-6 rounded-[2rem] border border-amber-100/50 flex items-center justify-between shadow-sm">
                                 <div className="flex items-center gap-3">
-                                  <div className="p-3 bg-amber-50 rounded-2xl text-amber-500">
+                                  <div className="p-3 bg-amber-500/10 rounded-2xl text-amber-500">
                                     <Zap size={20} />
                                   </div>
                                   <div>
-                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Engagement Pulse</p>
-                                    <p className="text-sm font-black text-gray-800">High Engagement ({profileData.contact.engagement_score}%)</p>
+                                    <p className="text-[10px] font-black text-mut uppercase tracking-widest">Engagement Pulse</p>
+                                    <p className="text-sm font-black text-ink">High Engagement ({profileData.contact.engagement_score}%)</p>
                                   </div>
                                 </div>
                                 <div className="flex gap-1">
                                   {[...Array(5)].map((_, i) => (
-                                    <div key={i} className={`w-1.5 h-4 rounded-full ${i < Math.min(5, Math.ceil(profileData.contact.engagement_score / 20)) ? 'bg-amber-400' : 'bg-gray-200'}`} />
+                                    <div key={i} className={`w-1.5 h-4 rounded-full ${i < Math.min(5, Math.ceil(profileData.contact.engagement_score / 20)) ? 'bg-amber-400' : 'bg-surface-3/40'}`} />
                                   ))}
                                 </div>
                               </div>
@@ -2014,8 +2014,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             className="space-y-6"
                           >
                             <FinancialSnapshot dna={profileData.financialDNA} />
-                            <div className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm">
-                              <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                            <div className="bg-surface-2 p-6 rounded-[2rem] border border-line shadow-sm">
+                              <h4 className="text-[10px] font-black text-mut uppercase tracking-widest mb-6 flex items-center gap-2">
                                 <FileText size={14} /> Unified Financial Ledger
                               </h4>
                               <div className="max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
@@ -2037,28 +2037,28 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                             initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
                             className="space-y-4"
                           >
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                            <h4 className="text-[10px] font-black text-mut uppercase tracking-widest mb-4 flex items-center gap-2">
                               <MessageSquare size={14} /> Recent Interaction History
                             </h4>
                             {profileData.history && profileData.history.length > 0 ? (
                               profileData.history.map((msg: any) => (
-                                <div key={msg.id} className={`p-4 rounded-2xl relative ${msg.type === 'sent' ? 'bg-wa-teal/10 ml-8 rounded-tr-none border border-wa-teal/20' : 'bg-white mr-8 rounded-tl-none border border-gray-200 shadow-sm'}`}>
+                                <div key={msg.id} className={`p-4 rounded-2xl relative ${msg.type === 'sent' ? 'bg-wa-teal/10 ml-8 rounded-tr-none border border-wa-teal/20' : 'bg-surface-2 mr-8 rounded-tl-none border border-line shadow-sm'}`}>
                                   <div className="flex justify-between items-start mb-2">
-                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                                    <span className="text-[10px] font-black text-mut uppercase tracking-widest">
                                       {new Date(msg.timestamp).toLocaleDateString()}
                                     </span>
                                     {msg.type === 'sent' && (
-                                      <span className={`text-[10px] font-black uppercase ${msg.status === 'read' ? 'text-blue-500' : 'text-gray-400'}`}>
+                                      <span className={`text-[10px] font-black uppercase ${msg.status === 'read' ? 'text-blue-500' : 'text-mut'}`}>
                                         {msg.status}
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-sm font-medium text-gray-700 break-words">{msg.text || (msg.media_path ? '[Media]' : '[Empty]')}</p>
+                                  <p className="text-sm font-medium text-ink/90 break-words">{msg.text || (msg.media_path ? '[Media]' : '[Empty]')}</p>
                                 </div>
                               ))
                             ) : (
-                              <div className="text-center p-12 bg-white rounded-[2rem] border border-dashed border-gray-200">
-                                <p className="text-xs font-black uppercase tracking-widest text-gray-300">No message history</p>
+                              <div className="text-center p-12 bg-surface-2 rounded-[2rem] border border-dashed border-line">
+                                <p className="text-xs font-black uppercase tracking-widest text-mut/70">No message history</p>
                               </div>
                             )}
                           </motion.div>
@@ -2067,13 +2067,13 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                     </div>
                   </div>
 
-                  <div className="p-6 bg-white border-t border-gray-100 flex gap-3 shrink-0">
+                  <div className="p-6 bg-surface-2 border-t border-line flex gap-3 shrink-0">
                     <button
                       onClick={() => {
                         setEditingContact(profileData.contact);
                         setShowEditModal(true);
                       }}
-                      className="flex-1 bg-gray-50 hover:bg-gray-100 text-gray-600 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
+                      className="flex-1 bg-surface-3 hover:bg-surface-3/60 text-ink/80 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
                     >
                       <Edit2 size={14} /> Edit Profile
                     </button>
@@ -2090,7 +2090,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 </div>
               </>
               ) : (
-                <div className="flex-1 flex items-center justify-center text-gray-400 font-bold">Failed to load profile.</div>
+                <div className="flex-1 flex items-center justify-center text-mut font-bold">Failed to load profile.</div>
               )}
             </motion.div>
           </>
@@ -2106,18 +2106,18 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
             exit={{ opacity: 0, scale: 0.9 }}
             transition={{ duration: 0.15 }}
             style={{ top: contextMenu.y, left: contextMenu.x }}
-            className="fixed bg-white rounded-2xl shadow-2xl border border-gray-100 p-2 z-[150] w-52 flex flex-col gap-1 overflow-hidden"
+            className="fixed bg-surface-2 rounded-2xl shadow-2xl border border-line p-2 z-[150] w-52 flex flex-col gap-1 overflow-hidden"
           >
             <button
               onClick={() => {
                 fetchContactProfile(contextMenu.contactId!);
                 setContextMenu({ x: 0, y: 0, contactId: null });
               }}
-              className="w-full text-left px-4 py-2 hover:bg-emerald-50 text-gray-700 hover:text-wa-teal rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+              className="w-full text-left px-4 py-2 hover:bg-emerald-500/10 text-ink/90 hover:text-wa-teal rounded-xl text-sm font-bold transition-all flex items-center gap-2"
             >
               <FileText size={14} /> Quick View
             </button>
-            <div className="h-px bg-gray-100 my-1 mx-2" />
+            <div className="h-px bg-surface-3/60 my-1 mx-2" />
             <button
               onClick={() => {
                 const contact = contacts.find(c => c.id === contextMenu.contactId);
@@ -2127,26 +2127,26 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 }
                 setContextMenu({ x: 0, y: 0, contactId: null });
               }}
-              className="w-full text-left px-4 py-2 hover:bg-gray-50 text-gray-700 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+              className="w-full text-left px-4 py-2 hover:bg-surface-3 text-ink/90 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
             >
               <Edit2 size={14} /> Rename
             </button>
             {selectedGroup && (
               <>
-                <div className="h-px bg-gray-100 my-1 mx-2" />
+                <div className="h-px bg-surface-3/60 my-1 mx-2" />
                 <button
                   onClick={() => {
                     const contact = contacts.find(c => c.id === contextMenu.contactId);
                     if (contact) setRemoveModalContact(contact);
                     setContextMenu({ x: 0, y: 0, contactId: null });
                   }}
-                  className="w-full text-left px-4 py-2 hover:bg-rose-50 text-gray-700 hover:text-rose-500 rounded-xl text-sm font-bold transition-all flex items-center gap-2 group"
+                  className="w-full text-left px-4 py-2 hover:bg-rose-500/10 text-ink/90 hover:text-rose-500 rounded-xl text-sm font-bold transition-all flex items-center gap-2 group"
                 >
-                  <UserMinus size={14} className="group-hover:text-rose-500 text-gray-400" /> Remove from Group
+                  <UserMinus size={14} className="group-hover:text-rose-500 text-mut" /> Remove from Group
                 </button>
               </>
             )}
-            <div className="h-px bg-gray-100 my-1 mx-2" />
+            <div className="h-px bg-surface-3/60 my-1 mx-2" />
             <button
               onClick={async () => {
                 const contact = contacts.find(c => c.id === contextMenu.contactId);
@@ -2160,9 +2160,9 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 }
                 setContextMenu({ x: 0, y: 0, contactId: null });
               }}
-              className="w-full text-left px-4 py-2 hover:bg-red-50 text-gray-700 hover:text-red-500 rounded-xl text-sm font-bold transition-all flex items-center gap-2 group"
+              className="w-full text-left px-4 py-2 hover:bg-red-500/10 text-ink/90 hover:text-red-500 rounded-xl text-sm font-bold transition-all flex items-center gap-2 group"
             >
-              <Trash2 size={14} className="group-hover:text-red-500 text-gray-400" /> Delete
+              <Trash2 size={14} className="group-hover:text-red-500 text-mut" /> Delete
             </button>
           </motion.div>
         )}
@@ -2183,43 +2183,43 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden border border-white"
+              className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden border border-white"
             >
               <div className="p-8 border-b border-orange-100 flex justify-between items-center bg-gradient-to-r from-orange-50 to-white">
-                <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
+                <h3 className="text-2xl font-black text-ink flex items-center gap-3">
                   <ShieldCheck className="text-orange-500" size={32} /> Resolution Center
                 </h3>
-                <button onClick={() => setShowDuplicateModal(false)} className="p-3 hover:bg-orange-100 rounded-2xl text-gray-400 hover:text-orange-600 transition-colors">
+                <button onClick={() => setShowDuplicateModal(false)} className="p-3 hover:bg-orange-100 rounded-2xl text-mut hover:text-orange-600 transition-colors">
                   <X size={24} />
                 </button>
               </div>
-              <div className="p-8 flex-1 overflow-y-auto custom-scrollbar bg-gray-50/50 space-y-6">
+              <div className="p-8 flex-1 overflow-y-auto custom-scrollbar bg-surface-3/50 space-y-6">
                 {duplicates.length === 0 ? (
                   <div className="text-center py-20">
                     <div className="w-20 h-20 bg-emerald-100 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-6">
                       <CheckCircle2 size={40} />
                     </div>
-                    <h4 className="text-xl font-black text-gray-800 mb-2">Clean CRM!</h4>
-                    <p className="text-sm font-bold text-gray-400">No duplicate contacts found.</p>
+                    <h4 className="text-xl font-black text-ink mb-2">Clean CRM!</h4>
+                    <p className="text-sm font-bold text-mut">No duplicate contacts found.</p>
                   </div>
                 ) : (
                   duplicates.map((dupGroup, idx) => (
-                    <div key={idx} className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm relative overflow-hidden group">
+                    <div key={idx} className="bg-surface-2 p-6 rounded-3xl border border-line shadow-sm relative overflow-hidden group">
                       <div className="flex justify-between items-center mb-6">
                         <span className="px-3 py-1 bg-orange-100 text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-lg">
                           {dupGroup.reason}
                         </span>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest text-right">
+                        <p className="text-xs font-bold text-mut uppercase tracking-widest text-right">
                           Choose the Primary Contact
                         </p>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {dupGroup.contacts.map((contact: any) => (
-                          <div key={contact.id} className="p-5 rounded-2xl border-2 border-gray-100 hover:border-wa-teal/30 bg-gray-50 flex flex-col gap-3 transition-colors relative">
+                          <div key={contact.id} className="p-5 rounded-2xl border-2 border-line hover:border-wa-teal/30 bg-surface-3 flex flex-col gap-3 transition-colors relative">
                             <div className="flex justify-between items-start">
                               <div>
-                                <h5 className="font-black text-gray-800 text-lg">{contact.name}</h5>
+                                <h5 className="font-black text-ink text-lg">{contact.name}</h5>
                                 <p className="text-wa-teal font-black text-sm">{contact.number}</p>
                               </div>
                               <button
@@ -2230,18 +2230,18 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                 {isMerging ? 'Merging...' : 'Keep as Primary'}
                               </button>
                             </div>
-                            <div className="h-px bg-gray-200 my-1" />
+                            <div className="h-px bg-surface-3/40 my-1" />
                             <div className="flex gap-4">
                               <div className="flex-1">
-                                <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Tags</p>
-                                <p className="text-xs font-bold text-gray-700 truncate">{contact.tags || 'None'}</p>
+                                <p className="text-[9px] font-black text-mut uppercase tracking-widest">Tags</p>
+                                <p className="text-xs font-bold text-ink/90 truncate">{contact.tags || 'None'}</p>
                               </div>
                               <div className="flex-1">
-                                <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Groups</p>
-                                <p className="text-xs font-bold text-gray-700 truncate">{contact.groupNames || 'None'}</p>
+                                <p className="text-[9px] font-black text-mut uppercase tracking-widest">Groups</p>
+                                <p className="text-xs font-bold text-ink/90 truncate">{contact.groupNames || 'None'}</p>
                               </div>
                               <div>
-                                <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest text-center">Score</p>
+                                <p className="text-[9px] font-black text-mut uppercase tracking-widest text-center">Score</p>
                                 <p className="text-xs font-black text-amber-500 text-center">{contact.engagement_score || 0}</p>
                               </div>
                             </div>
@@ -2272,36 +2272,36 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative bg-white rounded-[2.5rem] shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden border border-white"
+              className="relative bg-surface-2 rounded-[2.5rem] shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden border border-white"
             >
-              <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
+              <div className="p-8 border-b border-line flex justify-between items-center bg-surface-3/50">
+                <h3 className="text-2xl font-black text-ink flex items-center gap-3">
                   <Edit2 className="text-wa-teal" size={24} /> Edit Contact
                 </h3>
-                <button onClick={() => setShowEditModal(false)} className="p-3 hover:bg-gray-100 rounded-2xl text-gray-400 hover:text-wa-teal transition-colors">
+                <button onClick={() => setShowEditModal(false)} className="p-3 hover:bg-surface-3/60 rounded-2xl text-mut hover:text-wa-teal transition-colors">
                   <X size={24} />
                 </button>
               </div>
               <form onSubmit={handleUpdateContact} className="p-10 space-y-6">
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Full Name</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Full Name</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Rahim Khan"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={editingContact.name || ''}
                       onChange={(e) => setEditingContact({ ...editingContact, name: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Phone Number</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Phone Number</label>
                     <input
                       type="text"
                       required
                       placeholder="017xxxxxxxx"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={editingContact.phone || editingContact.number || ''}
                       onChange={(e) => setEditingContact({ ...editingContact, number: e.target.value, phone: e.target.value })}
                     />
@@ -2310,21 +2310,21 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">City</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">City</label>
                     <input
                       type="text"
                       placeholder="e.g. Dhaka"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={editingContact.city || ''}
                       onChange={(e) => setEditingContact({ ...editingContact, city: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Company</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Company</label>
                     <input
                       type="text"
                       placeholder="e.g. Acme Corp"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={editingContact.companyName || editingContact.company_name || ''}
                       onChange={(e) => setEditingContact({ ...editingContact, companyName: e.target.value })}
                     />
@@ -2333,21 +2333,21 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
                 <div className="grid grid-cols-1 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Email Address</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Email Address</label>
                     <input
                       type="email"
                       placeholder="rahim@example.com"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={editingContact.email || ''}
                       onChange={(e) => setEditingContact({ ...editingContact, email: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Full Address</label>
+                    <label className="block text-[10px] font-black text-mut uppercase tracking-widest mb-2 ml-1">Full Address</label>
                     <input
                       type="text"
                       placeholder="123 Street, Area"
-                      className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent focus:border-wa-teal/30 focus:bg-white rounded-2xl outline-none transition-all font-bold text-gray-700"
+                      className="w-full px-6 py-4 bg-surface-3 border-2 border-transparent focus:border-wa-teal/30 focus:bg-surface-2 rounded-2xl outline-none transition-all font-bold text-ink/90"
                       value={editingContact.address || ''}
                       onChange={(e) => setEditingContact({ ...editingContact, address: e.target.value })}
                     />
@@ -2357,7 +2357,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   <button
                     type="button"
                     onClick={() => setShowEditModal(false)}
-                    className="flex-1 py-5 border-2 border-gray-100 rounded-2xl font-black text-gray-400 hover:bg-gray-50 transition-all uppercase tracking-widest text-xs"
+                    className="flex-1 py-5 border-2 border-line rounded-2xl font-black text-mut hover:bg-surface-3 transition-all uppercase tracking-widest text-xs"
                   >
                     Cancel
                   </button>
@@ -2389,12 +2389,12 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.85, y: 30 }}
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden"
+              className="bg-surface-2 rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
               <div className="bg-gradient-to-br from-slate-800 to-slate-900 p-6 relative overflow-hidden">
-                <div className="absolute -top-6 -right-6 w-24 h-24 bg-white/5 rounded-full blur-2xl" />
+                <div className="absolute -top-6 -right-6 w-24 h-24 bg-surface-2/5 rounded-full blur-2xl" />
                 <div className="absolute -bottom-4 -left-4 w-16 h-16 bg-rose-500/10 rounded-full blur-xl" />
                 <div className="relative z-10 flex items-start justify-between">
                   <div>
@@ -2407,7 +2407,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         <p className="text-white/50 text-[10px] font-bold">Choose removal method</p>
                       </div>
                     </div>
-                    <div className="mt-3 p-3 bg-white/10 rounded-xl border border-white/10 flex items-center gap-3">
+                    <div className="mt-3 p-3 bg-surface-2/10 rounded-xl border border-white/10 flex items-center gap-3">
                       <div
                         className="w-8 h-8 rounded-xl text-white flex items-center justify-center font-black text-base shadow-lg flex-shrink-0"
                         style={{ background: getAvatarGradient(removeModalContact.name) }}
@@ -2422,7 +2422,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   </div>
                   <button
                     onClick={() => !isRemovingContact && setRemoveModalContact(null)}
-                    className="text-white/40 hover:text-white/80 transition-colors p-1 rounded-lg hover:bg-white/10"
+                    className="text-white/40 hover:text-white/80 transition-colors p-1 rounded-lg hover:bg-surface-2/10"
                   >
                     <X size={18} />
                   </button>
@@ -2437,15 +2437,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   whileTap={{ scale: 0.98 }}
                   onClick={() => handleRemoveFromGroup('group_only')}
                   disabled={isRemovingContact}
-                  className="w-full text-left p-4 rounded-2xl border-2 border-emerald-100 bg-emerald-50/50 hover:bg-emerald-50 hover:border-emerald-200 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full text-left p-4 rounded-2xl border-2 border-emerald-100 bg-emerald-500/50 hover:bg-emerald-500/10 hover:border-emerald-200 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <div className="flex items-center gap-4">
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
                       <LogOut size={18} className="text-emerald-600" />
                     </div>
                     <div>
-                      <p className="font-black text-sm text-gray-800 leading-none mb-1">Remove from Group Only</p>
-                      <p className="text-[10px] font-bold text-gray-400 leading-tight">
+                      <p className="font-black text-sm text-ink leading-none mb-1">Remove from Group Only</p>
+                      <p className="text-[10px] font-bold text-mut leading-tight">
                         Contact leaves this group but{' '}
                         <span className="text-emerald-600">stays in All Contacts</span>
                       </p>
@@ -2462,15 +2462,15 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   whileTap={{ scale: 0.98 }}
                   onClick={() => handleRemoveFromGroup('full_delete')}
                   disabled={isRemovingContact}
-                  className="w-full text-left p-4 rounded-2xl border-2 border-rose-100 bg-rose-50/50 hover:bg-rose-50 hover:border-rose-200 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full text-left p-4 rounded-2xl border-2 border-rose-100 bg-rose-500/50 hover:bg-rose-500/10 hover:border-rose-200 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <div className="flex items-center gap-4">
                     <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
                       <AlertTriangle size={18} className="text-rose-600" />
                     </div>
                     <div>
-                      <p className="font-black text-sm text-gray-800 leading-none mb-1">Delete Permanently</p>
-                      <p className="text-[10px] font-bold text-gray-400 leading-tight">
+                      <p className="font-black text-sm text-ink leading-none mb-1">Delete Permanently</p>
+                      <p className="text-[10px] font-bold text-mut leading-tight">
                         Contact will be{' '}
                         <span className="text-rose-600">permanently removed</span>
                         {' '}— from all groups and the system
@@ -2486,11 +2486,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 <button
                   onClick={() => setRemoveModalContact(null)}
                   disabled={isRemovingContact}
-                  className="w-full py-3 text-[11px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-xl transition-all disabled:opacity-50"
+                  className="w-full py-3 text-[11px] font-black uppercase tracking-widest text-mut hover:text-ink/80 hover:bg-surface-3 rounded-xl transition-all disabled:opacity-50"
                 >
                   {isRemovingContact ? (
                     <span className="flex items-center justify-center gap-2">
-                      <svg className="animate-spin w-4 h-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <svg className="animate-spin w-4 h-4 text-mut" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                       </svg>

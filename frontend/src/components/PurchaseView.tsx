@@ -243,14 +243,14 @@ export default function PurchaseView({
                 <div className="absolute inset-0 bg-gradient-to-r from-purple-600/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
                 <div className="relative z-10">
                     <h3 className="text-2xl font-black tracking-tight mb-1">Procurement Master</h3>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] opacity-80">Track every stock unit with purchase cost history</p>
+                    <p className="text-[10px] font-black text-mut uppercase tracking-[0.2em] opacity-80">Track every stock unit with purchase cost history</p>
                 </div>
                 <button 
                     onClick={() => {
                         setBatchItems([{ id: 'init', product_id: '', variant_name: '', quantity: '', purchase_price: '' }]);
                         setAdding(true);
                     }} 
-                    className="relative z-10 bg-white text-gray-900 px-8 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl shadow-white/5 flex items-center gap-2"
+                    className="relative z-10 bg-surface-2 text-ink px-8 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl shadow-white/5 flex items-center gap-2"
                 >
                     <Plus size={16} /> Log Procurement
                 </button>
@@ -258,106 +258,106 @@ export default function PurchaseView({
 
             {/* Summary Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm flex flex-col justify-between">
+                    <span className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                         <TrendingUp size={12} className="text-purple-500" /> Total Investment
                     </span>
                     <div className="mt-4">
-                        <span className="text-2xl font-black tracking-tighter text-gray-900">{historyLandedTotal.toLocaleString()}</span>
-                        <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                        <span className="text-2xl font-black tracking-tighter text-ink">{historyLandedTotal.toLocaleString()}</span>
+                        <span className="text-xs font-bold text-mut ml-2">Tk</span>
                     </div>
                 </div>
 
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm flex flex-col justify-between">
+                    <span className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                         <Package size={12} className="text-blue-500" /> Items Procured
                     </span>
                     <div className="mt-4">
-                        <span className="text-2xl font-black tracking-tighter text-gray-900">{Number(totalQtyInjected).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 3 })}</span>
-                        <span className="text-xs font-bold text-gray-400 ml-2">Units</span>
+                        <span className="text-2xl font-black tracking-tighter text-ink">{Number(totalQtyInjected).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 3 })}</span>
+                        <span className="text-xs font-bold text-mut ml-2">Units</span>
                     </div>
                 </div>
 
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm flex flex-col justify-between">
+                    <span className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2">
                         <Tag size={12} className="text-emerald-500" /> Base Goods Cost
                     </span>
                     <div className="mt-4">
                         <span className="text-2xl font-black tracking-tighter text-emerald-600">{historyBaseTotal.toLocaleString()}</span>
-                        <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                        <span className="text-xs font-bold text-mut ml-2">Tk</span>
                     </div>
                 </div>
 
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col justify-between overflow-hidden relative group">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-50 rounded-full -mr-12 -mt-12 group-hover:scale-150 transition-transform duration-700 opacity-50" />
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2 relative z-10">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-sm flex flex-col justify-between overflow-hidden relative group">
+                    <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full -mr-12 -mt-12 group-hover:scale-150 transition-transform duration-700 opacity-50" />
+                    <span className="text-[10px] font-black text-mut uppercase tracking-widest flex items-center gap-2 relative z-10">
                         <Truck size={12} className="text-indigo-500" /> Logistics Impact
                     </span>
                     <div className="mt-4 relative z-10">
                         <span className="text-2xl font-black tracking-tighter text-indigo-600">{historyLogsTotal.toLocaleString()}</span>
-                        <span className="text-xs font-bold text-gray-400 ml-2">Tk</span>
+                        <span className="text-xs font-bold text-mut ml-2">Tk</span>
                     </div>
                 </div>
             </div>
 
             {/* List Table */}
-            <div className="bg-white rounded-[3rem] border border-gray-100 shadow-sm overflow-hidden">
+            <div className="bg-surface-2 rounded-[3rem] border border-line shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="bg-gray-50/50">
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Entry Date</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Supplier / Source</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">Batch Reference</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">Items</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Investment (Total)</th>
-                                <th className="px-10 py-6 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Landed (Final)</th>
+                            <tr className="bg-surface-3/50">
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Entry Date</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Supplier / Source</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest">Batch Reference</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest text-center">Items</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest text-right">Investment (Total)</th>
+                                <th className="px-10 py-6 text-[10px] font-black text-mut uppercase tracking-widest text-right">Landed (Final)</th>
                                 <th className="px-10 py-6"></th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
+                        <tbody className="divide-y divide-line/40">
                             {procurements.length > 0 ? procurements.map((batch) => (
                                 <tr 
                                     key={batch.batch_id} 
-                                    className="group hover:bg-gray-50 transition-colors cursor-pointer"
+                                    className="group hover:bg-surface-3 transition-colors cursor-pointer"
                                     onClick={() => setSelectedBatchId(batch.batch_id)}
                                 >
                                     <td className="px-10 py-6">
                                         <div className="flex flex-col">
-                                            <span className="text-sm font-bold text-gray-900">{new Date(batch.date).toLocaleDateString()}</span>
-                                            <span className="text-[10px] text-gray-400 font-medium">{new Date(batch.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                            <span className="text-sm font-bold text-ink">{new Date(batch.date).toLocaleDateString()}</span>
+                                            <span className="text-[10px] text-mut font-medium">{new Date(batch.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                         </div>
                                     </td>
                                     <td className="px-10 py-6">
                                         <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded-full bg-purple-50 flex items-center justify-center text-purple-600 text-xs font-black uppercase">
+                                            <div className="w-8 h-8 rounded-full bg-violet-500/10 flex items-center justify-center text-purple-600 text-xs font-black uppercase">
                                                 {batch.supplier ? batch.supplier[0] : 'M'}
                                             </div>
-                                            <span className="text-sm font-bold text-gray-800">{batch.supplier || 'MARKET'}</span>
+                                            <span className="text-sm font-bold text-ink">{batch.supplier || 'MARKET'}</span>
                                         </div>
                                     </td>
                                     <td className="px-10 py-6">
-                                        <span className="text-xs font-black text-gray-400 font-mono tracking-tighter uppercase">{batch.batch_id}</span>
+                                        <span className="text-xs font-black text-mut font-mono tracking-tighter uppercase">{batch.batch_id}</span>
                                     </td>
                                     <td className="px-10 py-6 text-center">
-                                        <span className="text-sm font-black text-gray-900">{batch.item_count}</span>
-                                        <span className="text-[10px] text-gray-400 font-black ml-1 uppercase tracking-tighter">SKUs</span>
+                                        <span className="text-sm font-black text-ink">{batch.item_count}</span>
+                                        <span className="text-[10px] text-mut font-black ml-1 uppercase tracking-tighter">SKUs</span>
                                     </td>
                                     <td className="px-10 py-6 text-right">
-                                        <span className="text-sm font-black text-gray-900">৳{batch.total_investment?.toLocaleString()}</span>
+                                        <span className="text-sm font-black text-ink">৳{batch.total_investment?.toLocaleString()}</span>
                                     </td>
                                     <td className="px-10 py-6 text-right">
                                         <span className="text-base font-black text-emerald-600">৳{batch.total_landed_investment?.toLocaleString()}</span>
                                     </td>
                                     <td className="px-10 py-6 text-right">
-                                        <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-gray-300 group-hover:text-purple-600 group-hover:bg-purple-50 transition-all">
+                                        <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-mut/70 group-hover:text-purple-600 group-hover:bg-violet-500/10 transition-all">
                                             <ArrowRight size={18} />
                                         </div>
                                     </td>
                                 </tr>
                             )) : (
                                 <tr>
-                                    <td colSpan={7} className="px-10 py-20 text-center text-gray-300">
+                                    <td colSpan={7} className="px-10 py-20 text-center text-mut/70">
                                         <div className="flex flex-col items-center gap-4 opacity-30 grayscale">
                                             <Box size={48} />
                                             <p className="font-black text-xl">No Procurement Batches Yet</p>
@@ -378,17 +378,17 @@ export default function PurchaseView({
                             initial={{ opacity: 0, y: 50, scale: 0.95 }} 
                             animate={{ opacity: 1, y: 0, scale: 1 }} 
                             exit={{ opacity: 0, scale: 0.95, y: 50 }}
-                            className="bg-white w-full max-w-5xl max-h-[90vh] rounded-[3rem] shadow-2xl overflow-hidden border border-white/20 flex flex-col"
+                            className="bg-surface-2 w-full max-w-5xl max-h-[90vh] rounded-[3rem] shadow-2xl overflow-hidden border border-white/20 flex flex-col"
                         >
                             {/* Modal Header */}
-                            <div className="px-10 py-8 bg-gray-50 border-b border-gray-100 flex justify-between items-center flex-shrink-0">
+                            <div className="px-10 py-8 bg-surface-3 border-b border-line flex justify-between items-center flex-shrink-0">
                                 <div>
-                                    <h2 className="text-2xl font-black text-gray-900 tracking-tight flex items-center gap-3">
+                                    <h2 className="text-2xl font-black text-ink tracking-tight flex items-center gap-3">
                                         <Box size={24} className="text-purple-600" /> Batch Procurement Entry
                                     </h2>
-                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Record multiple stock injections in a single session</p>
+                                    <p className="text-[10px] font-black text-mut uppercase tracking-widest mt-1">Record multiple stock injections in a single session</p>
                                 </div>
-                                <button onClick={() => setAdding(false)} className="p-3 bg-white text-gray-400 rounded-2xl hover:text-gray-900 transition-all border border-gray-100">
+                                <button onClick={() => setAdding(false)} className="p-3 bg-surface-2 text-mut rounded-2xl hover:text-ink transition-all border border-line">
                                     <X size={24} />
                                 </button>
                             </div>
@@ -406,7 +406,7 @@ export default function PurchaseView({
                                                 value={supplier} 
                                                 onChange={e => setSupplier(e.target.value)}
                                                 onFocus={() => setShowSupplierDropdown(true)}
-                                                className="w-full p-4 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-gray-300" 
+                                                className="w-full p-4 bg-surface-3 border border-line rounded-[1.5rem] text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-mut/70" 
                                             />
                                             <AnimatePresence>
                                                 {showSupplierDropdown && (
@@ -419,10 +419,10 @@ export default function PurchaseView({
                                                             initial={{ opacity: 0, y: 10 }}
                                                             animate={{ opacity: 1, y: 0 }}
                                                             exit={{ opacity: 0, y: 10 }}
-                                                            className="absolute left-0 right-0 top-full mt-2 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl z-50 max-h-60 overflow-y-auto custom-scrollbar p-2"
+                                                            className="absolute left-0 right-0 top-full mt-2 bg-surface-2 border border-line rounded-[1.5rem] shadow-2xl z-50 max-h-60 overflow-y-auto custom-scrollbar p-2"
                                                         >
                                                             {suppliers.length === 0 ? (
-                                                                <div className="p-4 text-xs font-bold text-gray-400 text-center italic">No saved suppliers yet. Type to add.</div>
+                                                                <div className="p-4 text-xs font-bold text-mut text-center italic">No saved suppliers yet. Type to add.</div>
                                                             ) : (
                                                                 <>
                                                                     <div className="px-3 py-2 text-[9px] font-black text-purple-400 uppercase tracking-widest">Select Existing</div>
@@ -433,14 +433,14 @@ export default function PurchaseView({
                                                                                 setSupplier(s.name);
                                                                                 setShowSupplierDropdown(false);
                                                                             }}
-                                                                            className="w-full text-left px-4 py-3 hover:bg-purple-50 rounded-xl transition-colors flex items-center justify-between group"
+                                                                            className="w-full text-left px-4 py-3 hover:bg-violet-500/10 rounded-xl transition-colors flex items-center justify-between group"
                                                                         >
-                                                                            <span className="text-sm font-black text-gray-800">{s.name}</span>
-                                                                            <span className="text-[10px] font-bold text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">Record History</span>
+                                                                            <span className="text-sm font-black text-ink">{s.name}</span>
+                                                                            <span className="text-[10px] font-bold text-mut opacity-0 group-hover:opacity-100 transition-opacity">Record History</span>
                                                                         </button>
                                                                     ))}
                                                                     {suppliers.filter(s => s.name.toLowerCase().includes(supplier.toLowerCase())).length === 0 && (
-                                                                         <div className="p-4 text-xs font-bold text-gray-400 text-center italic">No matching supplier. New entries will be saved.</div>
+                                                                         <div className="p-4 text-xs font-bold text-mut text-center italic">No matching supplier. New entries will be saved.</div>
                                                                     )}
                                                                 </>
                                                             )}
@@ -458,27 +458,27 @@ export default function PurchaseView({
                                             type="date" 
                                             value={purchaseDate} 
                                             onChange={e => setPurchaseDate(e.target.value)} 
-                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-[1.5rem] text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all" 
+                                            className="w-full p-4 bg-surface-3 border border-line rounded-[1.5rem] text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all" 
                                         />
                                     </div>
                                 </div>
 
                                 {/* Items Table */}
                                 <div className="space-y-4">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block px-2">Products in this Batch</label>
+                                    <label className="text-[10px] font-black text-mut uppercase tracking-widest block px-2">Products in this Batch</label>
                                     
                                     {/* Column Headers */}
                                     <div 
-                                        className="grid gap-4 px-8 py-3 bg-gray-100/50 rounded-2xl items-center mb-2"
+                                        className="grid gap-4 px-8 py-3 bg-surface-3/60/50 rounded-2xl items-center mb-2"
                                         style={{ 
                                             gridTemplateColumns: `3fr 2fr ${cw.qty} ${cw.price} ${cw.subtotal} 40px` 
                                         }}
                                     >
-                                        <div className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Product Node</div>
-                                        <div className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Variant</div>
-                                        <div className="text-[10px] font-black text-gray-400 uppercase text-center">Qty</div>
-                                        <div className="text-[10px] font-black text-gray-400 uppercase text-center">Buying Price</div>
-                                        <div className="text-[10px] font-black text-gray-400 uppercase text-right">Subtotal</div>
+                                        <div className="text-[10px] font-black text-mut uppercase tracking-widest">Product Node</div>
+                                        <div className="text-[10px] font-black text-mut uppercase tracking-widest">Variant</div>
+                                        <div className="text-[10px] font-black text-mut uppercase text-center">Qty</div>
+                                        <div className="text-[10px] font-black text-mut uppercase text-center">Buying Price</div>
+                                        <div className="text-[10px] font-black text-mut uppercase text-right">Subtotal</div>
                                         <div className=""></div>
                                     </div>
 
@@ -499,7 +499,7 @@ export default function PurchaseView({
                                             return (
                                                 <div 
                                                     key={item.id} 
-                                                    className={`grid gap-4 px-8 py-5 items-center bg-white rounded-[2rem] border border-gray-100 shadow-sm group transition-all hover:shadow-xl hover:shadow-purple-100/20 ${unitLandedCost > itemPrice ? 'ring-1 ring-purple-100' : ''}`}
+                                                    className={`grid gap-4 px-8 py-5 items-center bg-surface-2 rounded-[2rem] border border-line shadow-sm group transition-all hover:shadow-xl hover:shadow-purple-100/20 ${unitLandedCost > itemPrice ? 'ring-1 ring-purple-100' : ''}`}
                                                     style={{ 
                                                         gridTemplateColumns: `3fr 2fr ${cw.qty} ${cw.price} ${cw.subtotal} 40px` 
                                                     }}
@@ -508,7 +508,7 @@ export default function PurchaseView({
                                                         <select 
                                                             value={item.product_id}
                                                             onChange={e => updateItem(item.id, 'product_id', e.target.value)}
-                                                            className="w-full p-4 bg-gray-50/50 border border-gray-100 rounded-2xl text-[12px] font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
+                                                            className="w-full p-4 bg-surface-3/50 border border-line rounded-2xl text-[12px] font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
                                                         >
                                                             <option value="">Select product...</option>
                                                             {products.map(p => (
@@ -521,7 +521,7 @@ export default function PurchaseView({
                                                         <select 
                                                             value={item.variant_name}
                                                             onChange={e => updateItem(item.id, 'variant_name', e.target.value)}
-                                                            className="w-full p-4 bg-gray-50/50 border border-gray-100 rounded-2xl text-[12px] font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
+                                                            className="w-full p-4 bg-surface-3/50 border border-line rounded-2xl text-[12px] font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all appearance-none"
                                                             disabled={!selectedProduct || !selectedProduct.variants || !selectedProduct.variants.items || selectedProduct.variants.items.length === 0}
                                                         >
                                                             <option value="">Primary</option>
@@ -543,7 +543,7 @@ export default function PurchaseView({
                                                             placeholder="0"
                                                             value={item.quantity}
                                                             onChange={e => updateItem(item.id, 'quantity', e.target.value)}
-                                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-[12px] font-black text-center outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                                            className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-[12px] font-black text-center outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                                         />
                                                     </div>
  
@@ -553,17 +553,17 @@ export default function PurchaseView({
                                                             placeholder="0"
                                                             value={item.purchase_price}
                                                             onChange={e => updateItem(item.id, 'purchase_price', e.target.value)}
-                                                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl text-[12px] font-black text-center outline-none focus:ring-4 focus:ring-purple-100 transition-all"
+                                                            className="w-full p-4 bg-surface-3 border border-line rounded-2xl text-[12px] font-black text-center outline-none focus:ring-4 focus:ring-purple-100 transition-all"
                                                         />
                                                     </div>
 
                                                     <div className="text-right transition-all">
                                                         <div className="flex flex-col items-end">
                                                             <div className="text-[14px] font-black text-emerald-600 tracking-tighter whitespace-nowrap">
-                                                                {subtotalStr} <span className="text-[10px] text-gray-400">Tk</span>
+                                                                {subtotalStr} <span className="text-[10px] text-mut">Tk</span>
                                                             </div>
                                                             {unitLandedCost > 0 && unitLandedCost !== itemPrice && (
-                                                                <div className="text-[9px] font-black text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md mt-1 border border-purple-100 flex items-center gap-1">
+                                                                <div className="text-[9px] font-black text-purple-600 bg-violet-500/10 px-2 py-0.5 rounded-md mt-1 border border-purple-100 flex items-center gap-1">
                                                                     <span>Landed:</span>
                                                                     <span>{unitLandedCost.toFixed(2)}</span>
                                                                 </div>
@@ -575,7 +575,7 @@ export default function PurchaseView({
                                                         <button 
                                                             onClick={() => removeRow(item.id)}
                                                             disabled={batchItems.length === 1}
-                                                            className="p-3 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-2xl transition-all disabled:opacity-30"
+                                                            className="p-3 text-mut/70 hover:text-red-500 hover:bg-red-500/10 rounded-2xl transition-all disabled:opacity-30"
                                                         >
                                                             <Trash2 size={20} />
                                                         </button>
@@ -587,24 +587,24 @@ export default function PurchaseView({
                                     
                                     <button 
                                         onClick={addRow}
-                                        className="flex items-center gap-2 px-6 py-4 bg-gray-50 text-gray-500 rounded-[1.5rem] font-black text-[11px] uppercase tracking-widest hover:bg-purple-600 hover:text-white transition-all w-full justify-center border-2 border-dashed border-gray-200 hover:border-purple-600"
+                                        className="flex items-center gap-2 px-6 py-4 bg-surface-3 text-mut rounded-[1.5rem] font-black text-[11px] uppercase tracking-widest hover:bg-purple-600 hover:text-white transition-all w-full justify-center border-2 border-dashed border-line hover:border-purple-600"
                                     >
                                         <Plus size={16} /> Add Product to Batch
                                     </button>
                                 </div>
 
                                 {/* Batch Expenses Section */}
-                                <div className="mt-12 pt-10 border-t border-gray-100">
+                                <div className="mt-12 pt-10 border-t border-line">
                                     <div className="flex justify-between items-end mb-6">
                                         <div>
-                                            <h3 className="text-lg font-black text-gray-900 tracking-tight flex items-center gap-3">
+                                            <h3 className="text-lg font-black text-ink tracking-tight flex items-center gap-3">
                                                 <Truck size={20} className="text-emerald-500" /> Batch Logistics & Additional Costs
                                             </h3>
-                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Add transport, labor, or other associated expenses</p>
+                                            <p className="text-[10px] font-black text-mut uppercase tracking-widest mt-1">Add transport, labor, or other associated expenses</p>
                                         </div>
                                         <button 
                                             onClick={addExpenseRow}
-                                            className="px-5 py-2.5 bg-emerald-50 text-emerald-600 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all flex items-center gap-2"
+                                            className="px-5 py-2.5 bg-emerald-500/10 text-emerald-600 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all flex items-center gap-2"
                                         >
                                             <Plus size={14} /> Add Cost Entry
                                         </button>
@@ -612,14 +612,14 @@ export default function PurchaseView({
 
                                     <div className="space-y-3">
                                         {batchExpenses.map((exp) => (
-                                            <div key={exp.id} className="flex gap-4 items-center bg-gray-50/50 p-4 rounded-2xl border border-gray-100">
+                                            <div key={exp.id} className="flex gap-4 items-center bg-surface-3/50 p-4 rounded-2xl border border-line">
                                                 <div className="flex-1">
                                                     <input 
                                                         type="text" 
                                                         placeholder="Purpose (e.g. Transport, Porterage)"
                                                         value={exp.purpose}
                                                         onChange={e => updateExpense(exp.id, 'purpose', e.target.value)}
-                                                        className="w-full px-4 py-3 bg-white border border-gray-100 rounded-xl text-xs font-black outline-none focus:ring-4 focus:ring-emerald-100 transition-all placeholder:text-gray-300"
+                                                        className="w-full px-4 py-3 bg-surface-2 border border-line rounded-xl text-xs font-black outline-none focus:ring-4 focus:ring-emerald-100 transition-all placeholder:text-mut/70"
                                                     />
                                                 </div>
                                                 <div className="w-32">
@@ -628,26 +628,26 @@ export default function PurchaseView({
                                                         placeholder="Amount"
                                                         value={exp.amount}
                                                         onChange={e => updateExpense(exp.id, 'amount', e.target.value)}
-                                                        className="w-full px-4 py-3 bg-white border border-gray-100 rounded-xl text-xs font-black text-center outline-none focus:ring-4 focus:ring-emerald-100 transition-all"
+                                                        className="w-full px-4 py-3 bg-surface-2 border border-line rounded-xl text-xs font-black text-center outline-none focus:ring-4 focus:ring-emerald-100 transition-all"
                                                     />
                                                 </div>
-                                                <div className="flex items-center bg-white p-1 rounded-xl border border-gray-100">
+                                                <div className="flex items-center bg-surface-2 p-1 rounded-xl border border-line">
                                                     <button 
                                                         onClick={() => updateExpense(exp.id, 'paid_by', 'self')}
-                                                        className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${exp.paid_by === 'self' ? 'bg-gray-900 text-white shadow-lg' : 'text-gray-400 hover:text-gray-600'}`}
+                                                        className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${exp.paid_by === 'self' ? 'bg-gray-900 text-white shadow-lg' : 'text-mut hover:text-ink/80'}`}
                                                     >
                                                         Self Paid
                                                     </button>
                                                     <button 
                                                         onClick={() => updateExpense(exp.id, 'paid_by', 'supplier')}
-                                                        className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${exp.paid_by === 'supplier' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-400 hover:text-gray-600'}`}
+                                                        className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${exp.paid_by === 'supplier' ? 'bg-purple-600 text-white shadow-lg' : 'text-mut hover:text-ink/80'}`}
                                                     >
                                                         Supplier
                                                     </button>
                                                 </div>
                                                 <button 
                                                     onClick={() => removeExpenseRow(exp.id)}
-                                                    className="p-2.5 text-gray-300 hover:text-red-500 hover:bg-white rounded-xl transition-all"
+                                                    className="p-2.5 text-mut/70 hover:text-red-500 hover:bg-surface-2 rounded-xl transition-all"
                                                 >
                                                     <X size={18} />
                                                 </button>
@@ -655,7 +655,7 @@ export default function PurchaseView({
                                         ))}
 
                                         {batchExpenses.length === 0 && (
-                                            <div className="py-8 border-2 border-dashed border-gray-100 rounded-[2rem] flex flex-col items-center justify-center text-gray-300">
+                                            <div className="py-8 border-2 border-dashed border-line rounded-[2rem] flex flex-col items-center justify-center text-mut/70">
                                                 <Truck size={32} className="mb-2 opacity-20" />
                                                 <p className="text-[10px] font-black uppercase tracking-widest">No extra costs added to this batch</p>
                                             </div>
@@ -664,23 +664,23 @@ export default function PurchaseView({
                                 </div>
 
                                 {/* Spot Payment Section */}
-                                <div className="mt-12 pt-10 border-t border-gray-100 pb-10">
+                                <div className="mt-12 pt-10 border-t border-line pb-10">
                                     <div className="flex justify-between items-end mb-6">
                                         <div>
-                                            <h3 className="text-lg font-black text-gray-900 tracking-tight flex items-center gap-3">
+                                            <h3 className="text-lg font-black text-ink tracking-tight flex items-center gap-3">
                                                 <CreditCard size={20} className="text-purple-600" /> Spot Payment (Cash/Bank)
                                             </h3>
-                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Record any payment made to the supplier right now</p>
+                                            <p className="text-[10px] font-black text-mut uppercase tracking-widest mt-1">Record any payment made to the supplier right now</p>
                                         </div>
                                         <button 
                                             onClick={() => setSpotPayment({ ...spotPayment, amount: totalSupplierBill.toString() })}
-                                            className="px-5 py-2.5 bg-purple-50 text-purple-600 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-purple-600 hover:text-white transition-all flex items-center gap-2"
+                                            className="px-5 py-2.5 bg-violet-500/10 text-purple-600 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-purple-600 hover:text-white transition-all flex items-center gap-2"
                                         >
                                             <CreditCard size={14} /> Pay Full Bill
                                         </button>
                                     </div>
 
-                                    <div className="flex gap-4 items-center bg-purple-50/30 p-6 rounded-[2rem] border border-purple-100">
+                                    <div className="flex gap-4 items-center bg-violet-500/30 p-6 rounded-[2rem] border border-purple-100">
                                         <div className="flex-1">
                                             <div className="text-[9px] font-black text-purple-400 uppercase tracking-widest mb-2 ml-4">Payment Notes / Reference</div>
                                             <input 
@@ -688,7 +688,7 @@ export default function PurchaseView({
                                                 placeholder="e.g. Cash Payment, Bank Transfer Ref"
                                                 value={spotPayment.note}
                                                 onChange={e => setSpotPayment({ ...spotPayment, note: e.target.value })}
-                                                className="w-full px-6 py-4 bg-white border border-purple-100 rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-gray-300"
+                                                className="w-full px-6 py-4 bg-surface-2 border border-purple-100 rounded-2xl text-sm font-black outline-none focus:ring-4 focus:ring-purple-100 transition-all placeholder:text-mut/70"
                                             />
                                         </div>
                                         <div className="w-48">
@@ -698,7 +698,7 @@ export default function PurchaseView({
                                                 placeholder="0.00"
                                                 value={spotPayment.amount}
                                                 onChange={e => setSpotPayment({ ...spotPayment, amount: e.target.value })}
-                                                className="w-full px-6 py-4 bg-white border border-purple-100 rounded-2xl text-xl font-black text-center outline-none focus:ring-4 focus:ring-purple-100 transition-all text-purple-600"
+                                                className="w-full px-6 py-4 bg-surface-2 border border-purple-100 rounded-2xl text-xl font-black text-center outline-none focus:ring-4 focus:ring-purple-100 transition-all text-purple-600"
                                             />
                                         </div>
                                     </div>
@@ -706,30 +706,30 @@ export default function PurchaseView({
                             </div>
 
                             {/* Modal Footer */}
-                            <div className="px-10 py-8 bg-white border-t border-gray-100 flex items-center justify-between flex-shrink-0 shadow-[0_-20px_50px_rgba(0,0,0,0.02)]">
+                            <div className="px-10 py-8 bg-surface-2 border-t border-line flex items-center justify-between flex-shrink-0 shadow-[0_-20px_50px_rgba(0,0,0,0.02)]">
                                 <div className="flex gap-10">
                                     <div className="flex flex-col">
-                                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Base Goods Value</span>
-                                        <span className="text-xl font-black text-gray-900 tracking-tighter">
-                                            {productTotal.toLocaleString()} <span className="text-[10px] text-gray-400">Tk</span>
+                                        <span className="text-[9px] font-black text-mut uppercase tracking-widest">Base Goods Value</span>
+                                        <span className="text-xl font-black text-ink tracking-tighter">
+                                            {productTotal.toLocaleString()} <span className="text-[10px] text-mut">Tk</span>
                                         </span>
                                     </div>
-                                    <div className="flex flex-col border-l border-gray-100 pl-10">
+                                    <div className="flex flex-col border-l border-line pl-10">
                                         <span className="text-[9px] font-black text-emerald-500 uppercase tracking-widest">Extra Costs (Total)</span>
                                         <span className="text-xl font-black text-emerald-600 tracking-tighter">
-                                            {(supplierExpenseTotal + selfExpenseTotal).toLocaleString()} <span className="text-[10px] text-gray-400">Tk</span>
+                                            {(supplierExpenseTotal + selfExpenseTotal).toLocaleString()} <span className="text-[10px] text-mut">Tk</span>
                                         </span>
                                     </div>
-                                    <div className="flex flex-col border-l border-gray-100 pl-10">
+                                    <div className="flex flex-col border-l border-line pl-10">
                                         <span className="text-[9px] font-black text-red-500 uppercase tracking-widest">Supplier Debt</span>
                                         <span className="text-xl font-black text-red-500 tracking-tighter">
-                                            {remainingDebt.toLocaleString()} <span className="text-[10px] text-gray-400">Tk</span>
+                                            {remainingDebt.toLocaleString()} <span className="text-[10px] text-mut">Tk</span>
                                         </span>
                                     </div>
-                                    <div className="flex flex-col border-l border-gray-200 pl-10">
+                                    <div className="flex flex-col border-l border-line pl-10">
                                         <span className="text-[9px] font-black text-purple-600 uppercase tracking-widest">Landed Investment</span>
                                         <span className="text-xl font-black text-purple-600 tracking-tighter">
-                                            {totalInvestment.toLocaleString()} <span className="text-[10px] text-gray-400">Tk</span>
+                                            {totalInvestment.toLocaleString()} <span className="text-[10px] text-mut">Tk</span>
                                         </span>
                                     </div>
                                 </div>

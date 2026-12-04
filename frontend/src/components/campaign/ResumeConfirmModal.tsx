@@ -43,17 +43,17 @@ const ResumeConfirmModal: React.FC<ResumeConfirmModalProps> = ({
                         initial={{ opacity: 0, scale: 0.9, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                        className="relative w-full max-w-md bg-white rounded-[2rem] shadow-2xl overflow-hidden"
+                        className="relative w-full max-w-md bg-surface-2 rounded-[2rem] shadow-2xl overflow-hidden"
                     >
                         {/* Header */}
                         <div className="bg-indigo-600 p-8 text-white relative">
                             <button
                                 onClick={onClose}
-                                className="absolute top-6 right-6 p-2 hover:bg-white/20 rounded-full transition-colors"
+                                className="absolute top-6 right-6 p-2 hover:bg-surface-2/20 rounded-full transition-colors"
                             >
                                 <X size={20} />
                             </button>
-                            <div className="bg-white/20 w-12 h-12 rounded-2xl flex items-center justify-center mb-4">
+                            <div className="bg-surface-2/20 w-12 h-12 rounded-2xl flex items-center justify-center mb-4">
                                 <Play size={24} fill="currentColor" />
                             </div>
                             <h3 className="text-2xl font-black leading-tight">Resume Campaign</h3>
@@ -62,7 +62,7 @@ const ResumeConfirmModal: React.FC<ResumeConfirmModalProps> = ({
 
                         {/* Content */}
                         <div className="p-8">
-                            <div className="flex items-start gap-4 p-4 bg-indigo-50 rounded-2xl mb-8 border border-indigo-100">
+                            <div className="flex items-start gap-4 p-4 bg-indigo-500/10 rounded-2xl mb-8 border border-indigo-100">
                                 <AlertCircle className="text-indigo-500 shrink-0 mt-0.5" size={20} />
                                 <p className="text-sm text-indigo-900 font-medium leading-relaxed">
                                     Resuming will automatically extend the schedule by the amount of time it was paused to maintain original duration.
@@ -71,7 +71,7 @@ const ResumeConfirmModal: React.FC<ResumeConfirmModalProps> = ({
 
                             <div className="space-y-6">
                                 <div>
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 block mb-4">
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-mut block mb-4">
                                         Optional: Add Extra Extension
                                     </label>
                                     <div className="grid grid-cols-4 gap-3">
@@ -81,7 +81,7 @@ const ResumeConfirmModal: React.FC<ResumeConfirmModalProps> = ({
                                                 onClick={() => setExtraMinutes(mins)}
                                                 className={`py-3 rounded-xl font-bold transition-all border-2 ${extraMinutes === mins
                                                     ? 'bg-indigo-600 border-indigo-600 text-white shadow-lg shadow-indigo-200'
-                                                    : 'bg-white border-gray-100 text-gray-400 hover:border-indigo-200'
+                                                    : 'bg-surface-2 border-line text-mut hover:border-indigo-200'
                                                     }`}
                                             >
                                                 {mins === 0 ? 'None' : `+${mins}m`}
@@ -93,7 +93,7 @@ const ResumeConfirmModal: React.FC<ResumeConfirmModalProps> = ({
                                 <div className="pt-4 flex gap-3">
                                     <button
                                         onClick={onClose}
-                                        className="flex-1 py-4 bg-gray-50 text-gray-400 hover:text-gray-600 font-black rounded-2xl transition-all"
+                                        className="flex-1 py-4 bg-surface-3 text-mut hover:text-ink/80 font-black rounded-2xl transition-all"
                                     >
                                         Cancel
                                     </button>

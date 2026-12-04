@@ -105,23 +105,23 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
         <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-black text-gray-900">AI ব্যবহার</h2>
-                    <p className="text-xs text-gray-500 max-w-2xl">
+                    <h2 className="text-xl font-black text-ink">AI ব্যবহার</h2>
+                    <p className="text-xs text-mut max-w-2xl">
                         প্রতিটা AI কাজ কোন key আর model দিয়ে হয়েছে, কত token লেগেছে, কোনগুলো ব্যর্থ হয়েছে। token সংখ্যা provider-এর উত্তর থেকে নেওয়া;
                         খরচ paid plan-এর দামে আনুমানিক (ফ্রি tier-এ আসল খরচ ০)। "আজ" মানে Pacific দিন, কারণ Google-এর ফ্রি সীমা তখনই নতুন হয়।
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <div className="flex bg-gray-100 rounded-xl p-1 text-[11px] font-bold">
+                    <div className="flex bg-surface-3/60 rounded-xl p-1 text-[11px] font-bold">
                         {[[1, 'আজ'], [7, '৭ দিন'], [30, '৩০ দিন']].map(([d, label]) => (
-                            <button key={d} onClick={() => setDays(d as number)} className={`px-3 py-1.5 rounded-lg ${days === d ? 'bg-white shadow text-purple-700' : 'text-gray-500'}`}>{label}</button>
+                            <button key={d} onClick={() => setDays(d as number)} className={`px-3 py-1.5 rounded-lg ${days === d ? 'bg-surface-2 shadow text-purple-700' : 'text-mut'}`}>{label}</button>
                         ))}
                     </div>
-                    <button onClick={() => { loadSummary(); loadCalls(); }} className="p-2.5 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-purple-600" title="রিফ্রেশ"><RefreshCw size={16} /></button>
+                    <button onClick={() => { loadSummary(); loadCalls(); }} className="p-2.5 rounded-xl border border-line bg-surface-2 text-mut hover:text-purple-600" title="রিফ্রেশ"><RefreshCw size={16} /></button>
                 </div>
             </div>
 
-            {error && <div className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error}</div>}
+            {error && <div className="p-3 rounded-xl bg-rose-500/10 text-rose-700 text-xs">{error}</div>}
 
             {t && (
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -132,24 +132,24 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
                         ['আউটপুট token', tokensShort(t.output_tokens), 'AI-এর উত্তর'],
                         ['আনুমানিক খরচ', money(t.est_cost), 'paid plan-এ হলে'],
                     ].map(([label, value, sub]) => (
-                        <div key={label} className="p-4 rounded-2xl bg-white border border-gray-100 shadow-sm">
-                            <div className="text-[11px] font-bold text-gray-500">{label}</div>
-                            <div className="text-2xl font-black text-gray-900 mt-1">{value}</div>
-                            <div className="text-[10px] text-gray-400 mt-0.5">{sub}</div>
+                        <div key={label} className="p-4 rounded-2xl bg-surface-2 border border-line shadow-sm">
+                            <div className="text-[11px] font-bold text-mut">{label}</div>
+                            <div className="text-2xl font-black text-ink mt-1">{value}</div>
+                            <div className="text-[10px] text-mut mt-0.5">{sub}</div>
                         </div>
                     ))}
                 </div>
             )}
 
             {summary && summary.byDay.length > 1 && (
-                <div className="p-4 rounded-2xl bg-white border border-gray-100">
-                    <div className="text-xs font-bold text-gray-600 mb-3">দিনে কতগুলো AI কাজ (সবুজ সফল, লাল ব্যর্থ)</div>
+                <div className="p-4 rounded-2xl bg-surface-2 border border-line">
+                    <div className="text-xs font-bold text-ink/80 mb-3">দিনে কতগুলো AI কাজ (সবুজ সফল, লাল ব্যর্থ)</div>
                     <div className="flex items-end gap-1 h-28">
                         {summary.byDay.map((d) => (
                             <div key={d.day} className="flex-1 flex flex-col justify-end items-center min-w-[10px]" title={`${d.day}: ${d.calls} কাজ (${d.failed} ব্যর্থ), ${tokensShort(d.input_tokens + d.output_tokens)} token`}>
                                 <div className="w-full bg-rose-400 rounded-t" style={{ height: `${(d.failed / maxDay) * 100}%` }} />
                                 <div className="w-full bg-emerald-400" style={{ height: `${(d.ok / maxDay) * 100}%` }} />
-                                <div className="text-[9px] text-gray-400 mt-1">{d.day.slice(5)}</div>
+                                <div className="text-[9px] text-mut mt-1">{d.day.slice(5)}</div>
                             </div>
                         ))}
                     </div>
@@ -158,50 +158,50 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
 
             {summary && (
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-white border border-gray-100 overflow-x-auto">
-                        <div className="text-xs font-bold text-gray-600 mb-2">কোন কাজে কত</div>
+                    <div className="p-4 rounded-2xl bg-surface-2 border border-line overflow-x-auto">
+                        <div className="text-xs font-bold text-ink/80 mb-2">কোন কাজে কত</div>
                         <table className="w-full text-[11px]">
-                            <thead><tr className="text-gray-400 text-left"><th className="py-1">কাজ</th><th className="text-right">বার</th><th className="text-right">ব্যর্থ</th><th className="text-right">ইনপুট</th><th className="text-right">আউটপুট</th><th className="text-right">গড় সময়</th><th className="text-right">খরচ</th></tr></thead>
+                            <thead><tr className="text-mut text-left"><th className="py-1">কাজ</th><th className="text-right">বার</th><th className="text-right">ব্যর্থ</th><th className="text-right">ইনপুট</th><th className="text-right">আউটপুট</th><th className="text-right">গড় সময়</th><th className="text-right">খরচ</th></tr></thead>
                             <tbody>
                                 {summary.byPurpose.map((r) => (
-                                    <tr key={r.purpose} className="border-t border-gray-50 hover:bg-purple-50/40 cursor-pointer" onClick={() => setPurpose(purpose === r.purpose ? '' : r.purpose)}>
-                                        <td className={`py-1.5 font-bold ${purpose === r.purpose ? 'text-purple-700' : 'text-gray-700'}`} title={r.purpose}>{taskName(r.purpose)}</td>
+                                    <tr key={r.purpose} className="border-t border-gray-50 hover:bg-violet-500/40 cursor-pointer" onClick={() => setPurpose(purpose === r.purpose ? '' : r.purpose)}>
+                                        <td className={`py-1.5 font-bold ${purpose === r.purpose ? 'text-purple-700' : 'text-ink/90'}`} title={r.purpose}>{taskName(r.purpose)}</td>
                                         <td className="text-right">{fmt(r.calls)}</td>
-                                        <td className={`text-right ${r.failed ? 'text-rose-600 font-bold' : 'text-gray-400'}`}>{fmt(r.failed)}</td>
+                                        <td className={`text-right ${r.failed ? 'text-rose-600 font-bold' : 'text-mut'}`}>{fmt(r.failed)}</td>
                                         <td className="text-right">{tokensShort(r.input_tokens)}</td>
                                         <td className="text-right">{tokensShort(r.output_tokens)}</td>
                                         <td className="text-right">{r.avg_latency_ms ? `${(r.avg_latency_ms / 1000).toFixed(1)}s` : '—'}</td>
                                         <td className="text-right">{money(r.est_cost)}</td>
                                     </tr>
                                 ))}
-                                {summary.byPurpose.length === 0 && <tr><td colSpan={7} className="py-3 text-center text-gray-400">এই সময়ে কোনো AI কাজ হয়নি</td></tr>}
+                                {summary.byPurpose.length === 0 && <tr><td colSpan={7} className="py-3 text-center text-mut">এই সময়ে কোনো AI কাজ হয়নি</td></tr>}
                             </tbody>
                         </table>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-white border border-gray-100 overflow-x-auto">
-                        <div className="text-xs font-bold text-gray-600 mb-2">কোন key / model-এ কত</div>
+                    <div className="p-4 rounded-2xl bg-surface-2 border border-line overflow-x-auto">
+                        <div className="text-xs font-bold text-ink/80 mb-2">কোন key / model-এ কত</div>
                         <table className="w-full text-[11px]">
-                            <thead><tr className="text-gray-400 text-left"><th className="py-1">key</th><th>model</th><th className="text-right">বার</th><th className="text-right">কোটা শেষ</th><th className="text-right">token</th><th className="text-right">শেষ ব্যবহার</th></tr></thead>
+                            <thead><tr className="text-mut text-left"><th className="py-1">key</th><th>model</th><th className="text-right">বার</th><th className="text-right">কোটা শেষ</th><th className="text-right">token</th><th className="text-right">শেষ ব্যবহার</th></tr></thead>
                             <tbody>
                                 {summary.byKey.map((r) => (
                                     <tr key={`${r.key_label}|${r.model}`} className="border-t border-gray-50">
-                                        <td className="py-1.5 font-bold text-gray-700">{r.key_label}</td>
-                                        <td className="text-gray-500">{r.model}</td>
+                                        <td className="py-1.5 font-bold text-ink/90">{r.key_label}</td>
+                                        <td className="text-mut">{r.model}</td>
                                         <td className="text-right">{fmt(r.calls)}</td>
-                                        <td className={`text-right ${r.quota_errors ? 'text-amber-600 font-bold' : 'text-gray-400'}`}>{fmt(r.quota_errors)}</td>
+                                        <td className={`text-right ${r.quota_errors ? 'text-amber-600 font-bold' : 'text-mut'}`}>{fmt(r.quota_errors)}</td>
                                         <td className="text-right">{tokensShort(r.input_tokens + r.output_tokens)}</td>
-                                        <td className="text-right text-gray-500">{r.last_at ? when(r.last_at) : '—'}</td>
+                                        <td className="text-right text-mut">{r.last_at ? when(r.last_at) : '—'}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                         {summary.todayByModel.length > 0 && (
-                            <div className="mt-3 pt-3 border-t border-gray-100">
-                                <div className="text-[11px] font-bold text-gray-600 mb-1">আজ model অনুযায়ী (ফ্রি দৈনিক সীমার সাথে মিলিয়ে দেখুন, সীমা project ও model ধরে)</div>
+                            <div className="mt-3 pt-3 border-t border-line">
+                                <div className="text-[11px] font-bold text-ink/80 mb-1">আজ model অনুযায়ী (ফ্রি দৈনিক সীমার সাথে মিলিয়ে দেখুন, সীমা project ও model ধরে)</div>
                                 <div className="flex flex-wrap gap-2">
                                     {summary.todayByModel.map((m) => (
-                                        <span key={m.model} className="px-2 py-1 rounded-lg bg-gray-50 text-[11px]">
+                                        <span key={m.model} className="px-2 py-1 rounded-lg bg-surface-3 text-[11px]">
                                             <b>{m.model}</b>: {m.calls} বার{m.quota_errors ? ` · কোটা শেষ ${m.quota_errors}` : ''}
                                         </span>
                                     ))}
@@ -211,7 +211,7 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
                         {summary.errors.length > 0 && (
                             <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
                                 {summary.errors.map((e) => (
-                                    <button key={e.error_kind} onClick={() => setStatus('error')} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700">
+                                    <button key={e.error_kind} onClick={() => setStatus('error')} className="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700">
                                         {ERROR_LABEL[e.error_kind] || e.error_kind}: {e.count}
                                     </button>
                                 ))}
@@ -221,20 +221,20 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
                 </div>
             )}
 
-            <div className="p-4 rounded-2xl bg-white border border-gray-100">
+            <div className="p-4 rounded-2xl bg-surface-2 border border-line">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div className="text-xs font-bold text-gray-600">সাম্প্রতিক AI কাজ ({fmt(total)})</div>
+                    <div className="text-xs font-bold text-ink/80">সাম্প্রতিক AI কাজ ({fmt(total)})</div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         {keyFilter && (
-                            <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-50 text-purple-700">key: {keyFilter}
+                            <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-500/10 text-purple-700">key: {keyFilter}
                                 {onClearKey && <button onClick={onClearKey}><X size={12} /></button>}
                             </span>
                         )}
-                        <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className="rounded-lg border border-gray-200 px-2 py-1">
+                        <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className="rounded-lg border border-line px-2 py-1">
                             <option value="">সব কাজ</option>
                             {(summary ? summary.byPurpose : []).map((r) => <option key={r.purpose} value={r.purpose}>{taskName(r.purpose)}</option>)}
                         </select>
-                        <select value={status} onChange={(e) => setStatus(e.target.value as '' | 'ok' | 'error')} className="rounded-lg border border-gray-200 px-2 py-1">
+                        <select value={status} onChange={(e) => setStatus(e.target.value as '' | 'ok' | 'error')} className="rounded-lg border border-line px-2 py-1">
                             <option value="">সফল ও ব্যর্থ</option>
                             <option value="ok">শুধু সফল</option>
                             <option value="error">শুধু ব্যর্থ</option>
@@ -243,22 +243,22 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-[11px]">
-                        <thead><tr className="text-gray-400 text-left"><th className="py-1">সময়</th><th>কাজ</th><th>key / model</th><th className="text-right">ইনপুট</th><th className="text-right">আউটপুট</th><th className="text-right">সময় লেগেছে</th><th>ফল</th></tr></thead>
+                        <thead><tr className="text-mut text-left"><th className="py-1">সময়</th><th>কাজ</th><th>key / model</th><th className="text-right">ইনপুট</th><th className="text-right">আউটপুট</th><th className="text-right">সময় লেগেছে</th><th>ফল</th></tr></thead>
                         <tbody>
                             {calls.map((c) => (
                                 <React.Fragment key={c.id}>
-                                    <tr className="border-t border-gray-50 hover:bg-gray-50 cursor-pointer" onClick={() => setOpen(open === c.id ? null : c.id)}>
-                                        <td className="py-1.5 text-gray-500 whitespace-nowrap">{when(c.timestamp)}</td>
-                                        <td className="font-bold text-gray-700">{taskName(c.purpose)}</td>
-                                        <td className="text-gray-500">{c.key_label}<span className="text-gray-300"> · </span>{c.model}</td>
+                                    <tr className="border-t border-gray-50 hover:bg-surface-3 cursor-pointer" onClick={() => setOpen(open === c.id ? null : c.id)}>
+                                        <td className="py-1.5 text-mut whitespace-nowrap">{when(c.timestamp)}</td>
+                                        <td className="font-bold text-ink/90">{taskName(c.purpose)}</td>
+                                        <td className="text-mut">{c.key_label}<span className="text-mut/70"> · </span>{c.model}</td>
                                         <td className="text-right">{fmt(c.input_tokens)}</td>
                                         <td className="text-right">{fmt(c.output_tokens)}</td>
                                         <td className="text-right">{c.latency ? `${(c.latency / 1000).toFixed(1)}s` : '—'}</td>
                                         <td>{c.status === 'ok' ? <span className="text-emerald-600">✅</span> : <span className="text-rose-600 font-bold">❌ {ERROR_LABEL[c.error_kind || 'other'] || c.error_kind}</span>}</td>
                                     </tr>
                                     {open === c.id && (
-                                        <tr className="bg-gray-50/60">
-                                            <td colSpan={7} className="p-3 text-[11px] text-gray-600 space-y-1">
+                                        <tr className="bg-surface-3/60">
+                                            <td colSpan={7} className="p-3 text-[11px] text-ink/80 space-y-1">
                                                 {c.customer_number && c.customer_number !== 'SYSTEM' && <div><b>গ্রাহক:</b> {c.customer_number}</div>}
                                                 {c.user_query && <div><b>অনুরোধ:</b> {c.user_query}</div>}
                                                 {c.ai_response && <div><b>উত্তর:</b> {c.ai_response}</div>}
@@ -269,15 +269,15 @@ const AIUsagePanel: React.FC<Props> = ({ keyFilter = null, onClearKey, refreshSi
                                     )}
                                 </React.Fragment>
                             ))}
-                            {!loading && calls.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-gray-400">কিছু নেই</td></tr>}
+                            {!loading && calls.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-mut">কিছু নেই</td></tr>}
                         </tbody>
                     </table>
                 </div>
                 {total > PAGE && (
                     <div className="flex justify-end items-center gap-2 mt-3 text-[11px]">
-                        <button disabled={page === 0} onClick={() => setPage(page - 1)} className="px-3 py-1 rounded-lg border border-gray-200 disabled:opacity-40">আগের</button>
-                        <span className="text-gray-500">{page + 1} / {Math.ceil(total / PAGE)}</span>
-                        <button disabled={(page + 1) * PAGE >= total} onClick={() => setPage(page + 1)} className="px-3 py-1 rounded-lg border border-gray-200 disabled:opacity-40">পরের</button>
+                        <button disabled={page === 0} onClick={() => setPage(page - 1)} className="px-3 py-1 rounded-lg border border-line disabled:opacity-40">আগের</button>
+                        <span className="text-mut">{page + 1} / {Math.ceil(total / PAGE)}</span>
+                        <button disabled={(page + 1) * PAGE >= total} onClick={() => setPage(page + 1)} className="px-3 py-1 rounded-lg border border-line disabled:opacity-40">পরের</button>
                     </div>
                 )}
             </div>

@@ -189,7 +189,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
     return (
         <>
             <motion.div
-                className="glass-card bg-white/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white overflow-hidden"
+                className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white overflow-hidden"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
@@ -198,7 +198,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                 {!embedded && (
                 <button
                     onClick={() => setShowScheduleQueue(!showScheduleQueue)}
-                    className="w-full flex items-center justify-between p-8 hover:bg-indigo-50/30 transition-colors group"
+                    className="w-full flex items-center justify-between p-8 hover:bg-indigo-500/30 transition-colors group"
                 >
                     <div className="flex items-center gap-5">
                         <div className="p-4 bg-indigo-100 rounded-2xl text-indigo-500 group-hover:bg-indigo-200 transition-colors relative">
@@ -214,7 +214,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                             )}
                         </div>
                         <div className="text-left">
-                            <h2 className="text-2xl font-black text-gray-800">Scheduled Queue</h2>
+                            <h2 className="text-2xl font-black text-ink">Scheduled Queue</h2>
                             <div className="flex items-center gap-3 mt-0.5">
                                 {pendingCount > 0 && (
                                     <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">
@@ -228,7 +228,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                     </span>
                                 )}
                                 {pendingCount === 0 && runningCount === 0 && (
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                                    <span className="text-[10px] font-bold text-mut uppercase tracking-widest">
                                         No campaigns running
                                     </span>
                                 )}
@@ -236,7 +236,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                         </div>
                     </div>
                     <motion.div animate={{ rotate: showScheduleQueue ? 180 : 0 }} transition={{ duration: 0.2 }}>
-                        <ChevronDown size={22} className="text-gray-400" />
+                        <ChevronDown size={22} className="text-mut" />
                     </motion.div>
                 </button>
                 )}
@@ -251,12 +251,12 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                         >
                             {/* Tab Switcher */}
                             <div className={embedded ? "px-8 pt-6 pb-4" : "px-8 pt-2 pb-4 border-t border-indigo-50"}>
-                                <div className="flex bg-gray-100/70 rounded-2xl p-1 gap-1">
+                                <div className="flex bg-surface-3/60/70 rounded-2xl p-1 gap-1">
                                     <button
                                         onClick={() => setActiveTab('queue')}
                                         className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === 'queue'
-                                            ? 'bg-white text-indigo-600 shadow-md'
-                                            : 'text-gray-400 hover:text-gray-600'
+                                            ? 'bg-surface-2 text-indigo-600 shadow-md'
+                                            : 'text-mut hover:text-ink/80'
                                             }`}
                                     >
                                         <Clock size={12} />
@@ -270,8 +270,8 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                     <button
                                         onClick={() => setActiveTab('history')}
                                         className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === 'history'
-                                            ? 'bg-white text-indigo-600 shadow-md'
-                                            : 'text-gray-400 hover:text-gray-600'
+                                            ? 'bg-surface-2 text-indigo-600 shadow-md'
+                                            : 'text-mut hover:text-ink/80'
                                             }`}
                                     >
                                         <History size={12} />
@@ -290,11 +290,11 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                 <div className="px-8 pb-8 space-y-3">
                                     {scheduledCampaigns.length === 0 ? (
                                         <div className="text-center py-10">
-                                            <div className="w-14 h-14 bg-indigo-50 rounded-3xl flex items-center justify-center mx-auto mb-3">
+                                            <div className="w-14 h-14 bg-indigo-500/10 rounded-3xl flex items-center justify-center mx-auto mb-3">
                                                 <Clock size={24} className="text-indigo-300" />
                                             </div>
-                                            <p className="text-gray-400 font-bold">Queue is empty</p>
-                                            <p className="text-gray-300 text-xs mt-1">Schedule a campaign to see it here</p>
+                                            <p className="text-mut font-bold">Queue is empty</p>
+                                            <p className="text-mut/70 text-xs mt-1">Schedule a campaign to see it here</p>
                                         </div>
                                     ) : (
                                         scheduledCampaigns.map(sc => {
@@ -319,10 +319,10 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                             return (
                                                 <div key={sc.id}
                                                     className={`p-5 rounded-3xl border transition-all group/item
-                                                    ${isRunning && !isExecPaused ? 'bg-green-50/50 border-green-100 shadow-green-50 shadow-xl' :
-                                                            isExecPaused ? 'bg-amber-50/50 border-amber-100' :
-                                                                isPaused ? 'bg-orange-50/50 border-orange-100' :
-                                                                    'bg-gray-50/50 border-gray-100/50 hover:bg-white hover:shadow-xl hover:shadow-indigo-50 hover:border-indigo-100'
+                                                    ${isRunning && !isExecPaused ? 'bg-green-500/50 border-green-100 shadow-green-50 shadow-xl' :
+                                                            isExecPaused ? 'bg-amber-500/50 border-amber-100' :
+                                                                isPaused ? 'bg-orange-500/50 border-orange-100' :
+                                                                    'bg-surface-3/50 border-line/50 hover:bg-surface-2 hover:shadow-xl hover:shadow-indigo-50 hover:border-indigo-100'
                                                         }`}
                                                 >
                                                     <div className="flex items-center justify-between gap-4">
@@ -340,7 +340,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
 
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                                                    <p className="font-black text-gray-800 truncate">{sc.name}</p>
+                                                                    <p className="font-black text-ink truncate">{sc.name}</p>
                                                                     {isPaused && !isExecPaused && (
                                                                         <span className="px-2 py-0.5 bg-orange-100 text-orange-600 text-[8px] font-black uppercase rounded-full shrink-0">Paused</span>
                                                                     )}
@@ -360,13 +360,13 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                                     )}
                                                                 </div>
 
-                                                                <div className="flex items-center gap-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider flex-wrap">
+                                                                <div className="flex items-center gap-3 text-[10px] font-bold text-mut uppercase tracking-wider flex-wrap">
                                                                     <span className="flex items-center gap-1 text-indigo-500">
                                                                         <Clock size={9} />
                                                                         {new Date(sc.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                                     </span>
                                                                     {!isRunning && !isPaused && (
-                                                                        <span>In <span className="text-gray-600">{formatCountdown(sc.scheduled_at)}</span></span>
+                                                                        <span>In <span className="text-ink/80">{formatCountdown(sc.scheduled_at)}</span></span>
                                                                     )}
                                                                     {(isRunning || isPaused) && (
                                                                         <>
@@ -378,7 +378,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                                                     <AlertTriangle size={9} /> {liveFail} fail
                                                                                 </span>
                                                                             )}
-                                                                            <span className="text-gray-400">/ {sc.total_recipients}</span>
+                                                                            <span className="text-mut">/ {sc.total_recipients}</span>
                                                                         </>
                                                                     )}
                                                                 </div>
@@ -389,17 +389,17 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                         <div className="flex items-center gap-1.5 flex-shrink-0">
                                                             {isPaused && !isExecPaused ? (
                                                                 <button onClick={() => handleResumeScheduled(sc.id)} disabled={isActioning === sc.id}
-                                                                    className="p-3 text-indigo-600 hover:bg-indigo-50 rounded-2xl transition-all disabled:opacity-50 active:scale-90" title="Resume">
+                                                                    className="p-3 text-indigo-600 hover:bg-indigo-500/10 rounded-2xl transition-all disabled:opacity-50 active:scale-90" title="Resume">
                                                                     {isActioning === sc.id ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} fill="currentColor" />}
                                                                 </button>
                                                             ) : !isRunning && (
                                                                 <button onClick={() => handlePauseScheduled(sc.id)} disabled={isActioning === sc.id}
-                                                                    className="p-3 text-orange-500 hover:bg-orange-50 rounded-2xl transition-all disabled:opacity-50 active:scale-90" title="Pause">
+                                                                    className="p-3 text-orange-500 hover:bg-orange-500/10 rounded-2xl transition-all disabled:opacity-50 active:scale-90" title="Pause">
                                                                     {isActioning === sc.id ? <Loader2 size={18} className="animate-spin" /> : <Pause size={18} fill="currentColor" />}
                                                                 </button>
                                                             )}
                                                             <button onClick={() => handleCancelScheduled(sc.id)} disabled={isActioning === sc.id}
-                                                                className="p-3 text-gray-300 hover:bg-red-50 hover:text-red-500 rounded-2xl transition-all disabled:opacity-50 active:scale-90" title="Cancel">
+                                                                className="p-3 text-mut/70 hover:bg-red-500/10 hover:text-red-500 rounded-2xl transition-all disabled:opacity-50 active:scale-90" title="Cancel">
                                                                 <XCircle size={18} />
                                                             </button>
                                                         </div>
@@ -408,7 +408,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                     {/* Live Progress Bar */}
                                                     {isRunning && (
                                                         <div className="mt-4 space-y-1.5">
-                                                            <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+                                                            <div className="h-1.5 w-full bg-surface-3/60 rounded-full overflow-hidden">
                                                                 <motion.div
                                                                     className={`h-full rounded-full ${isExecPaused ? 'bg-amber-400' : 'bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.3)]'}`}
                                                                     initial={{ width: 0 }}
@@ -416,7 +416,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                                     transition={{ duration: 0.5 }}
                                                                 />
                                                             </div>
-                                                            <div className="flex justify-between text-[9px] font-mono text-gray-400">
+                                                            <div className="flex justify-between text-[9px] font-mono text-mut">
                                                                 <span>{Math.round(progress)}% complete</span>
                                                                 <span>{sc.total_recipients - liveSent - liveFail} remaining</span>
                                                             </div>
@@ -438,11 +438,11 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                         </div>
                                     ) : historyData.length === 0 ? (
                                         <div className="text-center py-10">
-                                            <div className="w-14 h-14 bg-gray-50 rounded-3xl flex items-center justify-center mx-auto mb-3">
-                                                <History size={24} className="text-gray-300" />
+                                            <div className="w-14 h-14 bg-surface-3 rounded-3xl flex items-center justify-center mx-auto mb-3">
+                                                <History size={24} className="text-mut/70" />
                                             </div>
-                                            <p className="text-gray-400 font-bold">No history yet</p>
-                                            <p className="text-gray-300 text-xs mt-1">Completed campaigns will appear here</p>
+                                            <p className="text-mut font-bold">No history yet</p>
+                                            <p className="text-mut/70 text-xs mt-1">Completed campaigns will appear here</p>
                                         </div>
                                     ) : (
                                         historyData.map(c => {
@@ -467,22 +467,22 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                         setIsDetailsModalOpen(true);
                                                     }}
                                                     className={`p-5 rounded-3xl border transition-all group/hist cursor-pointer active:scale-[0.98]
-                                                    ${isCompleted ? 'bg-emerald-50/40 border-emerald-100 hover:bg-emerald-50' :
-                                                            isFailed ? 'bg-rose-50/40 border-rose-100 hover:bg-rose-50' :
-                                                                'bg-gray-50 border-gray-100 hover:bg-white hover:shadow-xl hover:shadow-gray-200/50'
+                                                    ${isCompleted ? 'bg-emerald-500/40 border-emerald-100 hover:bg-emerald-500/10' :
+                                                            isFailed ? 'bg-rose-500/40 border-rose-100 hover:bg-rose-500/10' :
+                                                                'bg-surface-3 border-line hover:bg-surface-2 hover:shadow-xl hover:shadow-gray-200/50'
                                                         }`}
                                                 >
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div className="flex items-center gap-3 flex-1 min-w-0">
                                                             <div className={`w-9 h-9 rounded-2xl flex items-center justify-center flex-shrink-0
-                                                            ${isCompleted ? 'bg-emerald-100' : isFailed ? 'bg-rose-100' : 'bg-gray-100'}`}>
+                                                            ${isCompleted ? 'bg-emerald-100' : isFailed ? 'bg-rose-100' : 'bg-surface-3/60'}`}>
                                                                 {isCompleted ? <CheckCircle2 size={16} className="text-emerald-600" /> :
                                                                     isFailed ? <AlertCircle size={16} className="text-rose-500" /> :
-                                                                        <XCircle size={16} className="text-gray-400" />}
+                                                                        <XCircle size={16} className="text-mut" />}
                                                             </div>
                                                             <div className="flex-1 min-w-0">
-                                                                <p className="font-black text-gray-800 truncate text-sm">{c.name}</p>
-                                                                <p className="text-[10px] text-gray-400 font-medium mt-0.5">
+                                                                <p className="font-black text-ink truncate text-sm">{c.name}</p>
+                                                                <p className="text-[10px] text-mut font-medium mt-0.5">
                                                                     {new Date(c.scheduled_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                                                                     {' · '}
                                                                     {new Date(c.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -496,7 +496,7 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                                 handleDeleteHistory(c.id);
                                                             }}
                                                             disabled={deleteLoading === c.id}
-                                                            className="p-2 text-gray-300 hover:text-rose-400 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover/hist:opacity-100"
+                                                            className="p-2 text-mut/70 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all opacity-0 group-hover/hist:opacity-100"
                                                         >
                                                             {deleteLoading === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                                                         </button>
@@ -514,18 +514,18 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                                 <span className="text-[10px] font-black text-rose-600">{c.fail_count} failed</span>
                                                             </div>
                                                         )}
-                                                        <div className="flex items-center gap-1 px-2.5 py-1 bg-gray-100 rounded-xl">
-                                                            <span className="text-[10px] font-black text-gray-500">{successRate}% success rate</span>
+                                                        <div className="flex items-center gap-1 px-2.5 py-1 bg-surface-3/60 rounded-xl">
+                                                            <span className="text-[10px] font-black text-mut">{successRate}% success rate</span>
                                                         </div>
                                                         {isCancelled && (
-                                                            <div className="px-2.5 py-1 bg-gray-100 rounded-xl">
-                                                                <span className="text-[10px] font-black text-gray-400 uppercase">Cancelled</span>
+                                                            <div className="px-2.5 py-1 bg-surface-3/60 rounded-xl">
+                                                                <span className="text-[10px] font-black text-mut uppercase">Cancelled</span>
                                                             </div>
                                                         )}
                                                     </div>
 
                                                     {/* Progress fill bar */}
-                                                    <div className="mt-3 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                                    <div className="mt-3 h-1.5 bg-surface-3/60 rounded-full overflow-hidden">
                                                         <div
                                                             className={`h-full rounded-full ${isCompleted ? 'bg-emerald-400' : isFailed ? 'bg-rose-400' : 'bg-gray-400'}`}
                                                             style={{ width: `${execProgress}%`, transition: 'width 0.6s ease' }}

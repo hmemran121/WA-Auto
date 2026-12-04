@@ -209,13 +209,13 @@ const AnalyticsView: React.FC = () => {
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => setSelectedTemplate(null)}
-                        className="p-3 bg-white border border-gray-100 text-gray-400 hover:text-wa-teal hover:border-wa-teal rounded-2xl transition-all shadow-sm"
+                        className="p-3 bg-surface-2 border border-line text-mut hover:text-wa-teal hover:border-wa-teal rounded-2xl transition-all shadow-sm"
                     >
                         <ArrowLeft size={20} />
                     </button>
                     <div>
-                        <h1 className="text-3xl font-black text-gray-900 tracking-tight">{selectedTemplate.title}</h1>
-                        <p className="text-gray-500 font-medium">Detailed interaction logs and metrics.</p>
+                        <h1 className="text-3xl font-black text-ink tracking-tight">{selectedTemplate.title}</h1>
+                        <p className="text-mut font-medium">Detailed interaction logs and metrics.</p>
                     </div>
                 </div>
 
@@ -226,13 +226,13 @@ const AnalyticsView: React.FC = () => {
                     <MiniMetricCard title="Replied" value={selectedTemplate.responses} color="orange" />
                 </div>
 
-                <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-xl overflow-hidden">
-                    <div className="p-8 border-b border-gray-50 bg-gray-50/30 flex items-center justify-between">
-                        <div className="flex items-center gap-3 font-black text-gray-900 uppercase tracking-widest text-xs">
+                <div className="bg-surface-2 rounded-[2.5rem] border border-line shadow-xl overflow-hidden">
+                    <div className="p-8 border-b border-gray-50 bg-surface-3/30 flex items-center justify-between">
+                        <div className="flex items-center gap-3 font-black text-ink uppercase tracking-widest text-xs">
                             <Clock size={16} className="text-wa-teal" />
                             Live Activity Stream
                         </div>
-                        <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest bg-white px-4 py-2 rounded-full border border-gray-100">
+                        <div className="text-[10px] font-black text-mut uppercase tracking-widest bg-surface-2 px-4 py-2 rounded-full border border-line">
                             Auto-updating
                         </div>
                     </div>
@@ -244,36 +244,36 @@ const AnalyticsView: React.FC = () => {
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full text-left">
-                                <thead className="bg-gray-50/50">
+                                <thead className="bg-surface-3/50">
                                     <tr>
-                                        <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Contact</th>
-                                        <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Time</th>
-                                        <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Status</th>
-                                        <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase tracking-widest text-right">Action</th>
+                                        <th className="px-8 py-4 text-xs font-black text-mut uppercase tracking-widest">Contact</th>
+                                        <th className="px-8 py-4 text-xs font-black text-mut uppercase tracking-widest">Time</th>
+                                        <th className="px-8 py-4 text-xs font-black text-mut uppercase tracking-widest">Status</th>
+                                        <th className="px-8 py-4 text-xs font-black text-mut uppercase tracking-widest text-right">Action</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-50">
+                                <tbody className="divide-y divide-line/40">
                                     {interactions.map((it, idx) => (
                                         <motion.tr
                                             key={it.whatsapp_id}
                                             initial={{ opacity: 0, y: 10 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             transition={{ delay: idx * 0.03 }}
-                                            className="hover:bg-gray-50/50 transition-colors"
+                                            className="hover:bg-surface-3/50 transition-colors"
                                         >
                                             <td className="px-8 py-5">
                                                 <div className="flex items-center gap-3">
-                                                    <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
+                                                    <div className="w-8 h-8 rounded-full bg-surface-3/60 flex items-center justify-center text-mut">
                                                         <User size={16} />
                                                     </div>
                                                     <div>
-                                                        <p className="font-bold text-gray-900">{it.contact_name || it.number}</p>
-                                                        <p className="text-[10px] text-gray-400 font-bold">{it.number}</p>
+                                                        <p className="font-bold text-ink">{it.contact_name || it.number}</p>
+                                                        <p className="text-[10px] text-mut font-bold">{it.number}</p>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td className="px-8 py-5">
-                                                <span className="text-xs font-medium text-gray-500">
+                                                <span className="text-xs font-medium text-mut">
                                                     {new Date(it.timestamp).toLocaleString()}
                                                 </span>
                                             </td>
@@ -307,19 +307,19 @@ const AnalyticsView: React.FC = () => {
             {/* Header section */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-3xl font-black text-gray-900 tracking-tight">Real-time Analytics</h1>
-                    <p className="text-gray-500 mt-2 font-medium">Smart performance tracking with live data stream.</p>
+                    <h1 className="text-3xl font-black text-ink tracking-tight">Real-time Analytics</h1>
+                    <p className="text-mut mt-2 font-medium">Smart performance tracking with live data stream.</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex bg-white p-1.5 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                    <div className="flex bg-surface-2 p-1.5 rounded-2xl border border-line shadow-sm overflow-hidden">
                         {(['all', 'today', '7d', '30d'] as const).map(range => (
                             <button
                                 key={range}
                                 onClick={() => setDateRange(range)}
                                 className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all ${dateRange === range
                                     ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20'
-                                    : 'text-gray-400 hover:text-gray-600'
+                                    : 'text-mut hover:text-ink/80'
                                     }`}
                             >
                                 {range}
@@ -329,7 +329,7 @@ const AnalyticsView: React.FC = () => {
 
                     <button
                         onClick={fetchStats}
-                        className="p-3.5 bg-white border border-gray-100 text-gray-400 hover:text-wa-teal hover:border-wa-teal rounded-2xl transition-all shadow-sm group"
+                        className="p-3.5 bg-surface-2 border border-line text-mut hover:text-wa-teal hover:border-wa-teal rounded-2xl transition-all shadow-sm group"
                     >
                         <RefreshCw size={20} className={loading ? "animate-spin" : "group-hover:rotate-180 transition-transform duration-500"} />
                     </button>
@@ -383,22 +383,22 @@ const AnalyticsView: React.FC = () => {
 
             {/* Performance Visualization (Placeholder for custom SVG chart if needed, but metrics are already dynamic) */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2 bg-white rounded-[2.5rem] border border-gray-100 shadow-xl overflow-hidden flex flex-col">
+                <div className="lg:col-span-2 bg-surface-2 rounded-[2.5rem] border border-line shadow-xl overflow-hidden flex flex-col">
                     <div className="p-8 border-b border-gray-50 flex items-center justify-between">
                         <div className="flex items-center gap-4">
                             <div className="p-3 bg-wa-teal/10 rounded-2xl">
                                 <TrendingUp size={24} className="text-wa-teal" />
                             </div>
-                            <h2 className="text-xl font-black text-gray-900">Campaign Performance</h2>
+                            <h2 className="text-xl font-black text-ink">Campaign Performance</h2>
                         </div>
                         <div className="relative flex-1 max-w-xs ml-auto group">
-                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-wa-teal transition-colors" size={18} />
+                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut group-focus-within:text-wa-teal transition-colors" size={18} />
                             <input
                                 type="text"
                                 placeholder="Search templates..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-transparent focus:border-wa-teal focus:bg-white rounded-2xl outline-none transition-all text-sm font-medium"
+                                className="w-full pl-12 pr-4 py-3 bg-surface-3 border border-transparent focus:border-wa-teal focus:bg-surface-2 rounded-2xl outline-none transition-all text-sm font-medium"
                             />
                         </div>
                     </div>
@@ -410,15 +410,15 @@ const AnalyticsView: React.FC = () => {
                     ) : (
                         <div className="overflow-x-auto flex-1">
                             <table className="w-full text-left">
-                                <thead className="bg-gray-50/50">
+                                <thead className="bg-surface-3/50">
                                     <tr>
-                                        <th className="px-8 py-5 text-xs font-black text-gray-400 uppercase tracking-widest">Asset Name</th>
-                                        <th className="px-8 py-5 text-xs font-black text-gray-400 uppercase tracking-widest">Reach</th>
-                                        <th className="px-8 py-5 text-xs font-black text-gray-400 uppercase tracking-widest text-center">Efficiency</th>
-                                        <th className="px-8 py-5 text-xs font-black text-gray-400 uppercase tracking-widest text-right">Details</th>
+                                        <th className="px-8 py-5 text-xs font-black text-mut uppercase tracking-widest">Asset Name</th>
+                                        <th className="px-8 py-5 text-xs font-black text-mut uppercase tracking-widest">Reach</th>
+                                        <th className="px-8 py-5 text-xs font-black text-mut uppercase tracking-widest text-center">Efficiency</th>
+                                        <th className="px-8 py-5 text-xs font-black text-mut uppercase tracking-widest text-right">Details</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-50">
+                                <tbody className="divide-y divide-line/40">
                                     <AnimatePresence mode="popLayout">
                                         {filteredStats.map((template, idx) => (
                                             <motion.tr
@@ -434,37 +434,37 @@ const AnalyticsView: React.FC = () => {
                                             >
                                                 <td className="px-8 py-6">
                                                     <div className="flex items-center gap-4">
-                                                        <div className="h-10 w-10 bg-gray-100 rounded-xl flex items-center justify-center font-black text-gray-400 group-hover:bg-wa-teal/10 group-hover:text-wa-teal transition-all">
+                                                        <div className="h-10 w-10 bg-surface-3/60 rounded-xl flex items-center justify-center font-black text-mut group-hover:bg-wa-teal/10 group-hover:text-wa-teal transition-all">
                                                             {template.title.charAt(0)}
                                                         </div>
                                                         <div>
-                                                            <p className="font-bold text-gray-900">{template.title}</p>
-                                                            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{template.category || 'General'}</p>
+                                                            <p className="font-bold text-ink">{template.title}</p>
+                                                            <p className="text-[10px] text-mut font-bold uppercase tracking-widest">{template.category || 'General'}</p>
                                                         </div>
                                                     </div>
                                                 </td>
                                                 <td className="px-8 py-6">
                                                     <div className="flex flex-col">
-                                                        <span className="font-black text-gray-900 text-lg leading-none">{template.total_sent}</span>
-                                                        <span className="text-[10px] text-gray-400 font-bold uppercase mt-1 tracking-tighter">Contacts</span>
+                                                        <span className="font-black text-ink text-lg leading-none">{template.total_sent}</span>
+                                                        <span className="text-[10px] text-mut font-bold uppercase mt-1 tracking-tighter">Contacts</span>
                                                     </div>
                                                 </td>
                                                 <td className="px-8 py-6">
                                                     <div className="flex flex-col items-center gap-2 max-w-[120px] mx-auto">
-                                                        <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
+                                                        <div className="w-full bg-surface-3/60 h-1.5 rounded-full overflow-hidden">
                                                             <motion.div
                                                                 initial={{ width: 0 }}
                                                                 animate={{ width: `${(template.delivered / (template.total_sent || 1)) * 100}%` }}
                                                                 className="h-full bg-wa-teal rounded-full"
                                                             />
                                                         </div>
-                                                        <div className="flex justify-between w-full text-[9px] font-black text-gray-400">
+                                                        <div className="flex justify-between w-full text-[9px] font-black text-mut">
                                                             <span>{((template.delivered / (template.total_sent || 1)) * 100).toFixed(0)}% DELIV.</span>
                                                         </div>
                                                     </div>
                                                 </td>
                                                 <td className="px-8 py-6 text-right">
-                                                    <div className="inline-flex p-2.5 bg-gray-50 text-gray-400 group-hover:bg-wa-teal group-hover:text-white rounded-xl transition-all">
+                                                    <div className="inline-flex p-2.5 bg-surface-3 text-mut group-hover:bg-wa-teal group-hover:text-white rounded-xl transition-all">
                                                         <ChevronRight size={18} />
                                                     </div>
                                                 </td>
@@ -482,12 +482,12 @@ const AnalyticsView: React.FC = () => {
                     <div className="relative z-10 space-y-8">
                         <div>
                             <h3 className="text-xl font-black tracking-tight">Enterprise Insights</h3>
-                            <p className="text-gray-400 mt-1 font-medium">Smart audience and media evaluation.</p>
+                            <p className="text-mut mt-1 font-medium">Smart audience and media evaluation.</p>
                         </div>
 
                         <div className="space-y-6">
-                            <div className="bg-white/5 p-5 rounded-[1.5rem] border border-white/5">
-                                <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Top Media Channel</p>
+                            <div className="bg-surface-2/5 p-5 rounded-[1.5rem] border border-white/5">
+                                <p className="text-[10px] font-black uppercase text-mut tracking-widest mb-3">Top Media Channel</p>
                                 {mediaStats.length > 0 ? (
                                     <div className="flex items-center justify-between">
                                         <span className="font-bold text-lg capitalize">{mediaStats.sort((a, b) => b.read - a.read)[0].media_type}</span>
@@ -496,8 +496,8 @@ const AnalyticsView: React.FC = () => {
                                 ) : <p className="text-sm">No data yet</p>}
                             </div>
 
-                            <div className="bg-white/5 p-5 rounded-[1.5rem] border border-white/5">
-                                <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Audience Sweet Spot</p>
+                            <div className="bg-surface-2/5 p-5 rounded-[1.5rem] border border-white/5">
+                                <p className="text-[10px] font-black uppercase text-mut tracking-widest mb-3">Audience Sweet Spot</p>
                                 {audienceStats.length > 0 ? (
                                     <div className="flex items-center justify-between">
                                         <span className="font-bold text-lg">{audienceStats.sort((a, b) => b.responses - a.responses)[0].tag}</span>
@@ -507,8 +507,8 @@ const AnalyticsView: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="pt-4 p-6 bg-white/5 rounded-[2rem] border border-white/10">
-                            <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-4">Real-time Recommendation</p>
+                        <div className="pt-4 p-6 bg-surface-2/5 rounded-[2rem] border border-white/10">
+                            <p className="text-[10px] font-black uppercase text-mut tracking-widest mb-4">Real-time Recommendation</p>
                             <p className="text-sm font-medium leading-relaxed">
                                 {peakHours.length > 0 ? (
                                     <>Based on your data, your peak engagement hour is <span className="text-wa-teal font-black">{peakHours.sort((a, b) => b.read - a.read)[0].hour}:00</span>. Schedule your next campaign then for maximum impact.</>
@@ -522,13 +522,13 @@ const AnalyticsView: React.FC = () => {
             {/* Phase 6: Enterprise Visuals */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pb-12">
                 {/* Peak Hours Heatmap */}
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-xl space-y-6">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-xl space-y-6">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
+                            <div className="p-2.5 bg-violet-500/10 text-purple-600 rounded-xl">
                                 <Clock size={20} />
                             </div>
-                            <h3 className="font-black text-gray-900 tracking-tight">24h Engagement Heatmap</h3>
+                            <h3 className="font-black text-ink tracking-tight">24h Engagement Heatmap</h3>
                         </div>
                     </div>
 
@@ -545,9 +545,9 @@ const AnalyticsView: React.FC = () => {
                                     <motion.div
                                         initial={{ height: 0 }}
                                         animate={{ height: `${height}%` }}
-                                        className={`w-full rounded-t-lg transition-all ${data && data.read > 0 ? 'bg-purple-500 hover:bg-purple-600' : 'bg-gray-100'}`}
+                                        className={`w-full rounded-t-lg transition-all ${data && data.read > 0 ? 'bg-purple-500 hover:bg-purple-600' : 'bg-surface-3/60'}`}
                                     />
-                                    <span className="text-[8px] font-black text-gray-400">{i % 4 === 0 ? i + 'h' : ''}</span>
+                                    <span className="text-[8px] font-black text-mut">{i % 4 === 0 ? i + 'h' : ''}</span>
                                 </div>
                             );
                         })}
@@ -555,13 +555,13 @@ const AnalyticsView: React.FC = () => {
                 </div>
 
                 {/* Media Type Performance */}
-                <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-xl space-y-6">
+                <div className="bg-surface-2 p-8 rounded-[2.5rem] border border-line shadow-xl space-y-6">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
+                            <div className="p-2.5 bg-sky-500/10 text-blue-600 rounded-xl">
                                 <TrendingUp size={20} />
                             </div>
-                            <h3 className="font-black text-gray-900 tracking-tight">Media Channel Impact</h3>
+                            <h3 className="font-black text-ink tracking-tight">Media Channel Impact</h3>
                         </div>
                     </div>
 
@@ -569,10 +569,10 @@ const AnalyticsView: React.FC = () => {
                         {mediaStats.length > 0 ? mediaStats.map(m => (
                             <div key={m.media_type} className="space-y-1.5">
                                 <div className="flex justify-between items-end">
-                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none">{m.media_type}</span>
-                                    <span className="text-xs font-black text-gray-900 leading-none">{((m.read / (m.total_sent || 1)) * 100).toFixed(1)}% Read Rate</span>
+                                    <span className="text-[10px] font-black text-mut uppercase tracking-widest leading-none">{m.media_type}</span>
+                                    <span className="text-xs font-black text-ink leading-none">{((m.read / (m.total_sent || 1)) * 100).toFixed(1)}% Read Rate</span>
                                 </div>
-                                <div className="h-2 bg-gray-50 rounded-full overflow-hidden border border-gray-100">
+                                <div className="h-2 bg-surface-3 rounded-full overflow-hidden border border-line">
                                     <motion.div
                                         initial={{ width: 0 }}
                                         animate={{ width: `${(m.read / (m.total_sent || 1)) * 100}%` }}
@@ -581,7 +581,7 @@ const AnalyticsView: React.FC = () => {
                                 </div>
                             </div>
                         )) : (
-                            <div className="h-full flex items-center justify-center text-gray-400 text-sm py-12">
+                            <div className="h-full flex items-center justify-center text-mut text-sm py-12">
                                 Waiting for cross-media data...
                             </div>
                         )}
@@ -594,14 +594,14 @@ const AnalyticsView: React.FC = () => {
 
 const MiniMetricCard: React.FC<{ title: string; value: number; color: string }> = ({ title, value, color }) => {
     const bgColors: any = {
-        blue: 'bg-blue-50 text-blue-600',
-        green: 'bg-green-50 text-green-600',
-        purple: 'bg-purple-50 text-purple-600',
-        orange: 'bg-orange-50 text-orange-600'
+        blue: 'bg-sky-500/10 text-blue-600',
+        green: 'bg-green-500/10 text-green-600',
+        purple: 'bg-violet-500/10 text-purple-600',
+        orange: 'bg-orange-500/10 text-orange-600'
     };
     return (
-        <div className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col gap-2">
-            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{title}</span>
+        <div className="bg-surface-2 p-6 rounded-[2rem] border border-line shadow-sm flex flex-col gap-2">
+            <span className="text-[10px] font-black text-mut uppercase tracking-widest">{title}</span>
             <div className={`p-2 w-fit rounded-lg text-lg font-black ${bgColors[color]}`}>{value}</div>
         </div>
     );
@@ -609,25 +609,25 @@ const MiniMetricCard: React.FC<{ title: string; value: number; color: string }> 
 
 const StatusBadge: React.FC<{ status: string; responded: number }> = ({ status, responded }) => {
     if (responded) return (
-        <span className="px-3 py-1 bg-orange-50 text-orange-600 rounded-lg text-[9px] font-black uppercase tracking-widest border border-orange-100 flex items-center gap-1.5 w-fit">
+        <span className="px-3 py-1 bg-orange-500/10 text-orange-600 rounded-lg text-[9px] font-black uppercase tracking-widest border border-orange-100 flex items-center gap-1.5 w-fit">
             <MessageCircle size={10} /> Replied
         </span>
     );
 
     if (status === 'read') return (
-        <span className="px-3 py-1 bg-purple-50 text-purple-600 rounded-lg text-[9px] font-black uppercase tracking-widest border border-purple-100 flex items-center gap-1.5 w-fit">
+        <span className="px-3 py-1 bg-violet-500/10 text-purple-600 rounded-lg text-[9px] font-black uppercase tracking-widest border border-purple-100 flex items-center gap-1.5 w-fit">
             <Eye size={10} /> Read
         </span>
     );
 
     if (status === 'delivered') return (
-        <span className="px-3 py-1 bg-green-50 text-green-600 rounded-lg text-[9px] font-black uppercase tracking-widest border border-green-100 flex items-center gap-1.5 w-fit">
+        <span className="px-3 py-1 bg-green-500/10 text-green-600 rounded-lg text-[9px] font-black uppercase tracking-widest border border-green-100 flex items-center gap-1.5 w-fit">
             <Check size={10} /> Delivered
         </span>
     );
 
     return (
-        <span className="px-3 py-1 bg-gray-50 text-gray-400 rounded-lg text-[9px] font-black uppercase tracking-widest border border-gray-100 w-fit">
+        <span className="px-3 py-1 bg-surface-3 text-mut rounded-lg text-[9px] font-black uppercase tracking-widest border border-line w-fit">
             Sent
         </span>
     );
@@ -635,7 +635,7 @@ const StatusBadge: React.FC<{ status: string; responded: number }> = ({ status, 
 
 const HealthItem: React.FC<{ label: string; status: string; color: string }> = ({ label, status, color }) => (
     <div className="flex items-center justify-between">
-        <span className="text-sm font-bold text-gray-300">{label}</span>
+        <span className="text-sm font-bold text-mut/70">{label}</span>
         <div className="flex items-center gap-2">
             <div className={`w-2 h-2 rounded-full bg-${color === 'wa-teal' ? 'wa-teal' : color + '-500'} animate-pulse`}></div>
             <span className={`text-xs font-black uppercase tracking-widest text-${color === 'wa-teal' ? 'wa-teal' : color + '-400'}`}>{status}</span>
@@ -654,16 +654,16 @@ interface MetricCardProps {
 
 const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon, color, trend, isLoading }) => {
     const colors = {
-        blue: 'bg-blue-50 text-blue-600',
-        green: 'bg-green-50 text-green-600',
-        purple: 'bg-purple-50 text-purple-600',
-        orange: 'bg-orange-50 text-orange-600'
+        blue: 'bg-sky-500/10 text-blue-600',
+        green: 'bg-green-500/10 text-green-600',
+        purple: 'bg-violet-500/10 text-purple-600',
+        orange: 'bg-orange-500/10 text-orange-600'
     };
 
     return (
         <motion.div
             whileHover={{ y: -5 }}
-            className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-xl transition-all"
+            className="p-8 bg-surface-2 border border-line rounded-[2.5rem] shadow-sm hover:shadow-xl transition-all"
         >
             <div className="flex items-center justify-between mb-6">
                 <div className={`p-4 rounded-2xl ${colors[color]}`}>
@@ -673,11 +673,11 @@ const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon, color, tren
                     {trend}
                 </div>
             </div>
-            <p className="text-gray-400 font-bold tracking-widest text-[11px] uppercase">{title}</p>
+            <p className="text-mut font-bold tracking-widest text-[11px] uppercase">{title}</p>
             {isLoading ? (
-                <div className="h-9 w-24 bg-gray-50 animate-pulse rounded-lg mt-1"></div>
+                <div className="h-9 w-24 bg-surface-3 animate-pulse rounded-lg mt-1"></div>
             ) : (
-                <h3 className="text-3xl font-black text-gray-900 mt-1">{value}</h3>
+                <h3 className="text-3xl font-black text-ink mt-1">{value}</h3>
             )}
         </motion.div>
     );
