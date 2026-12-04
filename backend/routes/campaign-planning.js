@@ -242,7 +242,7 @@ module.exports = function register(app, { db }) {
             await schedule.setRecurrence(id, rule);
             res.json({ success: true, recurrence: rule, text: recurrence.describe(rule) });
         } catch (e) {
-            if (schedule.isMissingRecurrence(e)) return res.status(409).json({ success: false, error: 'Recurring campaigns need the database update (migration 1766188800000) first.' });
+            if (schedule.isMissingRecurrence(e)) return res.status(409).json({ success: false, error: 'Recurring campaigns need the database update (migration 1766275200000) first.' });
             console.error('[CampaignRecurrence]', e.message);
             res.status(500).json({ success: false, error: 'Could not save the repeat rule' });
         }

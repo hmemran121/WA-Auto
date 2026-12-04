@@ -6,7 +6,7 @@
 const { one, many, changes } = require('./base');
 
 const SERIES_COLUMNS_MISSING = /column .*(recurrence|series_id|series_index).* does not exist/i;
-/** True when the recurrence migration (1766188800000) has not been applied yet. */
+/** True when the recurrence migration (1766275200000) has not been applied yet. */
 const isMissingRecurrence = (e) => SERIES_COLUMNS_MISSING.test(String(e && e.message));
 
 /** Makes a campaign the first occurrence of a series with this rule (null rule = stop repeating). */
