@@ -206,8 +206,9 @@ describe('best send-time', () => {
         // isolate: only this test's rows matter to the global aggregation
         await testQuery('DELETE FROM campaign_recipients');
         // timestamptz + time is interpreted in the session tz (here Asia/Dhaka), so set the
-        // settings offset to the session's own offset (hours) and the route's AT TIME ZONE cancels out
-        const sessionOffset = String(Math.floor((await q('SELECT extract(timezone from now()) AS t'))[0].t / 3600));
+        // settings offset to the session's own offset (minutes, like the rest of the app: 360 = +6)
+        // and the route's AT TIME ZONE cancels out
+        const sessionOffset = String(Math.round((await q('SELECT extract(timezone from now()) AS t'))[0].t / 60));
         await testQuery('INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2', ['timezone_offset', sessionOffset]);
 
         const cid = await newCampaign({ total_recipients: 6 });
