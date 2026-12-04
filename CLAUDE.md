@@ -11,9 +11,10 @@
 
 ## Git workflow (laptop desktop app + web/mobile cloud)
 - GitHub (`origin`) is the single source of truth. Pull before starting, push when done.
-- The working trunk is `chore/phase0-safety-rails` (main is behind it).
-- Cloud sessions: work on your own new branch, push it and open a PR. Never push to `main`
-  or force-push. The user merges on the laptop.
+- `main` is the trunk: always the current, running code. (`chore/phase0-safety-rails` is retired;
+  main was fast-forwarded to it on 2026-12-04.)
+- New work: branch off `main`, push the branch, open a PR into `main`. Never push to `main`
+  directly or force-push. The user merges.
 - Never commit `.env*`, `*.db`, `backend/.wwebjs_auth*`, or `.claude/`.
 
 ## Cloud sessions have no secrets or live services
