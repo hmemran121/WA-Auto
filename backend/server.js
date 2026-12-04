@@ -263,6 +263,10 @@ require('./routes/bulk-delete')(app, { cancelledProcesses, chatActions, db, emit
 // Scheduled campaigns. -> routes/campaigns.js (B-5)
 require('./routes/campaigns')(app, { CampaignService, db, getActiveExecutionState, io, pausedProcesses, setCampaignPaused });
 
+// Campaign planning: sending queue, launch plan (start/finish/warnings), best hours, calendar, repeats.
+require('./routes/campaign-planning')(app, { db });
+require('./core/messaging/send-lane').attachIo(io);
+
 // Send blocklist (opted out / not on WhatsApp / manual). -> routes/send-blocklist.js
 require('./routes/send-blocklist')(app, { phoneFormatter });
 

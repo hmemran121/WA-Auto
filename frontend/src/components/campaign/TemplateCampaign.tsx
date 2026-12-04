@@ -9,6 +9,10 @@ import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
 import { apiFetch } from '../../services/apiClient';
 import CampaignAudienceOptions, { CampaignPolicyOverride } from './CampaignAudienceOptions';
 import { StepCard, Seg, Switch } from './CampaignFormUi';
+import RecurrencePicker, { describeRule } from './RecurrencePicker';
+import BestTimeHint from './BestTimeHint';
+import CampaignPlanPanel from './CampaignPlanPanel';
+import type { RecurrenceRule } from './types';
 
 interface TemplateCampaignProps {
     showTemplateCampaign: boolean;
@@ -35,6 +39,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
     const [tmplCampaignName, setTmplCampaignName] = useState('');
     const [campaignPolicy, setCampaignPolicy] = useState<CampaignPolicyOverride | null>(null);
     const [followupSequenceId, setFollowupSequenceId] = useState<number | null>(null);
+    const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
     const [isTemplateSending, setIsTemplateSending] = useState(false);
     const [isTemplateScheduling, setIsTemplateScheduling] = useState(false);
     const [showPremiumPicker, setShowPremiumPicker] = useState(false);
@@ -66,7 +71,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
     const editorRef = useRef<HTMLTextAreaElement>(null);
     const [editableContent, setEditableContent] = useState('');
     const [editableMediaUrl, setEditableMediaUrl] = useState('');
-    const isWindowsActive = respectExecutionWindows && globalSettings.enable_windows === 'true';
+    const isWindowsActive = respectExecutionWindows && globalSettings.enable_windows !== 'false';
     const isInsideActiveWindow = isWindowsActive ? isCurrentlyInsideActiveWindow(
         campaignWindows,
         globalSettings.enable_windows,
@@ -155,7 +160,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                 delayMax: customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined,
             };
         }
-        return { delayMin: Math.max(1000, (tmplWaitSeconds - 5) * 1000), delayMax: (tmplWaitSeconds + 5) * 1000 };
+        return { delayMin: Math.max(5000, (tmplWaitSeconds - 5) * 1000), delayMax: (tmplWaitSeconds + 5) * 1000 };
     };
 
     // Smart send-time: the hour most people open messages, from the recipients history.
@@ -447,7 +452,10 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                     template_id: selectedTemplate.id,
                     delayMin,
                     delayMax,
-                    respect_execution_windows: 0, // Direct Launch overrides windows
+                    // sending hours apply to scheduled campaigns too (they used to be sent with hours off)
+                    executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
+                    respectExecutionWindows,
+                    recurrence: recurrence || undefined,
                     attachments: finalAttachments && finalAttachments.length > 0 ? finalAttachments : undefined,
                     policy: campaignPolicy || undefined,
                     followupSequenceId: followupSequenceId || undefined
@@ -459,6 +467,8 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                 setTmplCampaignName('');
                 setTmplScheduledAt('');
                 setTmplSendMode('now');
+                setRecurrence(null);
+                if (data.warning) alert(data.warning);
                 setTimeout(() => {
                     setTemplateScheduleSuccess(false);
                     setShowTemplateCampaign(false);
@@ -659,11 +669,13 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                     <button onClick={() => setShowDatePicker(true)}
                                         className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border border-gray-200 hover:border-wa-teal text-sm text-left">
                                         <span className={scheduledLabel ? 'font-bold text-gray-800' : 'text-gray-400'}>
-                                            {scheduledLabel || (isWindowsActive && !isInsideActiveWindow ? 'Choose the start date' : 'Choose the start date and time')}
+                                            {scheduledLabel || 'Choose the start date and time'}
                                         </span>
                                         <Calendar size={17} className="text-gray-400" />
                                     </button>
                                 )}
+                                {tmplSendMode === 'schedule' && <BestTimeHint onPick={(v) => setTmplScheduledAt(v)} />}
+                                {tmplSendMode === 'schedule' && <RecurrencePicker value={recurrence} onChange={setRecurrence} startAt={tmplScheduledAt} />}
 
                                 {/* Sending hours */}
                                 <div className="rounded-2xl border border-gray-100 p-4 space-y-3">
@@ -807,7 +819,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                             <StepCard n={4} title="Rules, follow-up & audience check" desc="Who is left out, automatic follow-ups, and how long it will take." done={steps[3].done}>
                                 <CampaignAudienceOptions
                                     target={tmplCampaignMode === 'single' ? { contactId: tmplContactId || undefined } : { groupId: tmplGroupId || undefined }}
-                                    delayMin={showJitterOverrides ? (advancedSpeedMode ? (customMinDelay ? parseInt(customMinDelay) * 1000 : undefined) : Math.max(1000, (tmplWaitSeconds - 5) * 1000)) : undefined}
+                                    delayMin={showJitterOverrides ? (advancedSpeedMode ? (customMinDelay ? parseInt(customMinDelay) * 1000 : undefined) : Math.max(5000, (tmplWaitSeconds - 5) * 1000)) : undefined}
                                     delayMax={showJitterOverrides ? (advancedSpeedMode ? (customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined) : (tmplWaitSeconds + 5) * 1000) : undefined}
                                     policy={campaignPolicy}
                                     onPolicyChange={setCampaignPolicy}
@@ -865,6 +877,7 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                         { k: 'Template', v: selectedTemplate?.title || '—' },
                                         { k: 'Audience', v: tmplCampaignMode === 'single' ? (targetContact ? `${targetContact.name}` : '—') : (targetGroup ? `${targetGroup.name} · ${audienceCount.toLocaleString()} contacts` : '—') },
                                         { k: 'When', v: tmplSendMode === 'now' ? 'Right away' : (scheduledLabel || 'Pick a date') },
+                                        ...(tmplSendMode === 'schedule' && recurrence ? [{ k: 'Repeats', v: describeRule(recurrence) }] : []),
                                         { k: 'Speed', v: speedText },
                                         { k: 'Follow-up', v: followupSequenceId ? 'On' : 'None' },
                                     ].map((r) => (
@@ -874,6 +887,19 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
                                         </div>
                                     ))}
                                 </dl>
+
+                                <CampaignPlanPanel input={{
+                                    count: audienceCount,
+                                    groupId: tmplCampaignMode === 'group' ? tmplGroupId || undefined : undefined,
+                                    sendMode: tmplSendMode === 'schedule' ? 'later' : 'now',
+                                    scheduledAt: tmplSendMode === 'schedule' ? tmplScheduledAt : undefined,
+                                    delayMin: showJitterOverrides ? (advancedSpeedMode ? (customMinDelay ? parseInt(customMinDelay) * 1000 : undefined) : Math.max(5000, (tmplWaitSeconds - 5) * 1000)) : undefined,
+                                    delayMax: showJitterOverrides ? (advancedSpeedMode ? (customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined) : (tmplWaitSeconds + 5) * 1000) : undefined,
+                                    executionWindows: campaignWindows.length ? campaignWindows : undefined,
+                                    respectExecutionWindows,
+                                    recurrence: tmplSendMode === 'schedule' ? recurrence : null,
+                                    policy: campaignPolicy || undefined,
+                                }} />
 
                                 <AnimatePresence mode="wait">
                                     {isTemplateSending ? (
@@ -920,11 +946,11 @@ const TemplateCampaign: React.FC<TemplateCampaignProps> = ({
             <AnimatePresence>
                 {showDatePicker && (
                     <PremiumDateTimePicker
-                        mode={isWindowsActive && !isInsideActiveWindow ? 'date' : 'datetime'}
+                        mode="datetime"
                         value={tmplScheduledAt}
                         onChange={setTmplScheduledAt}
                         onClose={() => setShowDatePicker(false)}
-                        label={isWindowsActive && !isInsideActiveWindow ? 'Select launch date' : 'Campaign start'}
+                        label="Campaign start"
                     />
                 )}
             </AnimatePresence>

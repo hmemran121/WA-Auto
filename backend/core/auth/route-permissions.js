@@ -100,6 +100,7 @@ const RULES = [
     R(WRITE, '/api/send-blocklist/**', any('campaign.run')),
     R(WRITE, '/api/send-blocklist', any('campaign.run')),
     R(GET, '/api/campaign-policy', any('settings.view', 'campaign.view')),
+    R(GET, '/api/campaign-queue', any('campaign.view')),
     R(['PUT'], '/api/campaign-policy', any('settings.manage')),
     R(GET, '/api/followup-sequences/**', any('campaign.view')),
     R(GET, '/api/followup-sequences', any('campaign.view')),

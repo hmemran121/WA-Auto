@@ -267,4 +267,11 @@ const hotLeads = async (campaignId, ctx) => {
     }));
 };
 
-module.exports = { recordOutcome, markAck, recordReply, markOptOut, summary, list, csv, revenue, hotLeads, FILTERS, REPLY_WINDOW_DAYS, STATUSES };
+/** Phones of a campaign whose send FAILED (not unconfirmed / skipped): the candidates for a retry. */
+const failedPhones = async (campaignId, ctx) => {
+    const cid = parseInt(campaignId, 10);
+    if (!Number.isInteger(cid)) return [];
+    return (await many(`SELECT phone FROM campaign_recipients WHERE campaign_id = $1 AND status = 'failed'`, [cid], ctx)).map((r) => r.phone);
+};
+
+module.exports = { failedPhones, recordOutcome, markAck, recordReply, markOptOut, summary, list, csv, revenue, hotLeads, FILTERS, REPLY_WINDOW_DAYS, STATUSES };

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ShieldCheck, Save, RotateCcw, Plus, Trash2, Loader2, History, Gauge, Repeat, Tags, Activity, Clock } from 'lucide-react';
+import { ShieldCheck, Save, RotateCcw, Plus, Trash2, Loader2, History, Gauge, Repeat, Tags, Activity, Clock, Layers } from 'lucide-react';
 import { apiFetch } from '../../services/apiClient';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../context/AuthContext';
@@ -23,13 +23,14 @@ export interface CampaignPolicy {
         action: 'pause' | 'pause_and_lower_limit'; lower_limit_percent: number;
     };
     followup: { check_interval_minutes: number };
+    sending: { max_parallel: number; retry_failed: boolean; retry_after_minutes: number; adaptive_speed: boolean; recheck_rules_minutes: number };
 }
 type Presets = Record<'slow' | 'medium' | 'fast', { start_limit: number; daily_increase: number; max_limit: number }>;
 interface HistoryRow { id: number; created_at: string; details: any; user_name: string | null; user_email: string | null }
 interface Group { id: number; name: string }
 
 const SECTION_LABEL: Record<string, string> = {
-    tracking: 'Tracking', tags: 'AI tag words', frequency: 'Frequency cap', warmup: 'Warm-up', safety: 'Safety pause', followup: 'Follow-ups',
+    tracking: 'Tracking', tags: 'AI tag words', frequency: 'Frequency cap', warmup: 'Warm-up', safety: 'Safety pause', followup: 'Follow-ups', sending: 'Sending',
 };
 
 const tagWord = (t: string) => t.trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/[^\p{L}\p{M}\p{N}_]/gu, '').slice(0, 30);
@@ -365,6 +366,45 @@ const CampaignRulesSettings: React.FC = () => {
                                     className="w-16 px-2 py-1 rounded-lg border border-gray-200 tabular-nums" />% of it
                             </label>
                         </fieldset>
+                    </div>
+                </Card>
+
+                {/* Sending: queue, retry, adaptive speed, live rules */}
+                <Card icon={<Layers size={18} />} title="Sending queue, retries & speed"
+                    desc="How campaigns share the WhatsApp number while they send. Applies to every campaign: sent now, scheduled, repeating and follow-ups.">
+                    <div className="space-y-4">
+                        <div className="space-y-1.5">
+                            <span className="text-[11px] font-bold text-gray-600">Campaigns sending at the same time</span>
+                            <div className="flex p-1 rounded-xl bg-gray-100 w-fit" role="radiogroup" aria-label="Campaigns sending at the same time">
+                                {[1, 2, 3].map((n) => (
+                                    <button key={n} type="button" role="radio" aria-checked={policy.sending.max_parallel === n} disabled={ro}
+                                        onClick={() => set('sending', { max_parallel: n })}
+                                        className={`px-4 py-1.5 rounded-lg text-sm font-bold ${policy.sending.max_parallel === n ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500'}`}>{n}</button>
+                                ))}
+                            </div>
+                            <span className="block text-[11px] text-gray-400 leading-snug">
+                                {policy.sending.max_parallel === 1 ? 'Recommended: the others wait their turn, so the number never sends faster than one campaign.' : 'Each extra campaign adds its own speed: the number sends faster. Use with care.'}
+                            </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <p className="text-sm font-bold text-gray-800">Retry failed sends</p>
+                                <p className="text-[11px] text-gray-400">One more try after the main run, inside sending hours and the daily limit. Unconfirmed sends are never retried (they may have arrived).</p>
+                            </div>
+                            <Toggle checked={policy.sending.retry_failed} disabled={ro} label="Retry failed sends" onChange={(b) => set('sending', { retry_failed: b })} />
+                        </div>
+                        {policy.sending.retry_failed && (
+                            <Num label="Wait before retrying" value={policy.sending.retry_after_minutes} min={1} max={240} suffix="minutes" disabled={ro} onChange={(n) => set('sending', { retry_after_minutes: n })} />
+                        )}
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <p className="text-sm font-bold text-gray-800">Adaptive speed</p>
+                                <p className="text-[11px] text-gray-400">Waits longer between messages when failures rise (up to ×3), and goes back to normal after clean sends.</p>
+                            </div>
+                            <Toggle checked={policy.sending.adaptive_speed} disabled={ro} label="Adaptive speed" onChange={(b) => set('sending', { adaptive_speed: b })} />
+                        </div>
+                        <Num label="Re-check the rules during a campaign every" value={policy.sending.recheck_rules_minutes} min={1} max={120} suffix="minutes"
+                            hint="Someone who orders or starts chatting while a long campaign runs is left out from then on." disabled={ro} onChange={(n) => set('sending', { recheck_rules_minutes: n })} />
                     </div>
                 </Card>
 

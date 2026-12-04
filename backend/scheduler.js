@@ -13,7 +13,10 @@ const phoneFormatter = require('./utils/phoneFormatter');
 const schedulerBus = require('./schedulerBus');
 const { emitToService } = require('./core/auth/socket-policy');
 const { ackTimeoutFor, registerTimedOut, isWhatsAppReady, createUnconfirmedTracker, recoveryStartIndex, BLOCK_LABEL, checkBlocklist, rememberNotOnWhatsApp, waitForDailyQuota, trackRecipient, campaignRules, audienceExclusions, safetyCheck, skipLabel } = require('./core/messaging/send-guard');
-const { getWindowStatus } = require('./utils/windowHelper');
+const lane = require('./core/messaging/send-lane');
+const recurrence = require('./core/messaging/recurrence');
+const scheduleRepo = require('./core/repositories/campaign-schedule');
+const { createGate, createPacer, createLiveRules, retryCandidates, runRetryPass, sendingRules, parseWindows } = require('./core/messaging/send-flow');
 
 const debugLog = (msg) => {
     if (process.env.DEBUG === 'true') console.log(msg);
@@ -247,7 +250,16 @@ function sendWithAck(io, payload, timeoutMs = ackTimeoutFor(payload)) {
 /**
  * runCampaign — Execute a single scheduled campaign
  */
+/** Runs one scheduled campaign; it always leaves the sending queue at the end (also on errors). */
 async function runCampaign(io, campaign, db, deps = {}) {
+    try {
+        return await runCampaignInner(io, campaign, db, deps);
+    } finally {
+        lane.release(String(campaign && campaign.id));
+    }
+}
+
+async function runCampaignInner(io, campaign, db, deps = {}) {
     const sleep = deps.sleep || (ms => new Promise(r => setTimeout(r, ms)));
     const { id, name, message, target_type, target_id } = campaign;
     let startIndex = campaign.current_index || 0;
@@ -257,19 +269,9 @@ async function runCampaign(io, campaign, db, deps = {}) {
 
     console.log(`[Scheduler] Starting campaign #${id}: ${name}`);
 
-    // 🛡️ Pre-check Daily Quota
-    const quota = await db.isDailyLimitReached();
-    if (quota.reached) {
-        console.warn(`[Scheduler] Quota Reached: ${quota.sent}/${quota.limit}. Skipping run for #${id}.`);
-        io.emit('process_update', {
-            id: String(id),
-            source: 'scheduled_campaign',
-            campaignId: id,
-            message: `🚫 Daily Quota Reached (${quota.sent}/${quota.limit}). Scheduled run delayed.`,
-            type: 'error'
-        });
-        return;
-    }
+    // Daily limit: shown at the start; when it is used up the gate waits for tomorrow (the campaign is
+    // marked running at once, so the minute check does not pick it up again and again)
+    const quota = await db.isDailyLimitReached().catch(() => ({ reached: false }));
 
     let windows = [];
     let offset = 0;
@@ -300,15 +302,10 @@ async function runCampaign(io, campaign, db, deps = {}) {
         delayMinMs = Math.max(HARD_MIN_DELAY, sanitizeDelay(own(campaign.delayMin, campaign.delaymin), fallbackMin));
         delayMaxMs = Math.max(delayMinMs + 1000, sanitizeDelay(own(campaign.delayMax, campaign.delaymax), fallbackMax));
 
-        // Load Windows: prioritize campaign-specific, then global
-        const campaignWindowsRaw = campaign.execution_windows || campaign.executionWindows;
-        respectWindows = campaign.respect_execution_windows !== undefined ? !!campaign.respect_execution_windows : true;
-
-        if (campaignWindowsRaw && campaignWindowsRaw !== '[]') {
-            windows = typeof campaignWindowsRaw === 'string' ? JSON.parse(campaignWindowsRaw) : campaignWindowsRaw;
-        } else {
-            windows = JSON.parse(settings.execution_windows || '[]');
-        }
+        // Sending hours: the campaign's own (empty = Settings › sending hours, read live by the gate)
+        windows = parseWindows(campaign.execution_windows || campaign.executionWindows);
+        respectWindows = campaign.respect_execution_windows !== undefined && campaign.respect_execution_windows !== null
+            ? !!Number(campaign.respect_execution_windows) || campaign.respect_execution_windows === true : true;
 
         offset = parseInt(settings.timezone_offset || 0);
     } catch (e) {
@@ -423,7 +420,7 @@ async function runCampaign(io, campaign, db, deps = {}) {
                 message,
                 delayMinMs,
                 delayMaxMs,
-                execution_windows: campaign.execution_windows || campaign.executionWindows,
+                execution_windows: windows,
                 respect_execution_windows: respectWindows ? 1 : 0,
                 // media + template survive a restart (recovery used to continue with text only)
                 template_id: campaign.template_id || null,
@@ -456,12 +453,59 @@ async function runCampaign(io, campaign, db, deps = {}) {
 
     // Campaign rules (Settings › Campaign Rules + this campaign's overrides): who is left out, safety
     const rules = await campaignRules(campaign.policy);
-    const excluded = await audienceExclusions(db, {
+    const sending = await sendingRules();
+    // re-checked every few minutes during a long campaign (someone who orders on day 2 is left out)
+    const live = createLiveRules({
+        db,
         campaignId: campaign.parent_campaign_id || id,
         phones: targets.map((t) => phoneFormatter.formatNumber(t.phone || t.number)),
         policy: rules,
+        refreshMinutes: sending.recheck_rules_minutes,
     });
+    await live.init();
+    const pacer = createPacer({ enabled: sending.adaptive_speed });
     const safetyState = { since: new Date(), count: 0 };
+    let cursor = startIndex;
+    // Everything that must be true before each send, in one place (core/messaging/send-flow.js)
+    const gate = createGate({
+        db, key: String(id), campaignId: id, name, engine: 'scheduled', resumed: startIndex > 0,
+        windows, respectWindows,
+        sleep,
+        isCancelled: () => isCampaignCancelled(String(id)),
+        isPaused: () => isCampaignPaused(String(id)),
+        pauseForWhatsApp: (reason) => pauseScheduledForSafety(io, db, id, reason),
+        emit: (state, msg, extra) => io.emit('process_update', {
+            id: String(id), source: 'scheduled_campaign', campaignId: id, current: cursor, statusDetail: state,
+            type: state === 'active' ? 'info' : 'warning',
+            ...(msg ? { message: msg } : {}),
+            ...(extra.resumeAt ? { resumeAt: extra.resumeAt } : {}),
+            ...(state === 'queued' ? { queuePosition: extra.position } : {}),
+        }),
+    });
+
+    // One message for one contact: variables, then spintax
+    const buildPayload = (target, currentText, extra = {}) => {
+        const phone = phoneFormatter.formatNumber(target.phone || target.number);
+        return {
+            chatId: `${phone}@c.us`,
+            text: parseSpintax(resolveVariables(currentText, target)),
+            to: phone,
+            contactName: target.name,
+            contactId: null,
+            city: target.city,
+            companyName: target.companyName,
+            address: target.address,
+            email: target.email,
+            lastPurchase: target.lastPurchase,
+            mediaPath: campaign.media_path || null,
+            mediaUrl: campaign.media_path || null,
+            mediaType: campaign.media_type || null,
+            attachments: campaign.attachments || [],
+            templateId: campaign.template_id || null,
+            campaignId: id,
+            ...extra,
+        };
+    };
 
     // ── Send loop ──────────────────────────────────────────────────────────────
     const campaignIdString = String(id);
@@ -474,103 +518,10 @@ async function runCampaign(io, campaign, db, deps = {}) {
             break;
         }
 
-        // Dynamic Window & Policy Check Logic (Interruptible Heartbeat)
-        const checkWindowAndWait = async () => {
-            const currentSettings = await db.getAllSettings();
-            const globalWindowsEnabled = currentSettings.enable_windows !== 'false';
-            if (!globalWindowsEnabled || !respectWindows) return; // All clear
-
-            // Determine which windows to use
-            let currentWindows = windows;
-            try {
-                if (!(campaign.execution_windows || campaign.executionWindows)) {
-                    currentWindows = JSON.parse(currentSettings.execution_windows || '[]');
-                }
-            } catch (e) {
-                console.warn('[Scheduler] Window parse fail during wait:', e.message);
-                currentWindows = [];
-            }
-
-            const offset = parseInt(currentSettings.timezone_offset || 0);
-            let windowStatus = getWindowStatus(currentWindows, offset);
-
-            if (!windowStatus.isOpen) {
-                console.log(`[Scheduler] Campaign #${id} outside windows (Eval: ${windowStatus.currentEvaluationTime}). Waiting until ${windowStatus.nextOpeningAt}.`);
-                setCampaignPaused(id, true);
-
-                // Initial emission to set the UI countdown and log entry
-                io.emit('process_update', {
-                    id: String(id),
-                    source: 'scheduled_campaign',
-                    campaignId: id,
-                    message: `⏸ Window Closed (Eval: ${windowStatus.currentEvaluationTime}). Resuming at ${windowStatus.nextOpeningAt}.`,
-                    type: 'warning',
-                    current: i,
-                    statusDetail: 'window_wait',
-                    resumeAt: Date.now() + windowStatus.msUntilOpen
-                });
-
-                while (!windowStatus.isOpen) {
-                    // Check for cancellation or settings change inside wait loop
-                    if (isCampaignCancelled(id)) return;
-
-                    const refreshedSettings = await db.getAllSettings();
-                    if (refreshedSettings.enable_windows === 'false') break; // Dynamically resumed
-
-                    currentWindows = JSON.parse(refreshedSettings.execution_windows || '[]');
-                    const currentOffset = parseInt(refreshedSettings.timezone_offset || 0);
-                    windowStatus = getWindowStatus(currentWindows, currentOffset);
-
-                    // Silence: No io.emit here unless resumeAt changes significantly
-
-                    // Respond fast to "Stop": Poll every 3 seconds instead of 30s
-                    // But don't overwhelm DB: sleep in 3s chunks
-                    await sleep(3000);
-                }
-
-                setCampaignPaused(id, false);
-                console.log(`[Scheduler] Campaign #${id} resumed from window wait.`);
-                io.emit('process_update', {
-                    id: String(id),
-                    source: 'scheduled_campaign',
-                    campaignId: id,
-                    message: `🕒 Window Re-opened. Resuming...`,
-                    type: 'info',
-                    current: i,
-                    statusDetail: 'running'
-                });
-            }
-        };
-
-        await checkWindowAndWait();
-        if (isCampaignCancelled(id)) break;
-
-        // C-12: never send while WhatsApp is not ready; pausing hands over to the wait below
-        if (!isCampaignPaused(id) && !isWhatsAppReady()) {
-            pauseScheduledForSafety(io, db, id, 'WhatsApp is not connected. Reconnect it, then resume the campaign.');
-        }
-
-        // Wait if paused (blocking but non-busy via 500ms poll)
-        if (isCampaignPaused(id)) {
-            io.emit('process_update', {
-                id: String(id),
-                campaignId: id,
-                statusDetail: 'paused',
-                message: '⏸ Campaign Paused. Waiting for resume...',
-                type: 'warning',
-                current: i
-            });
-            await waitIfPaused(id, io, name);
-            if (isCampaignCancelled(id)) break;
-            io.emit('process_update', {
-                id: String(id),
-                campaignId: id,
-                statusDetail: 'active',
-                message: '▶ Campaign Resumed. Continuing...',
-                type: 'info',
-                current: i
-            });
-        }
+        cursor = i;
+        // Pause, WhatsApp connection, sending hours, daily limit, sending queue: wait until all are fine
+        // (re-checked after every wait, so nothing is sent while paused or outside the hours). False = cancelled.
+        if (!(await gate.clear())) break;
 
         const target = targets[i];
         if (!target) continue;
@@ -605,7 +556,7 @@ async function runCampaign(io, campaign, db, deps = {}) {
         }
 
         // Campaign rules: got a campaign recently / ordered recently / chatting right now -> skip
-        const ruleSkip = excluded.get(cleanPhone);
+        const ruleSkip = await live.get(cleanPhone);
         if (ruleSkip) {
             skippedCount++;
             trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: ruleSkip });
@@ -618,54 +569,26 @@ async function runCampaign(io, campaign, db, deps = {}) {
             continue;
         }
 
-        // Daily quota used up: wait for tomorrow (the campaign carries on by itself)
-        const quotaOk = await waitForDailyQuota({
-            db,
-            isCancelled: () => isCampaignCancelled(campaignIdString),
-            onWait: (q) => io.emit('process_update', {
-                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i, statusDetail: 'quota_wait',
-                message: `🌙 Daily limit reached (${q.sent}/${q.limit}). Continues automatically tomorrow.`,
-            }),
-            onResume: () => io.emit('process_update', {
-                id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'info', current: i, statusDetail: 'active',
-                message: '▶ New day: continuing the campaign.',
-            }),
-        });
-        if (!quotaOk) break;
 
         // Apply Live Content Update if exists
         const currentText = campaignState.get(campaignIdString)?.textOverride || message;
 
-        // Resolve variables and then Spintax
-        const resolvedVarText = resolveVariables(currentText, target);
-        const resolvedText = parseSpintax(resolvedVarText);
 
         // Crash safety (A-7): recovery skips a recipient that was in flight instead of re-sending
         if (typeof db.markActiveExecutionInFlight === 'function') {
             await db.markActiveExecutionInFlight(id, i).catch(() => { });
         }
 
-        const result = await sendWithAck(io, {
-            chatId,
-            text: resolvedText,
-            to: cleanPhone,
-            contactName: target.name,
-            contactId: null,
-            to: cleanPhone,
-            city: target.city,
-            companyName: target.companyName,
-            address: target.address,
-            email: target.email,
-            lastPurchase: target.lastPurchase,
-            mediaPath: campaign.media_path || null,
-            mediaUrl: campaign.media_path || null,
-            mediaType: campaign.media_type || null,
-            attachments: campaign.attachments || [],
-            templateId: campaign.template_id || null,
-            campaignId: id
-        });
+        const result = await sendWithAck(io, buildPayload(target, currentText));
 
         const state = campaignState.get(campaignIdString);
+
+        // Adaptive speed: slower when failures rise, back to normal after clean sends
+        const speed = pacer.record(result.success ? 'sent' : result.notOnWhatsApp ? 'skipped' : (result.unconfirmed ? 'unconfirmed' : 'failed'));
+        if (speed) {
+            lane.update(String(id), { factor: speed.factor });
+            io.emit('process_update', { id: String(id), source: 'scheduled_campaign', campaignId: id, type: speed.factor > 1 ? 'warning' : 'info', current: i + 1, message: speed.message, speedFactor: speed.factor });
+        }
 
         // Safety rules (failed / not on WhatsApp / STOP shares): pause before the next send
         const unsafe = await safetyCheck(db, { campaignId: id, policy: rules, state: safetyState });
@@ -721,50 +644,16 @@ async function runCampaign(io, campaign, db, deps = {}) {
             // Progress is saved for failures too (clears the in-flight marker; no re-send after a crash)
             db.updateActiveExecutionProgress(id, i + 1, 'running').catch(() => { });
 
-            // An UNCONFIRMED send may already have been delivered: never retry it automatically (ban risk).
-            if (!result.unconfirmed) {
-                // ── Non-blocking Retry Logic (5 Minutes) ──
-                const retryDelay = 5 * 60 * 1000; // 5 Minutes
-                console.log(`[Scheduler] Scheduling retry for ${cleanPhone} in 5 minutes.`);
-
+            // An UNCONFIRMED send may already have been delivered: never retried (ban risk). A FAILED one gets
+            // one more try after the main run, through the same gate (sending hours, limit, pause, queue).
+            if (!result.unconfirmed && sending.retry_failed) {
                 io.emit('process_update', {
                     id: String(id),
                     source: 'scheduled_campaign',
                     campaignId: id,
-                    message: `Retry scheduled for ${displayName} in 5m`,
+                    message: `Retry scheduled for ${displayName} (after the run, in ${sending.retry_after_minutes} min)`,
                     type: 'warning'
                 });
-
-                // For tests, we use the injectable sleep to background this or we just use setTimeout as before but safely
-                setTimeout(async () => {
-                    console.log(`[Scheduler] Executing retry for ${cleanPhone}...`);
-                    const resolvedTextRetry = resolveVariables(message, target);
-                    const retryResult = await sendWithAck(io, {
-                        chatId,
-                        text: resolvedTextRetry,
-                        to: cleanPhone,
-                        contactName: target.name,
-                        mediaPath: campaign.media_path || null,
-                        mediaType: campaign.media_type || null,
-                        attachments: campaign.attachments || [],
-                        templateId: campaign.template_id || null,
-                        campaignId: id,
-                        isRetry: true
-                    });
-
-                    if (retryResult.success) {
-                        console.log(`[Scheduler] Retry success for ${cleanPhone}`);
-                        io.emit('process_update', {
-                            id: String(id),
-                            source: 'scheduled_campaign',
-                            campaignId: id,
-                            message: `✅ Retry Success: ${displayName}`,
-                            type: 'info'
-                        });
-                    } else {
-                        console.error(`[Scheduler] Retry failed for ${cleanPhone}: ${retryResult.reason}`);
-                    }
-                }, retryDelay);
             }
 
             io.emit('process_update', {
@@ -782,8 +671,8 @@ async function runCampaign(io, campaign, db, deps = {}) {
             // Anti-ban intelligence: auto-pause on 3 consecutive failures
             if (state.consecutiveFailCount >= 3) {
                 console.warn(`[Scheduler] Anti-ban triggered for #${id}: too many failures.`);
-                state.paused = true;
-                io.emit('execution_state_changed', { campaignId: id, state: 'paused' });
+                state.consecutiveFailCount = 0;
+                pauseScheduledForSafety(io, db, id, 'Several messages in a row failed. Check the message text and the contact numbers, then resume.');
                 io.emit('anti_ban_triggered', {
                     campaignId: id,
                     reason: 'পরপর বেশ কয়েকটি মেসেজ ফেইল হয়েছে। হোয়াটসঅ্যাপ একাউন্ট সুরক্ষা নিশ্চিত করতে প্রসেসটি পজ করা হয়েছে। আপনার মেসেজের টেক্সট বা কন্টাক্ট নাম পরিবর্তন করা উচিত কি না তা একবার যাচাই করে দেখুন।'
@@ -793,8 +682,8 @@ async function runCampaign(io, campaign, db, deps = {}) {
 
         // Human-like delay between messages (skip after the last one)
         if (i < targets.length - 1 && !isCampaignCancelled(campaignIdString)) {
-            const currentMin = Number(state.delayMinMs || delayMinMs);
-            const currentMax = Number(state.delayMaxMs || delayMaxMs);
+            const currentMin = Math.round(Number(state.delayMinMs || delayMinMs) * pacer.factor);
+            const currentMax = Math.round(Number(state.delayMaxMs || delayMaxMs) * pacer.factor);
 
             const enableJitter = settings.enable_jitter !== 'false';
             if (enableJitter) {
@@ -953,6 +842,31 @@ async function runCampaign(io, campaign, db, deps = {}) {
         }
     }
 
+    // ── Retry: one more try for FAILED sends, through the same gate ─────────────
+    if (!isCampaignCancelled(id) && sending.retry_failed) {
+        const candidates = await retryCandidates(db, id, targets);
+        if (candidates.length) {
+            await runRetryPass({
+                gate, candidates, db, afterMinutes: sending.retry_after_minutes,
+                isCancelled: () => isCampaignCancelled(String(id)),
+                sendOne: (t) => sendWithAck(io, buildPayload(t, campaignState.get(campaignIdString)?.textOverride || message, { isRetry: true })),
+                onOutcome: async (t, r) => {
+                    const phone = phoneFormatter.formatNumber(t.phone || t.number);
+                    if (r.success) { sentCount++; failCount = Math.max(0, failCount - 1); }
+                    else if (r.notOnWhatsApp) await rememberNotOnWhatsApp(db, phone);
+                    io.emit('process_update', {
+                        id: String(id), source: 'scheduled_campaign', campaignId: id, statusDetail: 'retry', type: r.success ? 'success' : 'error',
+                        message: r.success ? `✅ Retry sent: ${t.name || phone}` : `Retry failed: ${t.name || phone} (${r.reason || 'Send Error'})`,
+                        contactName: t.name || phone, phone,
+                    });
+                },
+                delayMs: () => Math.round((delayMinMs + Math.random() * (delayMaxMs - delayMinMs)) * pacer.factor),
+                emit: (m) => io.emit('process_update', { id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'info', statusDetail: 'retry', message: m }),
+                sleep,
+            });
+        }
+    }
+
     // ── Finalize ───────────────────────────────────────────────────────────────
     const wasCancelled = isCampaignCancelled(id);
     const finalStatus = wasCancelled ? 'cancelled' : (sentCount === 0 ? 'failed' : 'completed');
@@ -1014,6 +928,33 @@ async function runCampaign(io, campaign, db, deps = {}) {
 
 
 /**
+ * A recurring campaign starts: create its next occurrence (pending, same settings). Occurrences missed while
+ * the server was off are skipped (never sent in a burst). The unique series index makes this safe to repeat.
+ */
+async function scheduleNextOccurrence(io, campaign, settings = {}) {
+    const rule = recurrence.normalizeRule(campaign.recurrence);
+    if (!rule || !campaign.scheduled_at) return null;
+    const off = parseInt(settings.timezone_offset, 10) || 0;
+    const anchor = rule.anchor ? new Date(rule.anchor) : new Date(campaign.scheduled_at);
+    let index = parseInt(campaign.series_index, 10) || 0;
+    let next = recurrence.nextOccurrence(rule, new Date(campaign.scheduled_at), { anchor, index, offsetMinutes: off });
+    for (let guard = 0; next && next.getTime() <= Date.now() + 60000 && guard < 1000; guard++) {
+        index++;
+        next = recurrence.nextOccurrence(rule, next, { anchor, index, offsetMinutes: off });
+    }
+    if (!next) {
+        console.log(`[Scheduler] Series of #${campaign.id} ends with this run (${recurrence.describe(rule)}).`);
+        return null;
+    }
+    const newId = await scheduleRepo.createNextOccurrence(campaign, next);
+    if (newId) {
+        console.log(`[Scheduler] Next run of "${campaign.name}" scheduled for ${next.toISOString()} (#${newId}).`);
+        io.emit('scheduled_campaigns_changed');
+    }
+    return newId;
+}
+
+/**
  * initScheduler — Starts the cron job. Call this once at server startup.
  */
 function initScheduler(io, db) {
@@ -1028,6 +969,8 @@ function initScheduler(io, db) {
             console.log(`[Scheduler] Found ${dueCampaigns.length} due campaign(s). Firing...`);
 
             for (const campaign of dueCampaigns) {
+                // Recurring campaign: create the next occurrence before this one starts
+                await scheduleNextOccurrence(io, campaign, settings).catch((e) => console.error(`[Scheduler] next occurrence of #${campaign.id}:`, e.message));
                 runCampaign(io, campaign, db).catch(e => console.error(`[Scheduler] runCampaign error:`, e));
             }
         } catch (err) {
@@ -1087,6 +1030,7 @@ function parseSpintax(text) {
 
 module.exports = {
     initScheduler,
+    scheduleNextOccurrence,
     runCampaign,
     setCampaignPaused,
     setCampaignCancelled,

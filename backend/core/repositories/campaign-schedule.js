@@ -1,0 +1,127 @@
+'use strict';
+/**
+ * Campaign scheduling data (2026-12-04): recurring series, the calendar, best reply hours, and what else is
+ * planned around a campaign's start (for the planner's warnings). PostgreSQL only.
+ */
+const { one, many, changes } = require('./base');
+
+const SERIES_COLUMNS_MISSING = /column .*(recurrence|series_id|series_index).* does not exist/i;
+/** True when the recurrence migration (1766188800000) has not been applied yet. */
+const isMissingRecurrence = (e) => SERIES_COLUMNS_MISSING.test(String(e && e.message));
+
+/** Makes a campaign the first occurrence of a series with this rule (null rule = stop repeating). */
+const setRecurrence = (id, rule, ctx) => changes(
+    `UPDATE campaigns
+        SET recurrence = $2::jsonb,
+            series_id = CASE WHEN $2::jsonb IS NULL THEN series_id ELSE coalesce(series_id, id) END,
+            series_index = CASE WHEN $2::jsonb IS NULL THEN series_index ELSE coalesce(series_index, 0) END
+      WHERE id = $1`,
+    [parseInt(id, 10), rule ? JSON.stringify(rule) : null],
+    ctx,
+);
+
+/**
+ * Creates the next occurrence of a series (a pending copy at `nextAt`). Safe to call twice: the unique
+ * (series_id, series_index) index keeps one. Returns the new id, or null when it already existed.
+ */
+const createNextOccurrence = async (campaign, nextAt, ctx) => {
+    const row = await one(
+        `INSERT INTO campaigns (tenant_id, name, message, type, target_type, target_id, target_name, scheduled_at,
+                                status, total_recipients, template_id, delaymin, delaymax, delay_min, delay_max,
+                                execution_windows, respect_execution_windows, attachments, policy, followup_sequence_id,
+                                recurrence, series_id, series_index, created_at)
+         SELECT tenant_id, name, message, type, target_type, target_id, target_name, $2,
+                'pending', total_recipients, template_id, delaymin, delaymax, delay_min, delay_max,
+                execution_windows, respect_execution_windows, attachments, policy, followup_sequence_id,
+                recurrence, coalesce(series_id, id), coalesce(series_index, 0) + 1, now()
+           FROM campaigns WHERE id = $1 AND recurrence IS NOT NULL
+         ON CONFLICT (series_id, series_index) WHERE series_id IS NOT NULL DO NOTHING
+         RETURNING id`,
+        [parseInt(campaign.id, 10), new Date(nextAt).toISOString()],
+        ctx,
+    );
+    return row ? row.id : null;
+};
+
+/**
+ * Stops a series: no more repeats, and (cancelPending) its waiting occurrences are cancelled.
+ * Returns { stopped, cancelled }.
+ */
+const stopSeries = async (seriesId, { cancelPending = true } = {}, ctx) => {
+    const sid = parseInt(seriesId, 10);
+    const stopped = await changes('UPDATE campaigns SET recurrence = NULL WHERE coalesce(series_id, id) = $1 AND recurrence IS NOT NULL', [sid], ctx);
+    const cancelled = cancelPending
+        ? await changes(`UPDATE campaigns SET status = 'cancelled' WHERE series_id = $1 AND status = 'pending' AND coalesce(series_index, 0) > 0`, [sid], ctx)
+        : 0;
+    return { stopped, cancelled };
+};
+
+/** Campaigns planned or run between two dates (scheduled time, or creation for "send now" ones). */
+const calendar = async (from, to, ctx) => {
+    try {
+        return await many(
+            `SELECT id, name, type, status, target_type, target_name, total_recipients, sent_count, fail_count,
+                    coalesce(scheduled_at, created_at) AS at, scheduled_at, recurrence, series_id, series_index
+               FROM campaigns
+              WHERE coalesce(scheduled_at, created_at) BETWEEN $1 AND $2
+                AND parent_campaign_id IS NULL
+              ORDER BY coalesce(scheduled_at, created_at) ASC
+              LIMIT 1000`,
+            [new Date(from).toISOString(), new Date(to).toISOString()], ctx,
+        );
+    } catch (e) {
+        if (!isMissingRecurrence(e)) throw e;
+        return many(
+            `SELECT id, name, type, status, target_type, target_name, total_recipients, sent_count, fail_count,
+                    coalesce(scheduled_at, created_at) AS at, scheduled_at, NULL::jsonb AS recurrence, NULL::int AS series_id, NULL::int AS series_index
+               FROM campaigns WHERE coalesce(scheduled_at, created_at) BETWEEN $1 AND $2 AND parent_campaign_id IS NULL
+              ORDER BY at ASC LIMIT 1000`,
+            [new Date(from).toISOString(), new Date(to).toISOString()], ctx,
+        );
+    }
+};
+
+/** The latest occurrence of each repeating series that is still waiting (to project the next dates). */
+const repeatingSeries = async (ctx) => {
+    try {
+        return await many(
+            `SELECT DISTINCT ON (coalesce(series_id, id)) id, name, scheduled_at, recurrence, coalesce(series_id, id) AS series_id,
+                    coalesce(series_index, 0) AS series_index,
+                    (SELECT s.scheduled_at FROM campaigns s WHERE s.id = coalesce(c.series_id, c.id)) AS anchor_at,
+                    target_name, total_recipients
+               FROM campaigns c
+              WHERE recurrence IS NOT NULL AND status IN ('pending', 'running', 'paused', 'completed', 'failed')
+              ORDER BY coalesce(series_id, id), coalesce(series_index, 0) DESC`,
+            [], ctx,
+        );
+    } catch (e) {
+        if (isMissingRecurrence(e)) return [];
+        throw e;
+    }
+};
+
+/** Scheduled campaigns waiting to start between two dates (other than `exceptId`). */
+const pendingBetween = (from, to, exceptId = null, ctx) => many(
+    `SELECT id, name, scheduled_at, total_recipients FROM campaigns
+      WHERE status = 'pending' AND type = 'scheduled' AND scheduled_at BETWEEN $1 AND $2
+        AND ($3::int IS NULL OR id <> $3::int)
+      ORDER BY scheduled_at ASC LIMIT 20`,
+    [new Date(from).toISOString(), new Date(to).toISOString(), exceptId ? parseInt(exceptId, 10) : null], ctx,
+);
+
+/**
+ * Reply and read rates by local hour of sending (last `days` days of campaign sends).
+ * Returns [{ hour, sends, reads, replies }] for hours with sends.
+ */
+const hourStats = (offsetMinutes = 0, days = 90, ctx) => many(
+    `SELECT extract(hour FROM (r.sent_at + make_interval(mins => $1)) AT TIME ZONE 'UTC')::int AS hour,
+            count(*)::int AS sends, count(r.read_at)::int AS reads, count(r.replied_at)::int AS replies
+       FROM campaign_recipients r
+      WHERE r.sent_at IS NOT NULL AND r.sent_at >= now() - make_interval(days => $2)
+      GROUP BY 1 ORDER BY 1`,
+    [parseInt(offsetMinutes, 10) || 0, Math.min(365, Math.max(7, parseInt(days, 10) || 90))], ctx,
+);
+
+module.exports = {
+    isMissingRecurrence, setRecurrence, createNextOccurrence, stopSeries, calendar, repeatingSeries, pendingBetween, hourStats,
+};

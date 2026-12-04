@@ -5,6 +5,8 @@
 'use strict';
 
 const { sanitizeOverride } = require('../core/messaging/campaign-policy');
+const recurrence = require('../core/messaging/recurrence');
+const schedule = require('../core/repositories/campaign-schedule');
 
 module.exports = function register(app, ctx) {
     const { CampaignService, db, getActiveExecutionState, io, pausedProcesses,
@@ -47,7 +49,12 @@ module.exports = function register(app, ctx) {
                 template_id: template_id || null,
                 delayMin: req.body.delayMin,
                 delayMax: req.body.delayMax,
-                execution_windows: req.body.executionWindows,
+                // the campaign's own sending hours (both spellings: the AI form used to send execution_windows)
+                execution_windows: (() => {
+                    let w = req.body.executionWindows !== undefined ? req.body.executionWindows : req.body.execution_windows;
+                    if (typeof w === 'string') { try { w = JSON.parse(w); } catch (e) { w = null; } }
+                    return Array.isArray(w) ? w.filter((x) => x && x.start && x.end).slice(0, 10) : null;
+                })(),
                 respect_execution_windows: (() => {
                     const v = req.body.respectExecutionWindows !== undefined ? req.body.respectExecutionWindows : req.body.respect_execution_windows;
                     return v !== undefined ? (v ? 1 : 0) : 1;
@@ -61,8 +68,16 @@ module.exports = function register(app, ctx) {
             if (policy || followupSequenceId) {
                 await db.setCampaignExtras(result.id, { policy: policy || undefined, followupSequenceId: followupSequenceId || undefined });
             }
+            // Repeat rule (recurring campaign): each occurrence is created when the previous one starts
+            const rule = recurrence.normalizeRule(req.body.recurrence ? { ...req.body.recurrence, anchor: scheduledDate.toISOString() } : null);
+            if (rule) {
+                await schedule.setRecurrence(result.id, rule).catch((e) => {
+                    if (!schedule.isMissingRecurrence(e)) throw e;
+                    result.recurrenceWarning = 'Saved without repeating: recurring campaigns need the database update first.';
+                });
+            }
             io.emit('scheduled_campaigns_changed');
-            res.json({ success: true, id: result.id });
+            res.json({ success: true, id: result.id, ...(rule && !result.recurrenceWarning ? { repeats: recurrence.describe(rule) } : {}), ...(result.recurrenceWarning ? { warning: result.recurrenceWarning } : {}) });
         } catch (err) {
             console.error('[Hub] Schedule campaign error:', err.message);
             res.status(500).json({ error: err.message });

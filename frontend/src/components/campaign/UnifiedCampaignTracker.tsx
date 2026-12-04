@@ -3,6 +3,8 @@ import { Pause, Play, XCircle, RefreshCw, History, AlertTriangle, Send, ChevronL
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '../../services/apiClient';
 import CampaignReport from './CampaignReport';
+import { flowBadge } from './SendingQueue';
+import type { QueueSnapshot } from './types';
 
 export interface CampaignRow {
     id: number;
@@ -50,6 +52,8 @@ const when = (s?: string | null) => {
 };
 
 interface Props {
+    /** Live sending state per campaign (sending queue): shown on running / paused cards. */
+    queue?: QueueSnapshot;
     socket: any;
     campaigns: CampaignRow[];
     loading: boolean;
@@ -63,7 +67,8 @@ interface Props {
  * Campaign page › Campaigns: every campaign (instant, scheduled, follow-up runs) as a card with its funnel —
  * sent, seen, replied, failed — search and status filters, and the full report with Smart Resend.
  */
-const UnifiedCampaignTracker: React.FC<Props> = ({ socket, campaigns, loading, onRefresh, onPause, onResume }) => {
+const UnifiedCampaignTracker: React.FC<Props> = ({ socket, campaigns, loading, onRefresh, onPause, onResume, queue }) => {
+    const liveOf = (id: number) => queue?.flows.find((f) => Number(f.campaignId) === Number(id));
     const [selected, setSelected] = useState<CampaignRow | null>(null);
     const [details, setDetails] = useState<any>(null);
     const [resending, setResending] = useState(false);
@@ -169,6 +174,12 @@ const UnifiedCampaignTracker: React.FC<Props> = ({ socket, campaigns, loading, o
                                                 </span>
                                                 <span className="text-[10px] text-gray-300 tabular-nums">#{c.id}</span>
                                             </div>
+                                            {(() => {
+                                                const f = (c.status === 'running' || c.status === 'paused') ? liveOf(c.id) : undefined;
+                                                if (!f) return null;
+                                                const b = flowBadge(f);
+                                                return <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-bold ${b.tone}`}>{b.icon}{b.text}</span>;
+                                            })()}
                                             <h3 className="font-black text-gray-900 truncate" title={c.name}>{c.name}</h3>
                                             {c.parent_campaign_id && (
                                                 <p className="flex items-center gap-1 text-[11px] text-indigo-600 font-semibold truncate"><CornerDownRight size={12} /> Follow-up {c.followup_step || ''} of “{nameOf(c.parent_campaign_id)}”</p>
