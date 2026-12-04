@@ -2,7 +2,7 @@
 
 - **Active step:** B-5 ✅; B-4.1–4.2 ✅; campaigns add-ons ✅; Connect redesign ✅; **smart scheduling ✅** (merged `ee33c7b`, after the theme-token sweep `fc5d3ff`). **Next:** analytics (read `docs/plan/B4.md`).
 - **Last code commit:** `a382031`+`d91c565`+`ea2f717` smart scheduling (send gate, queue, retries, adaptive speed, live rules, plan/ETA, best hours, recurring, calendar). Before: `441b4b5` Connect; `bf40c75`/`23fc74d` campaign add-ons.
-- **Waiting on the user:** free AI keys in AI Failover → AI Key Pool. **Apply `backend/migrations/1766188800000_campaign_ab.sql` to wa_auto_prod** (adds `campaigns.ab_group_id` + `variant_label`) **and `1766275200000_campaign_recurrence.sql`** (recurring campaigns; until then repeats save as one-off with a warning). Before: campaign_recipients + 1766102400000 rules applied 2026-12-03.
+- **Waiting on the user:** free AI keys in AI Failover → AI Key Pool. Migrations: all 24 applied to wa_auto_prod (`1766188800000_campaign_ab` + `1766275200000_campaign_recurrence` confirmed 2026-12-04).
 - **Blockers:** none. Phase C paused until the VPS exists.
 - **Rules / status / decisions:** `docs/REMEDIATION_HANDOFF.md` — read only when unsure of a rule.
 - **Live numbers:** `npm --prefix backend run status` (git, migrations, type-check baseline, doc budgets).
