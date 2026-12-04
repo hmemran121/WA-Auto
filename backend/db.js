@@ -1200,6 +1200,7 @@ const dbUtils = {
     addToSendBlocklist: sendBlocklistRepo.add,
     // --- Campaign recipients (per-number tracking: sent / delivered / read / replied / failed / skipped) ---
     recordCampaignRecipient: campaignRecipientsRepo.recordOutcome,
+    campaignFailedPhones: campaignRecipientsRepo.failedPhones,
     markCampaignRecipientAck: campaignRecipientsRepo.markAck,
     recordCampaignReply: async (phone, text) => campaignRecipientsRepo.recordReply(phone, text, undefined, (await campaignPolicy.getPolicy()).tracking.reply_window_days),
     campaignAudienceExclusions: audienceGuard.exclusions,

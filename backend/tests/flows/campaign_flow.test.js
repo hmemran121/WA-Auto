@@ -190,7 +190,9 @@ describe('Scheduled Campaign Flow Integration Tests', () => {
     });
 
     it('should wait when outside Safety Windows', async () => {
-        // Mock closed
+        // Sending hours are set (with none, nothing is checked) and closed right now
+        const base = await mockDb.getAllSettings();
+        mockDb.getAllSettings.mockResolvedValue({ ...base, enable_windows: 'true', execution_windows: JSON.stringify([{ start: '09:00', end: '17:00' }]) });
         windowHelper.getWindowStatus.mockReturnValueOnce({ isOpen: false, msUntilOpen: 100, nextOpeningAt: '09:00' });
 
         const data = {
@@ -215,8 +217,9 @@ describe('Scheduled Campaign Flow Integration Tests', () => {
 
         await runPromise;
 
+        // after the wait everything is checked again, then it continues
         expect(mockIo.emit).toHaveBeenCalledWith('process_update', expect.objectContaining({
-            statusDetail: 'running'
+            statusDetail: 'active', message: expect.stringMatching(/Sending hours started/)
         }));
     });
 });

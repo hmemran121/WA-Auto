@@ -308,7 +308,7 @@ module.exports = function register(app, ctx) {
             const settings = await db.getAllSettings().catch(() => ({}));
             const offset = parseInt(settings.timezone_offset, 10) || 0;
             const rows = await many(
-                `SELECT EXTRACT(HOUR FROM coalesce(r.read_at, r.delivered_at) AT TIME ZONE ($2 || ' hours')::interval)::int AS hour,
+                `SELECT EXTRACT(HOUR FROM coalesce(r.read_at, r.delivered_at) AT TIME ZONE ($2 || ' minutes')::interval)::int AS hour,
                         count(*)::int AS count
                    FROM campaign_recipients r
                   WHERE coalesce(r.read_at, r.delivered_at) IS NOT NULL

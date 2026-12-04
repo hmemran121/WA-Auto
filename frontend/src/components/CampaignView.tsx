@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Rocket, BarChart3, CalendarClock, Repeat, Wrench, FileText, Sparkles, Check } from 'lucide-react';
+import { AlertTriangle, Rocket, BarChart3, CalendarClock, Repeat, Wrench, FileText, Sparkles, Check, List, CalendarDays } from 'lucide-react';
 import { Socket } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -10,6 +10,8 @@ import ScheduledQueue from './campaign/ScheduledQueue';
 import UnifiedCampaignTracker, { CampaignRow } from './campaign/UnifiedCampaignTracker';
 import FollowupSequences from './campaign/FollowupSequences';
 import CampaignHeader, { Overview } from './campaign/CampaignHeader';
+import SendingQueue, { useSendingQueue } from './campaign/SendingQueue';
+import CampaignCalendar from './campaign/CampaignCalendar';
 import { apiFetch } from '../services/apiClient';
 
 import { Contact, Group } from './campaign/types';
@@ -31,6 +33,7 @@ interface CampaignViewProps {
 type TabId = 'launch' | 'campaigns' | 'scheduled' | 'followups' | 'tools';
 type LaunchMode = 'template' | 'ai';
 const TAB_KEY = 'campaigns.tab';
+const SCHEDULED_VIEW_KEY = 'campaigns.scheduledView';
 
 const SectionTitle: React.FC<{ title: string; desc: string; right?: React.ReactNode }> = ({ title, desc, right }) => (
   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -57,6 +60,9 @@ const CampaignView: React.FC<CampaignViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<Overview>({ policy: null, quota: null, warmupToday: null });
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queue = useSendingQueue(socket);
+  const [scheduledView, setScheduledView] = useState<'calendar' | 'list'>(() => (localStorage.getItem(SCHEDULED_VIEW_KEY) as 'calendar' | 'list') || 'calendar');
+  useEffect(() => { localStorage.setItem(SCHEDULED_VIEW_KEY, scheduledView); }, [scheduledView]);
 
   useEffect(() => { localStorage.setItem(TAB_KEY, tab); }, [tab]);
 
@@ -183,17 +189,30 @@ const CampaignView: React.FC<CampaignViewProps> = ({
           {tab === 'campaigns' && (
             <>
               <SectionTitle title="Campaigns" desc="Every campaign with its funnel. Open a report to see each person, save a segment as a group, or resend to failed numbers." />
-              <UnifiedCampaignTracker socket={socket} campaigns={campaigns} loading={loading} onRefresh={load}
+              <SendingQueue socket={socket} snapshot={queue} />
+              <UnifiedCampaignTracker queue={queue} socket={socket} campaigns={campaigns} loading={loading} onRefresh={load}
                 onPause={onPause} onResume={onResume} onCancel={onCancel} />
             </>
           )}
 
           {tab === 'scheduled' && (
             <>
-              <SectionTitle title="Scheduled queue" desc="Campaigns waiting for their start time, and the history of scheduled runs." />
-              <ScheduledQueue embedded showScheduleQueue setShowScheduleQueue={() => { /* always open here */ }}
-                socket={socket} scheduledCampaigns={scheduledCampaigns}
-                onPause={onPause} onResume={onResume} onCancel={onCancel} campaignExecution={campaignExecution} />
+              <SectionTitle title="Scheduled" desc="What is planned, day by day — including the coming runs of repeating campaigns — and the scheduled queue."
+                right={
+                  <div className="flex p-1 rounded-xl bg-surface-2 border border-line shadow-sm" role="radiogroup" aria-label="View">
+                    {([['calendar', 'Calendar', <CalendarDays size={14} key="c" />], ['list', 'List', <List size={14} key="l" />]] as const).map(([id, label, icon]) => (
+                      <button key={id} role="radio" aria-checked={scheduledView === id} onClick={() => setScheduledView(id)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${scheduledView === id ? 'bg-gray-900 text-white' : 'text-mut hover:text-ink'}`}>{icon}{label}</button>
+                    ))}
+                  </div>
+                } />
+              {scheduledView === 'calendar' ? (
+                <CampaignCalendar socket={socket} />
+              ) : (
+                <ScheduledQueue embedded showScheduleQueue setShowScheduleQueue={() => { /* always open here */ }}
+                  socket={socket} scheduledCampaigns={scheduledCampaigns}
+                  onPause={onPause} onResume={onResume} onCancel={onCancel} campaignExecution={campaignExecution} />
+              )}
             </>
           )}
 

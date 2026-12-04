@@ -87,3 +87,27 @@ export interface MessageLog {
     /** Why a send failed (shown with the retry button) */
     sendError?: string;
 }
+
+/** Repeat rule of a recurring scheduled campaign (backend: core/messaging/recurrence.js). */
+export interface RecurrenceRule {
+    freq: 'daily' | 'weekly' | 'monthly';
+    interval: number;
+    weekdays: number[]; // weekly: 0 = Sunday … 6 = Saturday
+    until: string | null; // YYYY-MM-DD
+    count: number | null;
+}
+
+/** One active campaign in the sending queue (GET /api/campaign-queue, socket campaign_queue_changed). */
+export interface QueueFlow {
+    key: string;
+    campaignId: number | null;
+    name: string | null;
+    engine: 'instant' | 'scheduled' | null;
+    state: 'starting' | 'active' | 'queued' | 'window_wait' | 'quota_wait' | 'paused';
+    since: number;
+    resumeAt: number | null;
+    factor: number;
+    holding: boolean;
+    position: number;
+}
+export interface QueueSnapshot { capacity: number; flows: QueueFlow[]; }

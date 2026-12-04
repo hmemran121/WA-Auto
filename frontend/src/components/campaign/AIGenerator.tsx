@@ -13,6 +13,10 @@ import { isCurrentlyInsideActiveWindow } from '../common/windowUtils';
 import { apiFetch } from '../../services/apiClient';
 import CampaignAudienceOptions, { CampaignPolicyOverride } from './CampaignAudienceOptions';
 import { StepCard, Seg, Switch } from './CampaignFormUi';
+import RecurrencePicker, { describeRule } from './RecurrencePicker';
+import BestTimeHint from './BestTimeHint';
+import CampaignPlanPanel from './CampaignPlanPanel';
+import type { RecurrenceRule } from './types';
 
 interface AIGeneratorProps {
     showAiPanel: boolean;
@@ -60,6 +64,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
     // timing / speed / windows
     const [sendMode, setSendMode] = useState<'now' | 'schedule'>('now');
     const [scheduledAt, setScheduledAt] = useState('');
+    const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [showJitterOverrides, setShowJitterOverrides] = useState(false);
     const [advancedSpeedMode, setAdvancedSpeedMode] = useState(false);
@@ -113,7 +118,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
         }).catch((err) => console.error('Failed to load settings:', err));
     }, [open]);
 
-    const isWindowsActive = respectExecutionWindows && globalSettings.enable_windows === 'true';
+    const isWindowsActive = respectExecutionWindows && globalSettings.enable_windows !== 'false';
     const isInsideActiveWindow = isWindowsActive
         ? isCurrentlyInsideActiveWindow(campaignWindows, globalSettings.enable_windows, parseInt(globalSettings.timezone_offset || '0', 10))
         : false;
@@ -166,7 +171,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                 delayMax: customMaxDelay ? parseInt(customMaxDelay) * 1000 : undefined,
             };
         }
-        return { delayMin: Math.max(1000, (aiWaitSeconds - 5) * 1000), delayMax: (aiWaitSeconds + 5) * 1000 };
+        return { delayMin: Math.max(5000, (aiWaitSeconds - 5) * 1000), delayMax: (aiWaitSeconds + 5) * 1000 };
     };
 
     const safetyConfirmed = (what: string) => {
@@ -181,7 +186,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
             setDone(null);
             if (!embedded) setShowAiPanel(false);
         }, 2500);
-        setMessage(''); setDrafts([]); setContext(''); setCampaignName(''); setScheduledAt(''); setSendMode('now');
+        setMessage(''); setDrafts([]); setContext(''); setCampaignName(''); setScheduledAt(''); setSendMode('now'); setRecurrence(null);
     };
 
     const sendNow = async () => {
@@ -251,14 +256,16 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                     scheduled_at: when.toISOString(),
                     total_recipients: campaignMode === 'group' ? targetObj.contactCount || 0 : 1,
                     ...delays(),
-                    respect_execution_windows: respectExecutionWindows ? 1 : 0,
-                    execution_windows: campaignWindows.length > 0 ? JSON.stringify(campaignWindows) : undefined,
+                    respectExecutionWindows,
+                    executionWindows: campaignWindows.length > 0 ? campaignWindows : undefined,
+                    recurrence: recurrence || undefined,
                     policy: campaignPolicy || undefined,
                     followupSequenceId: followupSequenceId || undefined,
                 }),
             });
             const data = await res.json();
             if (!data.success) throw new Error(data.error || 'Could not schedule the campaign');
+            if (data.warning) setError(data.warning);
             finish('scheduled');
         } catch (e: any) { setError(e.message); }
         finally { setIsScheduling(false); }
@@ -503,6 +510,8 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         <Calendar size={17} className="text-mut" />
                                     </button>
                                 )}
+                                {sendMode === 'schedule' && <BestTimeHint onPick={(v) => setScheduledAt(v)} />}
+                                {sendMode === 'schedule' && <RecurrencePicker value={recurrence} onChange={setRecurrence} startAt={scheduledAt} />}
                                 <div className="rounded-2xl border border-line p-4 space-y-3">
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-3">
@@ -666,7 +675,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         {isGenerating ? (
                                             <motion.div key="typing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                                                 className="ml-auto flex items-center gap-1 px-4 py-3 rounded-2xl rounded-tr-sm bg-wa-message-sent shadow-sm">
-                                                {[0, 1, 2].map((i) => <motion.span key={i} className="w-2 h-2 rounded-full bg-gray-400" animate={{ y: [0, -4, 0] }} transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }} />)}
+                                                {[0, 1, 2].map((i) => <motion.span key={i} className="w-2 h-2 rounded-full bg-mut/60" animate={{ y: [0, -4, 0] }} transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }} />)}
                                             </motion.div>
                                         ) : previewText ? (
                                             <motion.div key="msg" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
@@ -696,6 +705,7 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         { k: 'Written by', v: drafts.length ? `AI · ${tone}, ${LANGUAGES.find((l) => l.id === language)?.label}` : message ? 'You' : '—' },
                                         { k: 'Audience', v: campaignMode === 'single' ? (targetContact?.name || '—') : (targetGroup ? `${targetGroup.name} · ${audienceCount.toLocaleString()} contacts` : '—') },
                                         { k: 'When', v: sendMode === 'now' ? 'Right away' : (scheduledLabel || 'Pick a date') },
+                                        ...(sendMode === 'schedule' && recurrence ? [{ k: 'Repeats', v: describeRule(recurrence) }] : []),
                                         { k: 'Speed', v: speedText },
                                         { k: 'Follow-up', v: followupSequenceId ? 'On' : 'None' },
                                     ].map((r) => (
@@ -705,6 +715,17 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
                                         </div>
                                     ))}
                                 </dl>
+                                <CampaignPlanPanel input={{
+                                    count: audienceCount,
+                                    groupId: campaignMode === 'group' ? selectedGroupId || undefined : undefined,
+                                    sendMode: sendMode === 'schedule' ? 'later' : 'now',
+                                    scheduledAt: sendMode === 'schedule' ? scheduledAt : undefined,
+                                    ...delays(),
+                                    executionWindows: campaignWindows.length ? campaignWindows : undefined,
+                                    respectExecutionWindows,
+                                    recurrence: sendMode === 'schedule' ? recurrence : null,
+                                    policy: campaignPolicy || undefined,
+                                }} />
                                 <button onClick={abLaunch ? launchAB : (sendMode === 'now' ? sendNow : schedule)} disabled={!canLaunch && !done}
                                     className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all disabled:cursor-not-allowed ${done ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : canLaunch ? 'bg-wa-teal text-white hover:bg-emerald-600 shadow-lg shadow-wa-teal/30 hover:-translate-y-0.5' : 'bg-surface-3/40 text-mut'}`}>
                                     {done === 'sent' ? <><CheckCircle size={18} /> Campaign started — see Campaigns</>
@@ -730,11 +751,11 @@ const AIGenerator: React.FC<AIGeneratorProps> = ({
             <AnimatePresence>
                 {showDatePicker && (
                     <PremiumDateTimePicker
-                        mode={isWindowsActive && !isInsideActiveWindow ? 'date' : 'datetime'}
+                        mode="datetime"
                         value={scheduledAt}
                         onChange={setScheduledAt}
                         onClose={() => setShowDatePicker(false)}
-                        label={isWindowsActive && !isInsideActiveWindow ? 'Select launch date' : 'Campaign start'}
+                        label="Campaign start"
                     />
                 )}
             </AnimatePresence>

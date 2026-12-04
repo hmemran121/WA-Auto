@@ -10,6 +10,8 @@
  *   warmup     daily limit that grows day by day for a new number (never above Settings › daily limit)
  *   safety     pause a campaign when failures / "not on WhatsApp" / STOP replies pass a share of the sends
  *   followup   how often the follow-up runner looks for due follow-ups
+ *   sending    the sending queue (campaigns at once), retry of failed sends, adaptive speed, how often the
+ *              rules are re-checked during a long campaign (core/messaging/send-flow.js)
  *
  * STOP (opt-out) is not a policy: it is always honoured and nothing here can turn it off.
  * Every change is written to audit_logs (who, when, before → after).
@@ -52,6 +54,13 @@ const DEFAULTS = Object.freeze({
         lower_limit_percent: 50,
     },
     followup: { check_interval_minutes: 15 },
+    sending: {
+        max_parallel: 1,
+        retry_failed: true,
+        retry_after_minutes: 10,
+        adaptive_speed: true,
+        recheck_rules_minutes: 10,
+    },
 });
 
 // ── validation ──────────────────────────────────────────────────────────────────────────────
@@ -71,7 +80,7 @@ const isoDate = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &
 const normalize = (input = {}) => {
     const p = input && typeof input === 'object' ? input : {};
     const t = p.tracking || {}; const g = p.tags || {}; const f = p.frequency || {}; const w = p.warmup || {};
-    const s = p.safety || {}; const fu = p.followup || {};
+    const s = p.safety || {}; const fu = p.followup || {}; const sd = p.sending || {};
     const D = DEFAULTS;
     const rules = Array.isArray(f.rules)
         ? f.rules.map((r) => ({ days: int(r && r.days, 1, 365, 7), max: int(r && r.max, 1, 100, 1) })).slice(0, 5)
@@ -115,6 +124,13 @@ const normalize = (input = {}) => {
             lower_limit_percent: int(s.lower_limit_percent, 10, 90, D.safety.lower_limit_percent),
         },
         followup: { check_interval_minutes: int(fu.check_interval_minutes, 5, 1440, D.followup.check_interval_minutes) },
+        sending: {
+            max_parallel: int(sd.max_parallel, 1, 3, D.sending.max_parallel),
+            retry_failed: bool(sd.retry_failed, D.sending.retry_failed),
+            retry_after_minutes: int(sd.retry_after_minutes, 1, 240, D.sending.retry_after_minutes),
+            adaptive_speed: bool(sd.adaptive_speed, D.sending.adaptive_speed),
+            recheck_rules_minutes: int(sd.recheck_rules_minutes, 1, 120, D.sending.recheck_rules_minutes),
+        },
     };
 };
 
