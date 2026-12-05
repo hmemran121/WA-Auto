@@ -35,6 +35,8 @@ export interface Contact {
   city?: string;
   companyName?: string;
   lastPurchase?: string;
+  /** When the contact was first saved (ISO time, from customers.created_at). */
+  createdAt?: string;
   interest_score?: number;
   price_sensitivity_score?: number;
   loyalty_score?: number;
