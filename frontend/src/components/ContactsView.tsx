@@ -3,6 +3,7 @@ import { TableVirtuoso, Virtuoso, type TableComponents } from 'react-virtuoso';
 import { usePersistentState, oneOf, asBoolean } from '../hooks/usePersistentState';
 import { useScrollParent } from '../hooks/useScrollParent';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { onIntents } from '../services/intents';
 import { Plus, Search, Trash2, Edit2, X, UserPlus, Users, Phone, ShieldCheck, MoreVertical, Upload, FileText, CheckCircle2, ChevronRight, Filter, Zap, Sparkles, GripVertical, UserMinus, AlertTriangle, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, BarChart3, Rows3, Rows4 } from 'lucide-react';
 import { Contact, Group, AppTab } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -713,6 +714,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   const [groupsHidden, setGroupsHidden] = usePersistentState('contacts.groupsHidden', false, asBoolean);
   const [assignOpen, setAssignOpen] = useState(false);
   // Phones get a card list that scrolls with the page; it needs that scrolling element (virtual list)
+  // Requests from elsewhere (command palette): open the Add or Import dialog
+  useEffect(() => onIntents(['contacts:add', 'contacts:import'], (intent) => {
+    if (intent === 'contacts:add') setShowModal(true);
+    else { setImportStep(1); setShowImportModal(true); }
+  }), []);
   const isTableView = useMediaQuery('(min-width: 768px)');
   const [cardListEl, setCardListEl] = useState<HTMLDivElement | null>(null);
   const pageScroller = useScrollParent(isTableView ? null : cardListEl);

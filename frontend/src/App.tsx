@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import {
   LayoutDashboard,
   QrCode,
@@ -44,6 +44,7 @@ const SuperAdminView = React.lazy(() => import('./components/SuperAdminView'));
 const FishBusinessView = React.lazy(() => import('./components/FishBusinessView'));
 const PluginsMarketplaceView = React.lazy(() => import('./components/PluginsMarketplaceView'));
 import AppHeader from './components/layout/AppHeader';
+const CommandPalette = React.lazy(() => import('./components/layout/CommandPalette'));
 
 /** Pages laid out to fill the window, with one scroll area of their own (no page scroll on large screens). */
 const FULL_HEIGHT_TABS: AppTab[] = [AppTab.CONTACTS, AppTab.MESSAGES, AppTab.AIBRAIN];
@@ -101,7 +102,22 @@ const AuthenticatedApp: React.FC = () => {
   // Header shadow once the page has scrolled (reset on page change)
   const [contentScrolled, setContentScrolled] = useState(false);
   useEffect(() => { setContentScrolled(false); }, [activeTab]);
-  const canSee = (tab: AppTab) => canSeeTab(tab, can, user?.role);
+  const canSee = useCallback((tab: AppTab) => canSeeTab(tab, can, user?.role), [can, user?.role]);
+
+  // Command palette (Ctrl/Cmd + K, or the search button in the header)
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const goToTab = useCallback((tab: AppTab) => setActiveTab(tab), []);
 
   // Never stay on a section this user may not use (e.g. navigated there from another screen)
   useEffect(() => {
@@ -280,6 +296,10 @@ const AuthenticatedApp: React.FC = () => {
   const handleResumeProcess = () => processAction('resume');
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
+  const openChatFromPalette = useCallback((number: string) => {
+    setActiveTab(AppTab.MESSAGES);
+    setSelectedChat(number);
+  }, [setSelectedChat]);
   // on a phone, picking a page closes the drawer
   useEffect(() => { if (isMobile) setIsSidebarOpen(false); }, [activeTab, isMobile]);
 
@@ -726,6 +746,7 @@ const AuthenticatedApp: React.FC = () => {
             onOpenSettings={canSee(AppTab.SETTINGS) ? () => setActiveTab(AppTab.SETTINGS) : undefined}
             onOpenConnect={canSee(AppTab.CONNECT) ? () => setActiveTab(AppTab.CONNECT) : undefined}
             onLogout={logout}
+            onOpenSearch={() => setPaletteOpen(true)}
           />
 
           {/* Full-height pages (Contacts, Messages, AI Brain) fill the window and scroll inside their own table; other pages scroll here */}
@@ -741,6 +762,18 @@ const AuthenticatedApp: React.FC = () => {
           </div>
         </main>
       </div>
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            onClose={closePalette}
+            canSee={canSee}
+            goTo={goToTab}
+            openChat={openChatFromPalette}
+            contacts={contacts}
+            campaigns={scheduledCampaigns}
+          />
+        </Suspense>
+      )}
       <ScheduledCountdownManager
         campaigns={scheduledCampaigns}
         onPause={handlePauseCampaign}

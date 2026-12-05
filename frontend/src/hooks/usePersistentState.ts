@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useRef, useState, type SetStateAction } from 'react';
 
 /**
  * useState that is remembered in this browser (localStorage), for view preferences such as row density,
@@ -21,11 +21,18 @@ export function usePersistentState<T>(
     }
   });
 
-  useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: keep it for this visit */ }
-  }, [key, value]);
+  // Saved at once (not in an effect or a state updater), so a change made right before the component
+  // closes is kept even though React never renders it again
+  const latest = useRef(value);
+  latest.current = value;
+  const set = useCallback((next: SetStateAction<T>) => {
+    const v = typeof next === 'function' ? (next as (p: T) => T)(latest.current) : next;
+    latest.current = v;
+    try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode: keep it for this visit */ }
+    setValue(v);
+  }, [key]);
 
-  return [value, setValue] as const;
+  return [value, set] as const;
 }
 
 /** Accepts only one of the listed values (for enums and fixed choices). */
