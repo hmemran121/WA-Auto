@@ -982,7 +982,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({ logs, contacts, onSendMessage, onSend
     })();
 
     return (
-        <div className="w-full h-[calc(100vh-140px)] flex bg-surface-2 rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative">
+        <div className="w-full h-full min-h-[420px] flex bg-surface-2 rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative">
             {/* Chat List Sidebar */}
             <div className={`w-full md:w-1/3 md:min-w-[280px] lg:min-w-[320px] md:max-w-[400px] shrink-0 flex flex-col border-r border-line ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
                 <div className="p-5 md:p-6 bg-wa-sidebar text-white">

@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { TableVirtuoso, Virtuoso, type TableComponents } from 'react-virtuoso';
+import { usePersistentState, oneOf, asBoolean } from '../hooks/usePersistentState';
+import { useScrollParent } from '../hooks/useScrollParent';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { Plus, Search, Trash2, Edit2, X, UserPlus, Users, Phone, ShieldCheck, MoreVertical, Upload, FileText, CheckCircle2, ChevronRight, Filter, Zap, Sparkles, GripVertical, UserMinus, AlertTriangle, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, BarChart3, Rows3, Rows4 } from 'lucide-react';
 import { Contact, Group, AppTab } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -41,15 +45,25 @@ const containerVariants = {
   }
 };
 
-/** Rows per page the footer offers; the choice is remembered in this browser. */
-const PAGE_SIZES = [25, 50, 100];
+/** Rows per page the footer offers (0 = all); the choice is remembered in this browser. Rows are virtualised. */
+const PAGE_SIZES = [25, 50, 100, 0];
 /** Engagement score (0–100) from which a contact counts as "active". */
 const ACTIVE_SCORE = 50;
-const readPref = (key: string, fallback: string) => {
-  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
-};
-const writePref = (key: string, value: string) => {
-  try { localStorage.setItem(key, value); } catch { /* private mode: keep it for this visit only */ }
+
+/** Row context for the virtual table: which ids are selected (so a row can colour itself). */
+type RowContext = { selected: Set<string> };
+/** Table parts for react-virtuoso, defined once so rows are not re-mounted on every render. */
+const virtualTableParts: TableComponents<Contact, RowContext> = {
+  Table: ({ style, ...props }) => <table {...props} style={style} className="w-full border-separate border-spacing-0" />,
+  TableHead: React.forwardRef(({ style, ...props }, ref) => (
+    <thead {...props} ref={ref} style={{ ...style, zIndex: 10 }} className="bg-surface-2/95 backdrop-blur-sm" />
+  )),
+  TableRow: ({ item, context, ...props }) => (
+    <tr
+      {...props}
+      className={`hover:bg-emerald-500/20 transition-colors duration-200 group ${context?.selected.has(item.id) ? 'bg-emerald-500/50' : ''}`}
+    />
+  ),
 };
 
 const itemVariants = {
@@ -85,10 +99,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(() => {
-    const n = parseInt(readPref('contacts.pageSize', ''), 10);
-    return PAGE_SIZES.includes(n) ? n : 25;
-  });
+  const [itemsPerPage, setItemsPerPage] = usePersistentState<number>('contacts.pageSize', 50, oneOf(PAGE_SIZES));
 
   // Import Wizard State
   const [isImporting, setIsImporting] = useState(false);
@@ -373,10 +384,11 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
       return 0;
     });
 
-  const totalPages = Math.ceil(sortedAndFilteredContacts.length / itemsPerPage);
+  const pageSize = itemsPerPage || Math.max(1, sortedAndFilteredContacts.length); // 0 = all on one page
+  const totalPages = Math.ceil(sortedAndFilteredContacts.length / pageSize);
   const paginatedContacts = sortedAndFilteredContacts.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
   );
 
   useEffect(() => {
@@ -696,20 +708,21 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
   // ... (keeping existing layout structures)
 
   // Layout preferences (remembered in this browser): Insights panel, row density, groups panel.
-  const [showInsights, setShowInsights] = useState(() => readPref('contacts.insights', '0') === '1');
-  const [density, setDensity] = useState<'comfortable' | 'compact'>(() => (readPref('contacts.density', 'comfortable') === 'compact' ? 'compact' : 'comfortable'));
-  const [groupsHidden, setGroupsHidden] = useState(() => readPref('contacts.groupsHidden', '0') === '1');
+  const [showInsights, setShowInsights] = usePersistentState('contacts.insights', false, asBoolean);
+  const [density, setDensity] = usePersistentState<'comfortable' | 'compact'>('contacts.density', 'comfortable', oneOf(['comfortable', 'compact'] as const));
+  const [groupsHidden, setGroupsHidden] = usePersistentState('contacts.groupsHidden', false, asBoolean);
   const [assignOpen, setAssignOpen] = useState(false);
-  useEffect(() => { writePref('contacts.insights', showInsights ? '1' : '0'); }, [showInsights]);
-  useEffect(() => { writePref('contacts.density', density); }, [density]);
-  useEffect(() => { writePref('contacts.groupsHidden', groupsHidden ? '1' : '0'); }, [groupsHidden]);
+  // Phones get a card list that scrolls with the page; it needs that scrolling element (virtual list)
+  const isTableView = useMediaQuery('(min-width: 768px)');
+  const [cardListEl, setCardListEl] = useState<HTMLDivElement | null>(null);
+  const pageScroller = useScrollParent(isTableView ? null : cardListEl);
+  const rowContext = React.useMemo<RowContext>(() => ({ selected: new Set(selectedContacts) }), [selectedContacts]);
   useEffect(() => { if (selectedContacts.length === 0) setAssignOpen(false); }, [selectedContacts.length]);
   const dense = density === 'compact';
   const cell = dense ? 'px-3 py-1.5' : 'px-4 py-3';
   const headCell = dense ? 'px-3 py-2.5' : 'px-4 py-3';
   const changePageSize = (n: number) => {
     setItemsPerPage(n);
-    writePref('contacts.pageSize', String(n));
     setCurrentPage(1);
   };
 
@@ -1121,195 +1134,249 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 )}
               </AnimatePresence>
 
-              <div className="overflow-auto lg:flex-1 lg:min-h-0 custom-scrollbar">
-                <table className="w-full border-separate border-spacing-0">
-                  <thead className="sticky top-0 z-10 bg-surface-2/95 backdrop-blur-sm">
-                    <tr className="bg-surface-3/50 text-left border-b border-line">
-                      <th className={`${headCell} w-12`}>
-                        <div className="flex items-center justify-center">
-                          <input
-                            type="checkbox"
-                            className="w-4 h-4 rounded-md border-2 border-line text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
-                            checked={selectedContacts.length === paginatedContacts.length && paginatedContacts.length > 0}
-                            onChange={handleSelectAll}
-                          />
-                        </div>
-                      </th>
-                      <th
-                        className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors`}
-                        onClick={() => toggleSort('name')}
-                      >
-                        <div className="flex items-center gap-2">
-                          Personal Info
-                          {sortConfig?.key === 'name' && (
-                            <ChevronRight size={12} className={`transform transition-transform ${sortConfig.direction === 'desc' ? 'rotate-90' : '-rotate-90'}`} />
-                          )}
-                        </div>
-                      </th>
-                       <th
-                        className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors`}
-                        onClick={() => toggleSort('phone')}
-                      >
-                        <div className="flex items-center gap-2">
-                          Contact
-                          {sortConfig?.key === 'phone' && (
-                            <ChevronRight size={12} className={`transform transition-transform ${sortConfig.direction === 'desc' ? 'rotate-90' : '-rotate-90'}`} />
-                          )}
-                        </div>
-                      </th>
-                      <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>Funnel Stage</th>
-                      <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>LTV / Revenue</th>
-                      <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line/60">
-                    <AnimatePresence mode="popLayout">
-                      {paginatedContacts.length === 0 ? (
-                        <motion.tr
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                        >
-                          <td colSpan={6} className="px-8 py-16 text-center">
-                            <div className="flex flex-col items-center gap-4 group">
-                              <div className="p-6 bg-surface-3 rounded-full text-mut/70">
-                                <Search size={48} />
-                              </div>
-                              <p className="text-mut font-bold">No contacts found!</p>
-                            </div>
-                          </td>
-                        </motion.tr>
-                      ) : (
-                        paginatedContacts.map((contact, index) => {
-                          const isSelected = selectedContacts.includes(contact.id);
-                          return (
-                            <tr
-                              key={contact.id}
-                              className={`hover:bg-emerald-500/20 transition-all duration-200 group ${isSelected ? 'bg-emerald-500/50' : ''} z-10`}
-                            >
-                              <td className={cell}>
-                                <div className="flex items-center gap-3">
-                                  <div className="flex items-center justify-center pl-2">
-                                    <input
-                                      type="checkbox"
-                                      className="w-4 h-4 rounded-md border-2 border-line text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
-                                      checked={isSelected}
-                                      onChange={(e) => {
-                                        e.stopPropagation();
-                                        handleSelectContact(contact.id);
-                                      }}
-                                      onClick={(e) => e.stopPropagation()}
-                                    />
-                                  </div>
-                                </div>
-                              </td>
-                              <td className={cell} onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
-                                e.preventDefault();
-                                setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
-                              }}>
-                                <div className={`flex items-center text-left ${dense ? 'gap-3' : 'gap-4'}`}>
-                                  <div
-                                    className={`${dense ? 'w-7 h-7 text-xs rounded-lg' : 'w-10 h-10 text-lg rounded-xl'} shrink-0 text-white flex items-center justify-center font-black shadow-lg relative overflow-hidden group/avatar`}
-                                    style={{ background: getAvatarGradient(contact.name) }}
-                                  >
-                                    {contact.name.charAt(0)}
-                                    <div className="absolute inset-0 bg-black/0 group-hover/avatar:bg-black/10 transition-colors" />
-                                  </div>
-                                  <div className={dense ? 'flex items-center gap-2 min-w-0 text-left' : 'text-left'}>
-                                    {editingContactId === contact.id ? (
-                                      <input
-                                        type="text"
-                                        autoFocus
-                                        className="font-black text-ink text-sm bg-surface-2 border-2 border-wa-teal/50 rounded-md px-2 py-0.5 outline-none w-32 shadow-sm"
-                                        value={editingName}
-                                        onChange={(e) => setEditingName(e.target.value)}
-                                        onBlur={() => updateContactName(contact.id)}
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter') updateContactName(contact.id);
-                                          if (e.key === 'Escape') setEditingContactId(null);
-                                        }}
-                                        onClick={(e) => e.stopPropagation()}
-                                      />
-                                    ) : (
-                                      <p
-                                        onDoubleClick={(e) => {
-                                          e.stopPropagation();
-                                          setEditingName(contact.name);
-                                          setEditingContactId(contact.id);
-                                        }}
-                                        className={`font-black text-ink text-sm group-hover:text-wa-teal transition-colors flex items-center gap-2 leading-none ${dense ? 'whitespace-nowrap' : ''}`}
-                                      >
-                                        {contact.name || 'Unknown'}
-                                        {isSelected && <CheckCircle2 size={12} className="text-wa-teal" />}
-                                      </p>
-                                    )}
-                                    <div className={`flex gap-1 ${dense ? 'flex-nowrap whitespace-nowrap' : 'flex-wrap mt-1'}`}>
-                                      {String(contact.groupNames || '').split(',').filter(Boolean).length > 0 ? String(contact.groupNames).split(',').map((gn, idx) => (
-                                        <span key={idx} className="text-[8px] font-black bg-indigo-500/50 text-indigo-500 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-indigo-100/30">
-                                          {gn}
-                                        </span>
-                                      )) : (
-                                        <span className="text-[8px] font-bold text-mut/70 italic">No Group</span>
-                                      )}
-                                      {contact.tags && contact.tags.map((tag, idx) => (
-                                        <span key={'tag-' + idx} className="text-[8px] font-black bg-fuchsia-500/50 text-fuchsia-600 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-fuchsia-100/30">
-                                          #{tag}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className={cell} onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
-                                e.preventDefault();
-                                setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
-                              }}>
-                                <div className={dense ? 'flex items-center gap-3' : 'flex flex-col gap-1'}>
-                                  <div className="flex items-center gap-2 font-bold text-ink/80 text-xs whitespace-nowrap">
-                                    <Phone size={12} className="text-wa-teal/50" />
-                                    {contact.phone}
-                                  </div>
-                                  {contact.engagementScore !== undefined && contact.engagementScore > 0 && (
-                                    <div className={`flex items-center gap-1 ${dense ? '' : 'mt-1'}`} title={`Engagement Score: ${contact.engagementScore}`}>
-                                      <div className="flex gap-0.5">
-                                        {[...Array(5)].map((_, i) => (
-                                          <div key={i} className={`w-1 h-3 rounded-full ${i < Math.min(5, Math.ceil(contact.engagementScore! / 20)) ? 'bg-amber-400' : 'bg-surface-3/40'}`} />
-                                        ))}
-                                      </div>
-                                      <span className="text-[8px] font-black text-amber-500">{contact.engagementScore}</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </td>
-                              <td className={cell}>
-                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
-                                  contact.lifecycleStage === 'customer' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-100' :
-                                  contact.lifecycleStage === 'prospect' ? 'bg-sky-500/10 text-blue-600 border border-blue-100' :
-                                  contact.lifecycleStage === 'vip' ? 'bg-purple-600 text-white border border-purple-700 shadow-sm' :
-                                  'bg-surface-3 text-mut border border-line'
-                                }`}>
-                                  {contact.lifecycleStage || 'Lead'}
-                                </span>
-                              </td>
-                              <td className={cell}>
-                                <div className={dense ? 'flex items-baseline gap-1.5' : 'flex flex-col'}>
-                                  <span className="text-sm font-black text-ink leading-none">৳{contact.lifetimeValue || 0}</span>
-                                  <span className={`text-[9px] font-bold text-mut uppercase tracking-widest ${dense ? '' : 'mt-1'}`}>LTV</span>
-                                </div>
-                              </td>
-                              <td className={cell}>
-                                <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${contact.status === 'active' ? 'bg-emerald-100/50 text-wa-teal border border-emerald-200/50' : 'bg-surface-3/60 text-mut'}`}>
-                                  <ShieldCheck size={10} /> {contact.status}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })
+              {paginatedContacts.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-4 px-8 py-16 lg:flex-1">
+                  <div className="p-6 bg-surface-3 rounded-full text-mut/70">
+                    <Search size={48} />
+                  </div>
+                  <p className="text-mut font-bold">No contacts found!</p>
+                </div>
+              ) : (
+                isTableView ? (
+                  /* Tablet / desktop: virtual table (only the rows on screen are drawn), sticky header */
+                  <div className="h-[65vh] lg:h-auto lg:flex-1 lg:min-h-0">
+                    <TableVirtuoso<Contact, RowContext>
+                      className="custom-scrollbar"
+                      style={{ height: '100%' }}
+                      data={paginatedContacts}
+                      context={rowContext}
+                      components={virtualTableParts}
+                      computeItemKey={(_, contact) => contact.id}
+                      increaseViewportBy={400}
+                      fixedHeaderContent={() => (
+            <tr className="bg-surface-3/50 text-left border-b border-line">
+              <th className={`${headCell} w-12`}>
+                <div className="flex items-center justify-center">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 rounded-md border-2 border-line text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
+                    checked={selectedContacts.length === paginatedContacts.length && paginatedContacts.length > 0}
+                    onChange={handleSelectAll}
+                  />
+                </div>
+              </th>
+              <th
+                className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors`}
+                onClick={() => toggleSort('name')}
+              >
+                <div className="flex items-center gap-2">
+                  Personal Info
+                  {sortConfig?.key === 'name' && (
+                    <ChevronRight size={12} className={`transform transition-transform ${sortConfig.direction === 'desc' ? 'rotate-90' : '-rotate-90'}`} />
+                  )}
+                </div>
+              </th>
+               <th
+                className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors`}
+                onClick={() => toggleSort('phone')}
+              >
+                <div className="flex items-center gap-2">
+                  Contact
+                  {sortConfig?.key === 'phone' && (
+                    <ChevronRight size={12} className={`transform transition-transform ${sortConfig.direction === 'desc' ? 'rotate-90' : '-rotate-90'}`} />
+                  )}
+                </div>
+              </th>
+              <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>Funnel Stage</th>
+              <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>LTV / Revenue</th>
+              <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>Status</th>
+            </tr>
                       )}
-                    </AnimatePresence>
-                  </tbody>
-                </table>
-              </div>
+                      itemContent={(_, contact) => {
+                        const isSelected = rowContext.selected.has(contact.id);
+                        return (
+                          <>
+              <td className={cell}>
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-center pl-2">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded-md border-2 border-line text-wa-teal focus:ring-wa-teal transition-all cursor-pointer accent-wa-teal"
+                      checked={isSelected}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        handleSelectContact(contact.id);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+                </div>
+              </td>
+              <td className={cell} onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
+                e.preventDefault();
+                setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
+              }}>
+                <div className={`flex items-center text-left ${dense ? 'gap-3' : 'gap-4'}`}>
+                  <div
+                    className={`${dense ? 'w-7 h-7 text-xs rounded-lg' : 'w-10 h-10 text-lg rounded-xl'} shrink-0 text-white flex items-center justify-center font-black shadow-lg relative overflow-hidden group/avatar`}
+                    style={{ background: getAvatarGradient(contact.name) }}
+                  >
+                    {contact.name.charAt(0)}
+                    <div className="absolute inset-0 bg-black/0 group-hover/avatar:bg-black/10 transition-colors" />
+                  </div>
+                  <div className={dense ? 'flex items-center gap-2 min-w-0 text-left' : 'text-left'}>
+                    {editingContactId === contact.id ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        className="font-black text-ink text-sm bg-surface-2 border-2 border-wa-teal/50 rounded-md px-2 py-0.5 outline-none w-32 shadow-sm"
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        onBlur={() => updateContactName(contact.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') updateContactName(contact.id);
+                          if (e.key === 'Escape') setEditingContactId(null);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    ) : (
+                      <p
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          setEditingName(contact.name);
+                          setEditingContactId(contact.id);
+                        }}
+                        className={`font-black text-ink text-sm group-hover:text-wa-teal transition-colors flex items-center gap-2 leading-none ${dense ? 'whitespace-nowrap' : ''}`}
+                      >
+                        {contact.name || 'Unknown'}
+                        {isSelected && <CheckCircle2 size={12} className="text-wa-teal" />}
+                      </p>
+                    )}
+                    <div className={`flex gap-1 ${dense ? 'flex-nowrap whitespace-nowrap' : 'flex-wrap mt-1'}`}>
+                      {String(contact.groupNames || '').split(',').filter(Boolean).length > 0 ? String(contact.groupNames).split(',').map((gn, idx) => (
+                        <span key={idx} className="text-[8px] font-black bg-indigo-500/50 text-indigo-500 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-indigo-100/30">
+                          {gn}
+                        </span>
+                      )) : (
+                        <span className="text-[8px] font-bold text-mut/70 italic">No Group</span>
+                      )}
+                      {contact.tags && contact.tags.map((tag, idx) => (
+                        <span key={'tag-' + idx} className="text-[8px] font-black bg-fuchsia-500/50 text-fuchsia-600 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-fuchsia-100/30">
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td className={cell} onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
+                e.preventDefault();
+                setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
+              }}>
+                <div className={dense ? 'flex items-center gap-3' : 'flex flex-col gap-1'}>
+                  <div className="flex items-center gap-2 font-bold text-ink/80 text-xs whitespace-nowrap">
+                    <Phone size={12} className="text-wa-teal/50" />
+                    {contact.phone}
+                  </div>
+                  {contact.engagementScore !== undefined && contact.engagementScore > 0 && (
+                    <div className={`flex items-center gap-1 ${dense ? '' : 'mt-1'}`} title={`Engagement Score: ${contact.engagementScore}`}>
+                      <div className="flex gap-0.5">
+                        {[...Array(5)].map((_, i) => (
+                          <div key={i} className={`w-1 h-3 rounded-full ${i < Math.min(5, Math.ceil(contact.engagementScore! / 20)) ? 'bg-amber-400' : 'bg-surface-3/40'}`} />
+                        ))}
+                      </div>
+                      <span className="text-[8px] font-black text-amber-500">{contact.engagementScore}</span>
+                    </div>
+                  )}
+                </div>
+              </td>
+              <td className={cell}>
+                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
+                  contact.lifecycleStage === 'customer' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-100' :
+                  contact.lifecycleStage === 'prospect' ? 'bg-sky-500/10 text-blue-600 border border-blue-100' :
+                  contact.lifecycleStage === 'vip' ? 'bg-purple-600 text-white border border-purple-700 shadow-sm' :
+                  'bg-surface-3 text-mut border border-line'
+                }`}>
+                  {contact.lifecycleStage || 'Lead'}
+                </span>
+              </td>
+              <td className={cell}>
+                <div className={dense ? 'flex items-baseline gap-1.5' : 'flex flex-col'}>
+                  <span className="text-sm font-black text-ink leading-none">৳{contact.lifetimeValue || 0}</span>
+                  <span className={`text-[9px] font-bold text-mut uppercase tracking-widest ${dense ? '' : 'mt-1'}`}>LTV</span>
+                </div>
+              </td>
+              <td className={cell}>
+                <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${contact.status === 'active' ? 'bg-emerald-100/50 text-wa-teal border border-emerald-200/50' : 'bg-surface-3/60 text-mut'}`}>
+                  <ShieldCheck size={10} /> {contact.status}
+                </span>
+              </td>
+                          </>
+                        );
+                      }}
+                    />
+                  </div>
+                ) : (
+                  /* Phones: card list that scrolls with the page (virtual too) */
+                  <div ref={setCardListEl}>
+                    {pageScroller && (
+                      <Virtuoso<Contact>
+                        customScrollParent={pageScroller}
+                        data={paginatedContacts}
+                        computeItemKey={(_, contact) => contact.id}
+                        itemContent={(_, contact) => {
+                          const isSelected = rowContext.selected.has(contact.id);
+                          return (
+                            <div className={`flex items-center gap-3 px-4 py-3 border-b border-line/60 ${isSelected ? 'bg-emerald-500/20' : ''}`}>
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${contact.name || contact.phone}`}
+                                className="w-5 h-5 shrink-0 rounded-md accent-wa-teal"
+                                checked={isSelected}
+                                onChange={() => handleSelectContact(contact.id)}
+                              />
+                              <button
+                                onClick={() => fetchContactProfile(contact.id)}
+                                className="flex-1 min-w-0 flex items-center gap-3 text-left"
+                              >
+                                <span
+                                  className="w-10 h-10 shrink-0 rounded-xl text-white flex items-center justify-center font-black"
+                                  style={{ background: getAvatarGradient(contact.name) }}
+                                >
+                                  {(contact.name || '?').charAt(0)}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block font-black text-ink text-sm truncate">{contact.name || 'Unknown'}</span>
+                                  <span className="flex items-center gap-1.5 text-xs font-bold text-mut truncate">
+                                    <Phone size={11} className="text-wa-teal/60 shrink-0" /> {contact.phone}
+                                  </span>
+                                  {String(contact.groupNames || '').split(',').filter(Boolean).length > 0 && (
+                                    <span className="block text-[10px] font-bold text-indigo-500 truncate">{String(contact.groupNames).split(',').join(' · ')}</span>
+                                  )}
+                                </span>
+                                <span className="shrink-0 flex flex-col items-end gap-1">
+                                  <span className="px-2 py-0.5 rounded-md bg-surface-3 text-mut text-[9px] font-black uppercase tracking-widest">{contact.lifecycleStage || 'Lead'}</span>
+                                  {(contact.engagementScore || 0) > 0 && <span className="text-[10px] font-black text-amber-500">★ {contact.engagementScore}</span>}
+                                </span>
+                              </button>
+                              <button
+                                aria-label="More actions"
+                                onClick={(e) => {
+                                  const r = e.currentTarget.getBoundingClientRect();
+                                  setContextMenu({ x: Math.max(8, r.right - 200), y: r.bottom, contactId: contact.id });
+                                }}
+                                className="p-2 -mr-2 shrink-0 rounded-lg text-mut hover:bg-surface-3"
+                              >
+                                <MoreVertical size={18} />
+                              </button>
+                            </div>
+                          );
+                        }}
+                      />
+                    )}
+                  </div>
+                )
+              )}
 
               {/* Pagination Footer */}
               <div className="shrink-0 px-4 py-2.5 bg-surface-3/50 border-t border-line flex flex-wrap items-center justify-between gap-2">
@@ -1323,7 +1390,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                       aria-label="Rows per page"
                       className="bg-surface-2 border border-line rounded-lg px-2 py-1 text-[11px] font-black text-ink/80 outline-none focus:border-wa-teal/40"
                     >
-                      {PAGE_SIZES.map(n => <option key={n} value={n}>{n}</option>)}
+                      {PAGE_SIZES.map(n => <option key={n} value={n}>{n || 'All'}</option>)}
                     </select>
                   </label>
                 </div>

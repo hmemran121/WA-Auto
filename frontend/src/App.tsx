@@ -46,7 +46,7 @@ const FishBusinessView = React.lazy(() => import('./components/FishBusinessView'
 const PluginsMarketplaceView = React.lazy(() => import('./components/PluginsMarketplaceView'));
 
 /** Pages laid out to fill the window, with one scroll area of their own (no page scroll on large screens). */
-const FULL_HEIGHT_TABS: AppTab[] = [AppTab.CONTACTS];
+const FULL_HEIGHT_TABS: AppTab[] = [AppTab.CONTACTS, AppTab.MESSAGES, AppTab.AIBRAIN];
 import { usePlugins } from './context/PluginContext';
 
 import { io, Socket } from 'socket.io-client';
@@ -748,7 +748,7 @@ const AuthenticatedApp: React.FC = () => {
             </div>
           </header>
 
-          {/* List pages (Contacts) fill the window and scroll inside their own table; other pages scroll here */}
+          {/* Full-height pages (Contacts, Messages, AI Brain) fill the window and scroll inside their own table; other pages scroll here */}
           <div className={FULL_HEIGHT_TABS.includes(activeTab)
             ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-3 sm:p-4 lg:p-5'
             : 'flex-1 overflow-y-auto p-6 pb-24'}>
