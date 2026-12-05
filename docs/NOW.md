@@ -1,7 +1,7 @@
 # NOW (read this first; ≤ 15 lines)
 
-- **Active step:** B-5 ✅; B-4.1–4.2 ✅; campaigns add-ons ✅; Connect redesign ✅; smart scheduling ✅; progress dialog + countdown ✅ (PR #1 merged, `a55668d`); Contacts layout ✅ (PR #2, `01a4eb9`); **list pages ✅** (branch `feat/list-pages`: virtual table + All rows, phone cards, Messages/AI Brain full-height). **Next:** top header redesign (`docs/plan/HEADER.md`, phase 1), then analytics (`docs/plan/B4.md`).
-- **Last code commit:** `feat/list-pages` (virtual list, mobile cards). Before: `ea9cbb0` Contacts layout; `fb79389` progress dialog. Before: `a382031`+`d91c565`+`ea2f717` smart scheduling (send gate, queue, retries, adaptive speed, live rules, plan/ETA, best hours, recurring, calendar). Before: `441b4b5` Connect; `bf40c75`/`23fc74d` campaign add-ons.
+- **Active step:** B-5 ✅; B-4.1–4.2 ✅; campaigns add-ons ✅; Connect redesign ✅; smart scheduling ✅; progress dialog + countdown ✅ (PR #1 merged, `a55668d`); Contacts layout ✅ (PR #2, `01a4eb9`); list pages ✅ (PR #3, `cb62712`); **header phase 1 ✅** (branch `feat/app-header`, PR to main). **Next:** header phase 2 (Ctrl K palette, `docs/plan/HEADER.md`), then analytics (`docs/plan/B4.md`).
+- **Last code commit:** `feat/app-header` (new top header). Before: `1e95672` list pages; `ea9cbb0` Contacts layout; `fb79389` progress dialog. Before: `a382031`+`d91c565`+`ea2f717` smart scheduling (send gate, queue, retries, adaptive speed, live rules, plan/ETA, best hours, recurring, calendar). Before: `441b4b5` Connect; `bf40c75`/`23fc74d` campaign add-ons.
 - **Waiting on the user:** free AI keys in AI Failover → AI Key Pool. Migrations: all 24 applied to wa_auto_prod (`1766188800000_campaign_ab` + `1766275200000_campaign_recurrence` confirmed 2026-12-04).
 - **Blockers:** none. Phase C paused until the VPS exists.
 - **Rules / status / decisions:** `docs/REMEDIATION_HANDOFF.md` — read only when unsure of a rule.

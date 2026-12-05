@@ -1,0 +1,269 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronDown, LogOut, Maximize2, Menu, Minimize2, Settings, Wifi, WifiOff } from 'lucide-react';
+import { AppTab, AuthUser } from '../../types';
+import { TAB_META } from './tabMeta';
+
+interface AppHeaderProps {
+  activeTab: AppTab;
+  user: AuthUser | null;
+  isConnected: boolean;
+  /** True once the page below has scrolled: the header then shows a shadow. */
+  scrolled: boolean;
+  isSidebarOpen: boolean;
+  onToggleSidebar: () => void;
+  /** Undefined when the user may not open these pages. */
+  onOpenSettings?: () => void;
+  onOpenConnect?: () => void;
+  onLogout: () => void;
+}
+
+const initialsOf = (name?: string, email?: string) => {
+  const src = (name || email || '?').trim();
+  const parts = src.split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+};
+
+const ROLE_TONE: Record<string, string> = {
+  superadmin: 'bg-purple-500/10 text-purple-600 border-purple-500/20',
+  admin: 'bg-sky-500/10 text-sky-600 border-sky-500/20',
+  manager: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
+};
+
+/** Local time, refreshed each minute (shown on wide screens). */
+const useClock = () => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    // Align to the next minute, then tick each minute
+    const first = setTimeout(() => {
+      setNow(new Date());
+      interval = setInterval(() => setNow(new Date()), 60000);
+    }, 60000 - (Date.now() % 60000));
+    return () => { clearTimeout(first); if (interval) clearInterval(interval); };
+  }, []);
+  return now;
+};
+
+const AppHeader: React.FC<AppHeaderProps> = ({
+  activeTab, user, isConnected, scrolled, isSidebarOpen, onToggleSidebar, onOpenSettings, onOpenConnect, onLogout,
+}) => {
+  const reduceMotion = useReducedMotion();
+  const meta = TAB_META[activeTab] ?? TAB_META[AppTab.DASHBOARD];
+  const PageIcon = meta.icon;
+  const now = useClock();
+
+  // Profile menu
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const menuId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) { setConfirmLogout(false); return; }
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node) && !triggerRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setMenuOpen(false); triggerRef.current?.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+        if (!items.length) return;
+        e.preventDefault();
+        const i = items.indexOf(document.activeElement as HTMLElement);
+        const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+        items[next].focus();
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    // Focus the first item for keyboard users
+    requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
+
+  // Full screen (kiosk / big-screen use)
+  const [isFullscreen, setIsFullscreen] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const canFullscreen = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen().catch(() => { /* blocked by the browser */ });
+  };
+
+  const fade = reduceMotion
+    ? { initial: false, animate: { opacity: 1 }, exit: { opacity: 0 } }
+    : { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 } };
+
+  const role = user?.role || 'staff';
+  const iconBtn = 'w-10 h-10 rounded-xl flex items-center justify-center text-mut hover:text-wa-teal hover:bg-wa-teal/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wa-teal/50';
+
+  return (
+    <header
+      className={`relative z-20 h-14 sm:h-16 shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 bg-surface-2/75 backdrop-blur-xl border-b border-line transition-shadow duration-300 ${scrolled ? 'shadow-[0_6px_24px_-12px_rgba(17,27,33,0.25)]' : ''}`}
+    >
+      {/* Brand accent line */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-wa-teal via-emerald-400 to-sky-400 opacity-80" />
+
+      {/* Left: menu + page title */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button
+          onClick={onToggleSidebar}
+          aria-label={isSidebarOpen ? 'Collapse menu' : 'Expand menu'}
+          aria-expanded={isSidebarOpen}
+          className={iconBtn}
+        >
+          <Menu size={20} />
+        </button>
+
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={activeTab} {...fade} transition={{ duration: 0.18 }} className="flex items-center gap-3 min-w-0">
+            <span className="hidden sm:flex w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-wa-teal to-emerald-500 text-white items-center justify-center shadow-md shadow-wa-teal/25">
+              <PageIcon size={18} />
+            </span>
+            <div className="min-w-0">
+              <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-mut leading-none">
+                <span>{user?.businessName || 'WA-Auto'}</span>
+                <span aria-hidden className="text-mut/50">/</span>
+                <span className="truncate text-wa-teal">{meta.hint}</span>
+              </nav>
+              <h1 className="text-base sm:text-lg font-black text-ink truncate leading-tight sm:mt-1">{meta.label}</h1>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* Right: status, tools, profile */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button
+          onClick={onOpenConnect}
+          disabled={!onOpenConnect}
+          title={isConnected ? 'WhatsApp is connected' : 'WhatsApp is not connected — open Connect'}
+          aria-label={isConnected ? 'WhatsApp connected' : 'WhatsApp disconnected'}
+          className={`flex items-center gap-2 h-9 px-2.5 sm:px-3 rounded-full border text-[11px] font-black transition-colors disabled:cursor-default ${isConnected
+            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-600 hover:bg-emerald-500/15'
+            : 'bg-rose-500/10 border-rose-500/25 text-rose-600 hover:bg-rose-500/15'}`}
+        >
+          <span className="relative flex w-2.5 h-2.5">
+            {!reduceMotion && (
+              <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping ${isConnected ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+            )}
+            <span className={`relative inline-flex w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+          </span>
+          <span className="hidden md:inline">{isConnected ? 'Connected' : 'Offline'}</span>
+          {isConnected ? <Wifi size={14} className="md:hidden" /> : <WifiOff size={14} className="md:hidden" />}
+        </button>
+
+        <div className="hidden xl:flex flex-col items-end px-2 leading-tight" aria-label="Local time">
+          <span className="text-sm font-black text-ink tabular-nums">
+            {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          <span className="text-[10px] font-bold text-mut">
+            {now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}
+          </span>
+        </div>
+
+        {canFullscreen && (
+          <button onClick={toggleFullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'} title={isFullscreen ? 'Exit full screen' : 'Full screen'} className={`${iconBtn} hidden lg:flex`}>
+            {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+          </button>
+        )}
+
+        {/* Profile menu */}
+        <div className="relative">
+          <button
+            ref={triggerRef}
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            className="flex items-center gap-2 h-10 pl-1 pr-1 sm:pr-2 rounded-xl hover:bg-surface-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wa-teal/50"
+          >
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt="" className="w-8 h-8 rounded-lg object-cover" />
+            ) : (
+              <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-wa-teal text-white text-xs font-black flex items-center justify-center">
+                {initialsOf(user?.name, user?.email)}
+              </span>
+            )}
+            <span className="hidden md:flex flex-col items-start leading-tight max-w-[160px]">
+              <span className="text-sm font-black text-ink truncate max-w-full">{user?.name || 'User'}</span>
+              <span className="text-[10px] font-bold text-mut uppercase tracking-widest">{role}</span>
+            </span>
+            <ChevronDown size={14} className={`hidden sm:block text-mut transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                ref={menuRef}
+                id={menuId}
+                role="menu"
+                aria-label="Account"
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: -4 }}
+                transition={{ duration: 0.14 }}
+                className="absolute right-0 top-full mt-2 w-64 origin-top-right bg-surface-2 rounded-2xl border border-line shadow-2xl p-2"
+              >
+                <div className="px-3 py-2.5 mb-1 border-b border-line">
+                  <p className="text-sm font-black text-ink truncate">{user?.name || 'User'}</p>
+                  <p className="text-xs text-mut truncate">{user?.email}</p>
+                  <span className={`inline-block mt-2 px-2 py-0.5 rounded-md border text-[10px] font-black uppercase tracking-widest ${ROLE_TONE[role] || 'bg-surface-3 text-mut border-line'}`}>{role}</span>
+                </div>
+
+                {onOpenSettings && (
+                  <button
+                    role="menuitem"
+                    onClick={() => { setMenuOpen(false); onOpenSettings(); }}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-ink/80 hover:bg-surface-3 focus:bg-surface-3 outline-none"
+                  >
+                    <Settings size={16} className="text-mut" /> Settings
+                  </button>
+                )}
+
+                {!confirmLogout ? (
+                  <button
+                    role="menuitem"
+                    onClick={() => setConfirmLogout(true)}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-rose-600 hover:bg-rose-500/10 focus:bg-rose-500/10 outline-none"
+                  >
+                    <LogOut size={16} /> Log out
+                  </button>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20">
+                    <p className="text-xs font-bold text-ink/80 mb-2">Log out of this device?</p>
+                    <div className="flex gap-2">
+                      <button
+                        role="menuitem"
+                        autoFocus
+                        onClick={() => setConfirmLogout(false)}
+                        className="flex-1 py-1.5 rounded-lg text-xs font-black text-mut hover:bg-surface-3 outline-none focus-visible:ring-2 focus-visible:ring-wa-teal/40"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => { setMenuOpen(false); onLogout(); }}
+                        className="flex-1 py-1.5 rounded-lg text-xs font-black text-white bg-rose-500 hover:bg-rose-600 outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                      >
+                        Log out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </header>
+  );
+};
+
+export default React.memo(AppHeader);
