@@ -1,4 +1,4 @@
-# Top header redesign — plan (2026-12-06; phases 1–2 done)
+# Top header redesign — plan (2026-12-06; phases 1–3 done)
 
 Today (`frontend/src/App.tsx`, `<header className="h-16 bg-white …">`): a menu button, the user's name/role/email,
 Settings and Logout. Plain white, hard-coded gray colours (ignores the surface/ink theme tokens), no page title,
@@ -49,8 +49,12 @@ Menu · page title · search icon (opens the palette full-screen) · status dot 
 2. ✅ Command palette (`components/layout/CommandPalette.tsx`, lazy): Ctrl/⌘ K or the header search; pages,
    actions (new campaign, add/import contacts via `services/intents.ts`, template, connect, settings), contacts
    (name or ≥3 digits → opens the chat), campaigns, recent picks; full-screen on phones.
-3. Live cluster: running campaign ring, next-campaign countdown; notification bell (client feed first,
-   then a small `notifications` table + endpoint if history across devices is wanted).
+3. ✅ Live cluster (`LiveCampaignStatus.tsx`): progress ring for the run sending now (click restores the
+   minimised progress dialog), next-campaign chip when one starts within the hour. Bell
+   (`NotificationBell.tsx`, store `services/notifications.ts`, per user in localStorage, newest 50):
+   incoming messages (folded per chat, none for the open chat), run finished/stopped, back-orders up,
+   WhatsApp dropped. Not yet: AI-failover alerts (no socket event exists) and history across devices
+   (needs a `notifications` table + endpoint).
 4. Polish: loading bar, shortcuts help sheet, language switch (needs an i18n table).
 5. Dark mode: dark values for the surface/ink/mut/line tokens, then a page-by-page pass replacing hard-coded
    `bg-white` / `text-gray-*`; then the light/dark/system switch in the header.
