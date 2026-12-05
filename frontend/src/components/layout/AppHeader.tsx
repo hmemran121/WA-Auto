@@ -3,6 +3,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronDown, LogOut, Maximize2, Menu, Minimize2, Search, Settings, Wifi, WifiOff } from 'lucide-react';
 import { AppTab, AuthUser } from '../../types';
 import { TAB_META } from './tabMeta';
+import NotificationBell from './NotificationBell';
+import { CampaignRing, NextCampaignChip, type LiveRun, type NextRun } from './LiveCampaignStatus';
+import type { AppNotification } from '../../services/notifications';
 
 interface AppHeaderProps {
   activeTab: AppTab;
@@ -18,6 +21,13 @@ interface AppHeaderProps {
   onLogout: () => void;
   /** Opens the command palette (Ctrl/Cmd + K). */
   onOpenSearch: () => void;
+  /** A campaign that is sending now (progress ring), and what opens its progress dialog. */
+  liveRun?: LiveRun | null;
+  onOpenRun?: () => void;
+  /** The next scheduled campaign (chip shows when it starts within the hour). */
+  nextRun?: NextRun | null;
+  onOpenCampaigns?: () => void;
+  onOpenNotification: (n: AppNotification) => void;
 }
 
 const initialsOf = (name?: string, email?: string) => {
@@ -49,6 +59,7 @@ const useClock = () => {
 
 const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab, user, isConnected, scrolled, isSidebarOpen, onToggleSidebar, onOpenSettings, onOpenConnect, onLogout, onOpenSearch,
+  liveRun, onOpenRun, nextRun, onOpenCampaigns, onOpenNotification,
 }) => {
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const reduceMotion = useReducedMotion();
@@ -158,6 +169,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         <button onClick={onOpenSearch} aria-label="Search and commands" className={`${iconBtn} md:hidden`}>
           <Search size={18} />
         </button>
+        {liveRun && onOpenRun && <CampaignRing run={liveRun} onOpen={onOpenRun} />}
+        {!liveRun && onOpenCampaigns && <NextCampaignChip next={nextRun ?? null} onOpen={onOpenCampaigns} />}
+
         <button
           onClick={onOpenConnect}
           disabled={!onOpenConnect}
@@ -191,6 +205,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
           </button>
         )}
+
+        <NotificationBell onOpen={onOpenNotification} />
 
         {/* Profile menu */}
         <div className="relative">

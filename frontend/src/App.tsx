@@ -44,6 +44,7 @@ const SuperAdminView = React.lazy(() => import('./components/SuperAdminView'));
 const FishBusinessView = React.lazy(() => import('./components/FishBusinessView'));
 const PluginsMarketplaceView = React.lazy(() => import('./components/PluginsMarketplaceView'));
 import AppHeader from './components/layout/AppHeader';
+import { pushNotification, setNotificationOwner, type AppNotification } from './services/notifications';
 const CommandPalette = React.lazy(() => import('./components/layout/CommandPalette'));
 
 /** Pages laid out to fill the window, with one scroll area of their own (no page scroll on large screens). */
@@ -199,6 +200,7 @@ const AuthenticatedApp: React.FC = () => {
     return () => { socket.off('procurement_log'); };
   }, [socket]);
 
+  const lastIncomingRef = useRef<{ sig: string; at: number } | null>(null);
   const [incomingToast, setIncomingToast] = useState<{ name: string; number: string; text: string; time: string } | null>(null);
 
   useEffect(() => {
@@ -220,6 +222,16 @@ const AuthenticatedApp: React.FC = () => {
     setIsConnected,
     onNewIncomingMessage: (msg) => {
       setIncomingToast({ ...msg, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      // The socket handler calls this from inside a state updater, which React may run twice: ignore an
+      // identical message seen in the last 1.5 s
+      const sig = `${msg.number}|${msg.text}`;
+      const nowMs = Date.now();
+      if (lastIncomingRef.current && lastIncomingRef.current.sig === sig && nowMs - lastIncomingRef.current.at < 1500) return;
+      lastIncomingRef.current = { sig, at: nowMs };
+      // No bell entry for the chat that is open on screen
+      const view = viewRef.current;
+      if (view.tab === AppTab.MESSAGES && view.chat && String(view.chat).replace(/\D/g, '') === String(msg.number).replace(/\D/g, '')) return;
+      pushNotification({ kind: 'message', tone: 'info', key: `chat:${msg.number}`, title: msg.name || msg.number, body: msg.text, target: { chat: String(msg.number) } });
     }
   });
 
@@ -300,6 +312,70 @@ const AuthenticatedApp: React.FC = () => {
     setActiveTab(AppTab.MESSAGES);
     setSelectedChat(number);
   }, [setSelectedChat]);
+
+  // ---- Header live status + notifications (docs/plan/HEADER.md phase 3) ----
+  useEffect(() => { setNotificationOwner(user?.id ?? null); }, [user?.id]);
+  // Socket handlers keep their first callback, so they read the current page/chat from refs
+  const viewRef = useRef({ tab: activeTab, chat: selectedChat as string | null });
+  viewRef.current = { tab: activeTab, chat: selectedChat };
+
+  const openNotification = useCallback((n: AppNotification) => {
+    if (n.target?.chat) openChatFromPalette(n.target.chat);
+    else if (n.target?.tab && canSee(n.target.tab)) setActiveTab(n.target.tab);
+  }, [openChatFromPalette, canSee]);
+
+  // WhatsApp dropped (only after it had been connected in this visit)
+  const wasConnectedRef = useRef(false);
+  useEffect(() => {
+    if (isConnected) { wasConnectedRef.current = true; return; }
+    if (!wasConnectedRef.current) return;
+    wasConnectedRef.current = false;
+    pushNotification({ kind: 'connection', tone: 'error', key: 'connection', title: 'WhatsApp disconnected', body: 'Messages and campaigns are paused until it reconnects.', target: { tab: AppTab.CONNECT } });
+  }, [isConnected]);
+
+  // Back-orders went up
+  const backOrdersRef = useRef<number | null>(null);
+  useEffect(() => {
+    const prev = backOrdersRef.current;
+    backOrdersRef.current = backOrderCount;
+    if (prev !== null && backOrderCount > prev) {
+      pushNotification({ kind: 'stock', tone: 'warning', key: 'backorders', title: `${backOrderCount} product${backOrderCount === 1 ? '' : 's'} on back-order`, body: 'Stock went below zero. Check orders and purchases.', target: { tab: AppTab.OMS } });
+    }
+  }, [backOrderCount]);
+
+  // A run finished or stopped (once per run)
+  const runStatusRef = useRef<{ key: string; status: string } | null>(null);
+  useEffect(() => {
+    const key = String(processState.campaignId ?? processState.id ?? '');
+    const prev = runStatusRef.current;
+    runStatusRef.current = { key, status: processState.status };
+    if (!key || !prev || prev.key !== key || prev.status !== 'processing') return;
+    if (processState.status !== 'completed' && processState.status !== 'failed') return;
+    const ok = processState.status === 'completed';
+    pushNotification({
+      kind: 'campaign', tone: ok ? 'success' : 'error',
+      title: `${processState.title || 'Campaign'} ${ok ? 'finished' : 'stopped'}`,
+      body: `${processState.sentCount || 0} sent${processState.failCount ? ` · ${processState.failCount} failed` : ''}`,
+      target: { tab: AppTab.CAMPAIGN },
+    });
+  }, [processState.status, processState.id, processState.campaignId, processState.title, processState.sentCount, processState.failCount]);
+
+  // Header: the run sending now, and the next scheduled one
+  const [processExpand, setProcessExpand] = useState(0);
+  const liveRun = processState.isOpen && processState.status === 'processing'
+    ? { title: processState.title || 'Campaign', current: processState.current || 0, total: processState.total || 0, paused: processState.executionState === 'paused' }
+    : null;
+  const nextRun = React.useMemo(() => {
+    const now = Date.now();
+    let best: { name: string; at: string } | null = null;
+    for (const c of scheduledCampaigns) {
+      if (c.status !== 'pending' || !c.scheduled_at) continue;
+      const t = new Date(c.scheduled_at).getTime();
+      if (!(t > now)) continue;
+      if (!best || t < new Date(best.at).getTime()) best = { name: c.name, at: c.scheduled_at };
+    }
+    return best;
+  }, [scheduledCampaigns]);
   // on a phone, picking a page closes the drawer
   useEffect(() => { if (isMobile) setIsSidebarOpen(false); }, [activeTab, isMobile]);
 
@@ -505,6 +581,7 @@ const AuthenticatedApp: React.FC = () => {
           speed={processState.speed}
           queuePosition={processState.queuePosition}
           recipientCount={processState.recipientCount}
+          expandSignal={processExpand}
           onClose={() => setProcessState(prev => prev ? { ...prev, isOpen: false } : null)}
           onStop={handleStopProcess}
           onPause={handlePauseProcess}
@@ -747,6 +824,11 @@ const AuthenticatedApp: React.FC = () => {
             onOpenConnect={canSee(AppTab.CONNECT) ? () => setActiveTab(AppTab.CONNECT) : undefined}
             onLogout={logout}
             onOpenSearch={() => setPaletteOpen(true)}
+            liveRun={liveRun}
+            onOpenRun={() => setProcessExpand((n) => n + 1)}
+            nextRun={nextRun}
+            onOpenCampaigns={canSee(AppTab.CAMPAIGN) ? () => setActiveTab(AppTab.CAMPAIGN) : undefined}
+            onOpenNotification={openNotification}
           />
 
           {/* Full-height pages (Contacts, Messages, AI Brain) fill the window and scroll inside their own table; other pages scroll here */}

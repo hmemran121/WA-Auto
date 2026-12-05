@@ -56,6 +56,8 @@ interface ProcessModalProps {
     onPause?: () => void | Promise<void>;
     onResume?: () => void | Promise<void>;
     executionState?: 'paused' | 'running' | 'cancelled';
+    /** Bumping this number restores the dialog from its minimised pill (header progress ring). */
+    expandSignal?: number;
 }
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -133,13 +135,14 @@ const Stat: React.FC<{ label: string; value: React.ReactNode; tone?: string }> =
 const ProcessModal: React.FC<ProcessModalProps> = ({
     isOpen, title, current, total, logs, status, id, campaignId, source, antiBan,
     statusDetail = 'active', breakEndsAt, resumeAt, etaAt, speed: serverSpeed, queuePosition,
-    sentCount = 0, failCount = 0, recipientCount, messagePreview, recipients, onClose, onStop, onPause, onResume, executionState,
+    sentCount = 0, failCount = 0, recipientCount, messagePreview, recipients, onClose, onStop, onPause, onResume, executionState, expandSignal,
 }) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     const logContainerRef = useRef<HTMLDivElement>(null);
     const isPinnedRef = useRef(true);
     const firstSeenRef = useRef<{ at: number; current: number } | null>(null);
     const [isMinimized, setIsMinimized] = useState(false);
+    useEffect(() => { if (expandSignal) setIsMinimized(false); }, [expandSignal]);
     const [hasNewLogs, setHasNewLogs] = useState(false);
     const [activeTab, setActiveTab] = useState<'logs' | 'contacts'>('logs');
     const [speed, setSpeed] = useState(serverSpeed || 1);
