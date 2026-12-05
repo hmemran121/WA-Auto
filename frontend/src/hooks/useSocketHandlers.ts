@@ -312,80 +312,91 @@ export const useSocketHandlers = ({
                 }
             });
 
+            // ── Progress dialog (ProcessModal) ─────────────────────────────────────────────────────
+            // Lists are capped so a 5,000-recipient campaign does not copy ever-growing arrays on each event.
+            const MAX_LINES = 300;
+            const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const lineId = (p: string) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const capped = <T,>(list: T[]) => (list.length > MAX_LINES ? list.slice(list.length - MAX_LINES) : list);
+            /** True when an event belongs to the run the dialog shows (another job's events are ignored). */
+            const isSameRun = (prev: any, data: any) => {
+                if (!prev || !prev.isOpen) return false;
+                if (data.id !== undefined && prev.id !== undefined) return String(data.id) === String(prev.id);
+                if (data.campaignId !== undefined && prev.campaignId !== undefined) return String(data.campaignId) === String(prev.campaignId);
+                return true;
+            };
+
             socket.on('process_start', (data: any) => {
-                // Common base state
-                const baseState = {
+                setProcessState(() => ({
                     isOpen: true,
                     id: data.id,
                     campaignId: data.campaignId,
                     source: data.source,
                     title: data.title,
-                    current: 0,
+                    current: data.current || 0, // a resumed run starts where it stopped
                     total: data.total,
                     sentCount: 0,
                     failCount: 0,
+                    recipientCount: 0,
                     messagePreview: data.messageText || data.text,
                     status: 'processing',
                     antiBan: data.antiBan,
                     statusDetail: data.statusDetail || 'active',
                     breakEndsAt: data.breakEndsAt,
                     resumeAt: data.resumeAt,
-                    logs: [{
-                        id: `init-${Date.now()}-${Math.random()}`,
-                        message: `Starting ${data.title}...`,
-                        type: 'info',
-                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                    }],
+                    etaAt: data.etaAt || null,
+                    speed: 1,
+                    executionState: 'running',
+                    logs: [{ id: lineId('init'), message: `Starting ${data.title}...`, type: 'info', timestamp: clock() }],
                     recipients: []
-                };
-
-                setProcessState(() => baseState);
+                }));
             });
 
             socket.on('process_update', (data: any) => {
-                // Unified ProcessState Update
                 setProcessState((prev: any) => {
-                    if (!prev) return prev;
-                    const isNewLog = data.message || data.contactName;
+                    if (!isSameRun(prev, data)) return prev;
+                    // a recipient was handled when the event names one
+                    const handled = !!data.contactName;
                     return {
                         ...prev,
                         current: data.current !== undefined ? data.current : prev.current,
-                        sentCount: data.type === 'success' ? (prev.sentCount || 0) + 1 : (prev.sentCount || 0),
-                        failCount: data.type === 'error' ? (prev.failCount || 0) + 1 : (prev.failCount || 0),
-                        antiBan: data.antiBan || prev.antiBan,
+                        sentCount: handled && data.type === 'success' ? (prev.sentCount || 0) + 1 : (prev.sentCount || 0),
+                        failCount: handled && data.type === 'error' ? (prev.failCount || 0) + 1 : (prev.failCount || 0),
+                        recipientCount: handled ? (prev.recipientCount || 0) + 1 : (prev.recipientCount || 0),
+                        antiBan: data.antiBan ? { ...(prev.antiBan || {}), ...data.antiBan } : prev.antiBan,
                         statusDetail: data.statusDetail || prev.statusDetail,
-                        breakEndsAt: data.breakEndsAt || prev.breakEndsAt,
-                        resumeAt: data.resumeAt || prev.resumeAt,
-                        logs: data.message ? [...prev.logs, {
-                            id: `log-${Date.now()}-${Math.random()}`,
-                            message: data.message,
-                            type: (data.type as any) || 'info',
-                            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                        }] : prev.logs,
-                        recipients: data.contactName ? [...(prev.recipients || []), {
-                            name: data.contactName,
-                            phone: data.phone || '',
-                            status: data.type || 'info',
-                            timestamp: new Date().toISOString()
-                        }] : prev.recipients
+                        executionState: data.statusDetail === 'paused' ? 'paused'
+                            : (data.statusDetail && prev.executionState === 'paused' && data.statusDetail !== 'paused') ? 'running' : prev.executionState,
+                        breakEndsAt: data.breakEndsAt ?? prev.breakEndsAt,
+                        resumeAt: data.resumeAt ?? prev.resumeAt,
+                        etaAt: data.etaAt ?? prev.etaAt,
+                        queuePosition: data.queuePosition ?? prev.queuePosition,
+                        logs: data.message
+                            ? capped([...prev.logs, { id: lineId('log'), message: data.message, type: data.type || 'info', timestamp: clock() }])
+                            : prev.logs,
+                        recipients: handled
+                            ? capped([...(prev.recipients || []), { name: data.contactName, phone: data.phone || '', status: data.type || 'info', timestamp: new Date().toISOString() }])
+                            : prev.recipients
                     };
                 });
             });
 
             socket.on('process_end', (data: any) => {
                 setProcessState((prev: any) => {
-                    if (!prev) return prev;
+                    if (!isSameRun(prev, data)) return prev;
                     return {
                         ...prev,
-                        status: data.status,
+                        status: data.status === 'completed' ? 'completed' : 'failed',
+                        etaAt: null,
+                        statusDetail: 'active',
                         sentCount: data.sent !== undefined ? data.sent : prev.sentCount,
                         failCount: data.failed !== undefined ? data.failed : prev.failCount,
-                        logs: [...prev.logs, {
-                            id: `end-${Date.now()}-${Math.random()}`,
-                            message: data.message || (data.status === 'completed' ? 'Process finished successfully!' : 'Process failed.'),
+                        logs: capped([...prev.logs, {
+                            id: lineId('end'),
+                            message: data.message || (data.status === 'completed' ? 'Process finished successfully!' : 'Process stopped.'),
                             type: data.status === 'completed' ? 'success' : 'error',
-                            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                        }]
+                            timestamp: clock()
+                        }])
                     };
                 });
             });
@@ -394,42 +405,44 @@ export const useSocketHandlers = ({
                 setProcessState((prev: any) => {
                     if (!prev) return prev;
                     if (String(prev.campaignId) === String(data.campaignId) || String(prev.id) === String(data.campaignId)) {
-                        return { ...prev, executionState: data.state };
+                        return { ...prev, executionState: data.state, statusDetail: data.state === 'paused' ? 'paused' : (prev.statusDetail === 'paused' ? 'active' : prev.statusDetail) };
                     }
                     return prev;
                 });
             });
 
-            // v8.5: Modern Process Recovery Engine
-            socket.on('active_executions_sync', (data: any[]) => {
-                const scraperProcess = data.find(exe => exe.type === 'scraper');
-                if (scraperProcess) {
-                    setProcessState((prev: any) => {
-                        // If we already have this process open, don't reset it
-                        if (prev && prev.id === scraperProcess.id) return prev;
+            socket.on('execution_speed_changed', (data: { campaignId: string | number; speed: number }) => {
+                setProcessState((prev: any) => (prev && String(prev.campaignId) === String(data.campaignId) ? { ...prev, speed: data.speed } : prev));
+            });
 
-                        // Otherwise, recover the skeleton state
-                        // The next 'process_update' will fill in the details
-                        return {
-                            isOpen: true,
-                            id: scraperProcess.id,
-                            title: scraperProcess.payload?.title || "AI Brain Sync",
-                            current: scraperProcess.current_index || 0,
-                            total: scraperProcess.total_count || 0,
-                            status: 'processing',
-                            statusDetail: scraperProcess.status_detail || 'active',
-                            sentCount: 0,
-                            failCount: 0,
-                            logs: [{
-                                id: `recovery-${Date.now()}`,
-                                message: `📡 Reconnected to active session: ${scraperProcess.id}`,
-                                type: 'info',
-                                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                            }],
-                            recipients: []
-                        };
-                    });
-                }
+            // After a reload: re-open the dialog for a job that is still running (campaigns too, not only scrapers).
+            // The server sends a summary: id, type, current_index, total_count, status, title, message.
+            socket.on('active_executions_sync', (data: any[]) => {
+                const exe = (data || []).find((e) => e.status === 'running' || e.status === 'paused');
+                if (!exe) return;
+                const scheduled = exe.type === 'scheduled';
+                setProcessState((prev: any) => {
+                    if (prev && prev.isOpen && String(prev.id) === String(exe.id)) return prev;
+                    return {
+                        isOpen: true,
+                        id: String(exe.id),
+                        campaignId: scheduled ? Number(exe.id) : undefined,
+                        source: scheduled ? 'scheduled_campaign' : exe.type,
+                        title: exe.title ? (scheduled ? `📅 Scheduled: ${exe.title}` : exe.title) : 'Running job',
+                        current: exe.current_index || 0,
+                        total: exe.total_count || 0,
+                        status: 'processing',
+                        statusDetail: exe.status === 'paused' ? 'paused' : (exe.status_detail || 'active'),
+                        executionState: exe.status === 'paused' ? 'paused' : 'running',
+                        messagePreview: exe.message || undefined,
+                        sentCount: 0,
+                        failCount: 0,
+                        recipientCount: 0,
+                        etaAt: null,
+                        logs: [{ id: lineId('recovery'), message: `📡 Reconnected to a running job (${exe.current_index || 0}/${exe.total_count || 0}). Counts below start from now.`, type: 'info', timestamp: clock() }],
+                        recipients: []
+                    };
+                });
             });
 
             socket.on('force_refresh_required', () => {
@@ -454,6 +467,8 @@ export const useSocketHandlers = ({
                 socket.off('process_update');
                 socket.off('process_end');
                 socket.off('execution_state_changed');
+                socket.off('execution_speed_changed');
+                socket.off('active_executions_sync');
             };
         }
     }, [socket, contacts, setMessageLogs, setContacts, setScheduledCampaigns, setProcessState, fetchScheduled]);

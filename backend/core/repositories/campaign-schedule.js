@@ -122,6 +122,45 @@ const hourStats = (offsetMinutes = 0, days = 90, ctx) => many(
     [parseInt(offsetMinutes, 10) || 0, Math.min(365, Math.max(7, parseInt(days, 10) || 90))], ctx,
 );
 
+/** Most characters one live/pending message edit may have (WhatsApp's own limit is far higher; this stops junk). */
+const MAX_MESSAGE_CHARS = 4096;
+
+/**
+ * Edits a WAITING campaign (pending or paused): message and/or start time. Used by the countdown popup.
+ * Returns { success } or { success: false, error } (not found / already running / bad input).
+ */
+const updatePending = async (id, { message, scheduled_at } = {}, ctx) => {
+    const sets = []; const params = [parseInt(id, 10)];
+    if (!Number.isFinite(params[0])) return { success: false, error: 'Invalid campaign id' };
+    if (message !== undefined) {
+        if (typeof message !== 'string' || !message.trim()) return { success: false, error: 'Message cannot be empty' };
+        if (message.length > MAX_MESSAGE_CHARS) return { success: false, error: `Message is longer than ${MAX_MESSAGE_CHARS} characters` };
+        params.push(message); sets.push(`message = $${params.length}`);
+    }
+    if (scheduled_at !== undefined) {
+        const at = new Date(scheduled_at);
+        if (Number.isNaN(at.getTime())) return { success: false, error: 'Invalid start time' };
+        params.push(at.toISOString()); sets.push(`scheduled_at = $${params.length}`);
+    }
+    if (!sets.length) return { success: false, error: 'Nothing to update' };
+    const n = await changes(
+        `UPDATE campaigns SET ${sets.join(', ')} WHERE id = $1 AND status IN ('pending', 'paused')`, params, ctx);
+    return n ? { success: true } : { success: false, error: 'Campaign not found or already running' };
+};
+
+/**
+ * Saves a live edit of a RUNNING campaign's message: the campaign row (reports, re-runs) and the saved
+ * execution (so a server restart continues with the new text). Returns true when the campaign row changed.
+ */
+const saveLiveMessage = async (id, message, ctx) => {
+    const n = await changes('UPDATE campaigns SET message = $2 WHERE id = $1', [parseInt(id, 10), message], ctx);
+    await changes(
+        `UPDATE active_executions SET payload = jsonb_set(coalesce(payload, '{}'::jsonb), '{message}', to_jsonb($2::text))
+          WHERE id = $1`, [String(id), message], ctx);
+    return n > 0;
+};
+
 module.exports = {
     isMissingRecurrence, setRecurrence, createNextOccurrence, stopSeries, calendar, repeatingSeries, pendingBetween, hourStats,
+    updatePending, saveLiveMessage, MAX_MESSAGE_CHARS,
 };

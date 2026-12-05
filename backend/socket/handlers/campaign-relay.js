@@ -7,26 +7,45 @@
 module.exports = function register(socket, ctx) {
     const { campaignService, io, schedulerBus, updateCampaignDelay } = ctx;
 
-    socket.on('update_campaign_content', async (data) => {
-        const { id, campaignId, text } = data;
-        console.log(`[Hub] Live Update Request: id=${id}, campaignId=${campaignId}, textLength=${text?.length}`);
+    // Live message edit from the progress dialog. Scheduled runs send both `id` and `campaignId`, so the
+    // engine is chosen by `source` (it used to go to the instant engine and was silently dropped).
+    // Answers through the ack: { ok } or { ok: false, error }. Other dashboards hear only applied edits.
+    socket.on('update_campaign_content', async (data = {}, ack) => {
+        const reply = typeof ack === 'function' ? ack : () => { };
+        const { id, campaignId, text, source } = data || {};
+        const { MAX_MESSAGE_CHARS, saveLiveMessage } = require('../../core/repositories/campaign-schedule');
+        if (typeof text !== 'string' || !text.trim()) return reply({ ok: false, error: 'Message cannot be empty' });
+        if (text.length > MAX_MESSAGE_CHARS) return reply({ ok: false, error: `Message is longer than ${MAX_MESSAGE_CHARS} characters` });
 
-        if (id) {
-            // Instant Campaign
-            campaignService.updateActiveContent(id, text);
-        } else if (campaignId) {
-            // Scheduled Campaign
-            const { updateScheduledContent } = require('../../scheduler');
-            updateScheduledContent(campaignId, text);
+        const scheduled = source === 'scheduled_campaign' || (!id && campaignId);
+        try {
+            if (scheduled) {
+                const { updateScheduledContent } = require('../../scheduler');
+                if (!updateScheduledContent(campaignId || id, text)) return reply({ ok: false, error: 'Campaign is not running' });
+                await saveLiveMessage(campaignId || id, text).catch((e) => console.warn('[Hub] Live edit not saved:', e.message));
+            } else if (id) {
+                campaignService.updateActiveContent(id, text);
+            } else {
+                return reply({ ok: false, error: 'No campaign given' });
+            }
+        } catch (e) {
+            return reply({ ok: false, error: e.message });
         }
-
         io.emit('campaign_content_updated', { id, campaignId, text });
+        reply({ ok: true });
     });
 
-    socket.on('update_execution_delays', (data) => {
-        const { campaignId, delayMinMs, delayMaxMs } = data;
-        // I-4: this used to call an undefined `scheduler` variable and threw on every event
-        updateCampaignDelay(campaignId, delayMinMs, delayMaxMs);
+    // Live speed from the progress dialog: `speed` is a factor on the campaign's own delays (0.5–2); old
+    // clients may still send delays. Both are clamped to the anti-ban floor by the scheduler.
+    socket.on('update_execution_delays', (data = {}, ack) => {
+        const reply = typeof ack === 'function' ? ack : () => { };
+        const { campaignId, delayMinMs, delayMaxMs, speed } = data || {};
+        const { setCampaignSpeed } = require('../../scheduler');
+        const result = speed !== undefined
+            ? setCampaignSpeed(campaignId, speed)
+            : updateCampaignDelay(campaignId, delayMinMs, delayMaxMs);
+        if (result && result.ok) io.emit('execution_speed_changed', { campaignId, ...result });
+        reply(result || { ok: false, error: 'Not applied' });
     });
 
     /* Carousel events removed */

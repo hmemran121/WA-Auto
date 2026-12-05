@@ -162,13 +162,14 @@ module.exports = function register(app, ctx) {
     app.patch('/api/campaigns/scheduled/:id', async (req, res) => {
         try {
             const { message, scheduled_at } = req.body;
-            const result = await db.updateScheduledCampaign(req.params.id, { message, scheduled_at });
+            // db.updateScheduledCampaign never existed: this route always answered 500 (popup Save / +5m)
+            const result = await schedule.updatePending(req.params.id, { message, scheduled_at });
 
             if (result.success) {
                 io.emit('scheduled_campaigns_changed');
                 res.json({ success: true });
             } else {
-                res.status(409).json({ error: result.error || 'Update failed' });
+                res.status(409).json({ success: false, error: result.error || 'Update failed' });
             }
         } catch (err) {
             res.status(500).json({ error: err.message });

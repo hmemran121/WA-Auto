@@ -1,4 +1,4 @@
 {
-  "maxErrors": 47,
+  "maxErrors": 43,
   "note": "Known type errors on 2026-11-27 after adding frontend/tsconfig.json and React types. Lower this number as errors are fixed; never raise it."
 }
