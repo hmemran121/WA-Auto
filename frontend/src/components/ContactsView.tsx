@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Trash2, Edit2, X, UserPlus, Users, Phone, ShieldCheck, MoreVertical, Upload, FileText, CheckCircle2, ChevronRight, Filter, Zap, Sparkles, GripVertical, UserMinus, AlertTriangle, LogOut, MessageSquare } from 'lucide-react';
+import { Plus, Search, Trash2, Edit2, X, UserPlus, Users, Phone, ShieldCheck, MoreVertical, Upload, FileText, CheckCircle2, ChevronRight, Filter, Zap, Sparkles, GripVertical, UserMinus, AlertTriangle, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, BarChart3, Rows3, Rows4 } from 'lucide-react';
 import { Contact, Group, AppTab } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import FinancialLedger, { FinancialEvent } from './finance/FinancialLedger';
@@ -41,6 +41,17 @@ const containerVariants = {
   }
 };
 
+/** Rows per page the footer offers; the choice is remembered in this browser. */
+const PAGE_SIZES = [25, 50, 100];
+/** Engagement score (0–100) from which a contact counts as "active". */
+const ACTIVE_SCORE = 50;
+const readPref = (key: string, fallback: string) => {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+};
+const writePref = (key: string, value: string) => {
+  try { localStorage.setItem(key, value); } catch { /* private mode: keep it for this visit only */ }
+};
+
 const itemVariants = {
   hidden: { opacity: 0, x: -10 },
   visible: { opacity: 1, x: 0 }
@@ -74,7 +85,10 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 15; // Increased for better visibility on larger table height
+  const [itemsPerPage, setItemsPerPage] = useState<number>(() => {
+    const n = parseInt(readPref('contacts.pageSize', ''), 10);
+    return PAGE_SIZES.includes(n) ? n : 25;
+  });
 
   // Import Wizard State
   const [isImporting, setIsImporting] = useState(false);
@@ -118,7 +132,6 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
       if (res.ok) {
         await fetchDuplicates();
         await loadContacts();
-        await fetchContactStats();
         if (!selectedGroup) await fetchAllContacts();
       }
     } catch (err) {
@@ -236,7 +249,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         lifecycleStage: c.lifecycle_stage,
         lifetimeValue: c.lifetime_value,
         sentimentScore: c.sentiment_score,
-        funnelNotes: c.funnel_notes
+        funnelNotes: c.funnel_notes,
+        createdAt: c.created_at
       })));
     } catch (err) {
       console.error('Failed to fetch all contacts:', err);
@@ -269,7 +283,8 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         lifecycleStage: c.lifecycle_stage,
         lifetimeValue: c.lifetime_value,
         sentimentScore: c.sentiment_score,
-        funnelNotes: c.funnel_notes
+        funnelNotes: c.funnel_notes,
+        createdAt: c.created_at
       }));
       setContacts(mapped);
       // If we are showing all contacts, also update allContacts state
@@ -354,7 +369,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
       if (!sortConfig) return 0;
       const { key, direction } = sortConfig;
       if (a[key] < b[key]) return direction === 'asc' ? -1 : 1;
-      if (a[key] > b[key]) return direction === 'asc' ? 1 : 1;
+      if (a[key] > b[key]) return direction === 'asc' ? 1 : -1;
       return 0;
     });
 
@@ -664,23 +679,39 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
     }
   };
 
-  const [stats, setStats] = useState({ total: 0, active: 0, newThisWeek: 0 });
-
-  const fetchContactStats = async () => {
-    try {
-      const response = await apiFetch('/api/contacts/stats');
-      const data = await response.json();
-      setStats(data);
-    } catch (err) {
-      console.error('Failed to fetch stats:', err);
+  // Counts for the header chips and the Insights panel, from the contacts in view (all, or the open group).
+  // The old /api/contacts/stats call returned a different shape, so these were always blank.
+  const stats = React.useMemo(() => {
+    const weekAgo = Date.now() - 7 * 86400000;
+    let active = 0;
+    let newThisWeek = 0;
+    for (const c of contacts) {
+      if ((c.engagementScore || 0) >= ACTIVE_SCORE) active++;
+      const t = c.createdAt ? Date.parse(c.createdAt) : NaN;
+      if (t >= weekAgo) newThisWeek++;
     }
-  };
-
-  useEffect(() => {
-    fetchContactStats();
-  }, [contacts]); // Refresh stats when contacts change
+    return { total: contacts.length, active, newThisWeek };
+  }, [contacts]);
 
   // ... (keeping existing layout structures)
+
+  // Layout preferences (remembered in this browser): Insights panel, row density, groups panel.
+  const [showInsights, setShowInsights] = useState(() => readPref('contacts.insights', '0') === '1');
+  const [density, setDensity] = useState<'comfortable' | 'compact'>(() => (readPref('contacts.density', 'comfortable') === 'compact' ? 'compact' : 'comfortable'));
+  const [groupsHidden, setGroupsHidden] = useState(() => readPref('contacts.groupsHidden', '0') === '1');
+  const [assignOpen, setAssignOpen] = useState(false);
+  useEffect(() => { writePref('contacts.insights', showInsights ? '1' : '0'); }, [showInsights]);
+  useEffect(() => { writePref('contacts.density', density); }, [density]);
+  useEffect(() => { writePref('contacts.groupsHidden', groupsHidden ? '1' : '0'); }, [groupsHidden]);
+  useEffect(() => { if (selectedContacts.length === 0) setAssignOpen(false); }, [selectedContacts.length]);
+  const dense = density === 'compact';
+  const cell = dense ? 'px-3 py-1.5' : 'px-4 py-3';
+  const headCell = dense ? 'px-3 py-2.5' : 'px-4 py-3';
+  const changePageSize = (n: number) => {
+    setItemsPerPage(n);
+    writePref('contacts.pageSize', String(n));
+    setCurrentPage(1);
+  };
 
   return (
     <>
@@ -688,13 +719,14 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        className="max-w-[1600px] mx-auto pb-24 px-4"
+        className="max-w-[1600px] mx-auto h-full min-h-0"
       >
-        <div className="flex flex-col lg:flex-row gap-8">
+        <div className="flex flex-col lg:flex-row gap-5 lg:h-full min-h-0">
           {/* Left Sidebar - Groups & Segments */}
-          <aside className="w-full lg:w-72 space-y-6">
-            <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-[2rem] shadow-xl border border-white p-6">
-              <div className="flex justify-between items-center mb-6">
+          {!groupsHidden && (
+          <aside className="w-full lg:w-64 shrink-0 flex flex-col gap-3 lg:min-h-0">
+            <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-3xl shadow-xl border border-white p-4 flex flex-col lg:flex-1 lg:min-h-0">
+              <div className="flex justify-between items-center mb-3 shrink-0">
                 <h3 className="text-sm font-black text-mut uppercase tracking-widest flex items-center gap-2">
                   <Users size={16} className="text-wa-teal" /> Groups
                 </h3>
@@ -709,17 +741,27 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 </button>
                 <button
                   onClick={() => setIsAddingGroup(true)}
+                  title="New group"
+                  aria-label="New group"
                   className="p-2 hover:bg-wa-teal/10 rounded-xl text-wa-teal transition-all active:scale-95"
                 >
                   <Plus size={18} />
                 </button>
+                <button
+                  onClick={() => setGroupsHidden(true)}
+                  title="Hide groups panel"
+                  aria-label="Hide groups panel"
+                  className="p-2 hover:bg-surface-3 rounded-xl text-mut transition-all active:scale-95"
+                >
+                  <PanelLeftClose size={18} />
+                </button>
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1 overflow-y-auto custom-scrollbar max-h-56 lg:max-h-none lg:flex-1 lg:min-h-0 -mx-1 px-1">
                 <button
                   onClick={() => setSelectedGroup(null)}
-                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl transition-all font-bold text-sm ${selectedGroup === null ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-ink/80 hover:bg-surface-3'}`}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl transition-all font-bold text-sm ${selectedGroup === null ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20' : 'text-ink/80 hover:bg-surface-3'}`}
                 >
                   <span className="flex items-center gap-3"><Filter size={16} /> All Contacts</span>
                   <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedGroup === null ? 'bg-surface-2/20' : 'bg-surface-3/60'}`}>{contacts.length}</span>
@@ -727,7 +769,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
 
                 {groups.map(group => (
                   <div key={group.id} className="w-full transition-all duration-300 ease-out rounded-2xl border-2 border-transparent">
-                    <div className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl font-bold text-sm transition-all duration-300 ease-out cursor-pointer ${selectedGroup === group.id ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20 border-transparent' : 'text-ink/80 hover:bg-surface-3/80 hover:scale-[1.01] hover:shadow-sm border-transparent'}`}>
+                    <div className={`group w-full flex items-center justify-between px-3 py-2.5 rounded-2xl font-bold text-sm transition-all duration-300 ease-out cursor-pointer ${selectedGroup === group.id ? 'bg-wa-teal text-white shadow-lg shadow-wa-teal/20 border-transparent' : 'text-ink/80 hover:bg-surface-3/80 hover:scale-[1.01] hover:shadow-sm border-transparent'}`}>
                       <button
                         onClick={() => setSelectedGroup(group.id)}
                         className="flex-1 flex items-center gap-3 truncate text-left"
@@ -767,7 +809,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                 <motion.div
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="mt-4 p-4 bg-wa-teal/5 rounded-2xl border border-wa-teal/20"
+                  className="mt-3 p-3 bg-wa-teal/5 rounded-2xl border border-wa-teal/20 shrink-0"
                 >
                   <input
                     autoFocus
@@ -798,128 +840,100 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               )}
             </div>
 
-            {/* New Sidebar Bulk Import Card */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="glass-card bg-gradient-to-br from-indigo-600/90 to-purple-700/90 backdrop-blur-xl rounded-[2rem] p-6 text-white border border-white/20 shadow-xl overflow-hidden relative group"
-            >
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-surface-2/20 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/20">
-                    <Upload size={20} className="text-white" />
-                  </div>
-                  <h4 className="font-black text-sm uppercase tracking-widest leading-none">Bulk Import</h4>
-                </div>
-                <p className="text-[10px] text-white/70 font-bold mb-5 leading-relaxed">
-                  হাজার হাজার কন্টাক্ট এক ক্লিকে ইমপোর্ট করুন। CSV বা Excel ফাইল সাপোর্ট করে।
-                </p>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => {
-                    setImportStep(1);
-                    setShowImportModal(true);
-                  }}
-                  className="w-full bg-surface-2 text-indigo-600 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-surface-3 transition-all border-b-2 border-indigo-100 active:border-b-0"
-                >
-                  Start Wizard
-                </motion.button>
-              </div>
-              {/* Design Decorations */}
-              <div className="absolute top-0 right-0 w-24 h-24 bg-surface-2/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
-              <div className="absolute -bottom-10 -left-10 w-20 h-20 bg-indigo-400/20 rounded-full blur-2xl"></div>
-            </motion.div>
-
-            {/* Duplicate Resolver Card */}
+            {/* Duplicates: a compact reminder instead of a big card */}
             {duplicates.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="glass-card bg-gradient-to-br from-amber-500/90 to-orange-600/90 backdrop-blur-xl rounded-[2rem] p-6 text-white border border-white/20 shadow-xl overflow-hidden relative group mt-6"
+              <button
+                onClick={() => setShowDuplicateModal(true)}
+                className="shrink-0 w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 hover:bg-amber-500/20 transition-all text-left"
               >
-                <div className="relative z-10">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 bg-surface-2/20 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/20">
-                      <ShieldCheck size={20} className="text-white" />
-                    </div>
-                    <h4 className="font-black text-sm uppercase tracking-widest leading-none">Duplicates</h4>
-                  </div>
-                  <p className="text-[10px] text-white/90 font-bold mb-5 leading-relaxed">
-                    Found {duplicates.length} duplicate groups. Merge them to clean up your CRM.
-                  </p>
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => setShowDuplicateModal(true)}
-                    className="w-full bg-surface-2 text-orange-600 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-orange-500/10 transition-all border-b-2 border-orange-200 active:border-b-0"
-                  >
-                    Resolve Now
-                  </motion.button>
-                </div>
-                <div className="absolute top-0 right-0 w-24 h-24 bg-surface-2/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
-              </motion.div>
+                <ShieldCheck size={18} className="shrink-0" />
+                <span className="flex-1 text-xs font-black">{duplicates.length} duplicate group{duplicates.length === 1 ? '' : 's'}</span>
+                <span className="text-[10px] font-black uppercase tracking-widest">Resolve</span>
+              </button>
             )}
           </aside>
+          )}
 
-          {/* Main Content Area */}
-          <div className="flex-1 space-y-6">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-              <div>
-                <h2 className="text-3xl font-black text-ink flex items-center gap-3">
-                  <Users className="text-wa-teal" size={32} />
-                  {selectedGroup ? groups.find(g => g.id === selectedGroup)?.name : 'All Contacts'}
+          {/* Main Content Area: compact header, optional Insights, then the list takes the rest of the height */}
+          <div className="flex-1 min-w-0 flex flex-col gap-3 lg:min-h-0">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {groupsHidden && (
+                  <button
+                    onClick={() => setGroupsHidden(false)}
+                    title="Show groups panel"
+                    aria-label="Show groups panel"
+                    className="p-2 rounded-xl bg-surface-2 border border-line text-mut hover:text-wa-teal transition-all"
+                  >
+                    <PanelLeftOpen size={18} />
+                  </button>
+                )}
+                <h2 className="text-xl font-black text-ink flex items-center gap-2 truncate">
+                  <Users className="text-wa-teal shrink-0" size={22} />
+                  <span className="truncate">{selectedGroup ? groups.find(g => g.id === selectedGroup)?.name : 'All Contacts'}</span>
                 </h2>
-                <p className="text-mut mt-1 font-medium italic">
-                  {selectedGroup ? 'Managing specialized group segment' : 'Manage all your WhatsApp contacts from here'}
-                </p>
+                <div className="hidden sm:flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-600 text-[11px] font-black" title="Contacts in this view">{stats.total} total</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 text-[11px] font-black" title={`Engagement score ${ACTIVE_SCORE} or more`}>{stats.active} active</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 text-[11px] font-black" title="Added in the last 7 days">+{stats.newThisWeek} this week</span>
+                </div>
               </div>
 
-              <div className="flex gap-3">
-                <motion.button
-                  whileHover={{ scale: 1.02, y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => setShowModal(true)}
-                  className="bg-wa-teal hover:bg-emerald-600 text-white px-8 py-4 rounded-2xl font-black flex items-center gap-3 shadow-xl shadow-wa-teal/20 transition-all uppercase tracking-widest text-xs"
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowInsights(v => !v)}
+                  aria-pressed={showInsights}
+                  title={showInsights ? 'Hide insights' : 'Show insights'}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${showInsights ? 'bg-wa-teal/10 border-wa-teal/30 text-wa-teal' : 'bg-surface-2 border-line text-mut hover:text-wa-teal'}`}
                 >
-                  <UserPlus size={18} /> Single Add
-                </motion.button>
+                  <BarChart3 size={16} /> <span className="hidden md:inline">Insights</span>
+                </button>
+                <button
+                  onClick={() => { setImportStep(1); setShowImportModal(true); }}
+                  title="Import contacts from CSV or Excel"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-line bg-surface-2 text-mut hover:text-wa-teal text-[10px] font-black uppercase tracking-widest transition-all"
+                >
+                  <Upload size={16} /> <span className="hidden md:inline">Import</span>
+                </button>
+                <button
+                  onClick={() => setShowModal(true)}
+                  className="bg-wa-teal hover:bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-black flex items-center gap-2 shadow-lg shadow-wa-teal/20 transition-all uppercase tracking-widest text-[10px] active:scale-95"
+                >
+                  <UserPlus size={16} /> Single Add
+                </button>
               </div>
             </div>
 
-            {/* Analytics Widget (Premium CRM Feature) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <motion.div variants={itemVariants} className="bg-surface-2/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-line flex items-center justify-between group">
-                <div>
-                  <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">Total Audience</p>
-                  <h3 className="text-3xl font-black text-ink transition-colors group-hover:text-wa-teal">{stats.total}</h3>
-                </div>
-                <div className="w-14 h-14 bg-sky-500/10 text-blue-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
-                  <Users size={24} />
-                </div>
-              </motion.div>
-              <motion.div variants={itemVariants} className="bg-surface-2/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-line flex items-center justify-between group">
-                <div>
-                  <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">Highly Active</p>
-                  <h3 className="text-3xl font-black text-ink transition-colors group-hover:text-wa-teal">{stats.active}</h3>
-                </div>
-                <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
-                  <Zap size={24} />
-                </div>
-              </motion.div>
-              <motion.div variants={itemVariants} className="bg-surface-2/80 backdrop-blur-md p-6 rounded-[2rem] shadow-xl border border-line flex items-center justify-between group">
-                <div>
-                  <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">New This Week</p>
-                  <h3 className="text-3xl font-black text-ink transition-colors group-hover:text-wa-teal">+{stats.newThisWeek}</h3>
-                </div>
-                <div className="w-14 h-14 bg-indigo-500/10 text-indigo-500 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
-                  <Search size={24} />
-                </div>
-              </motion.div>
-            </div>
+            {/* Insights (hidden by default so the list gets the height) */}
+            <AnimatePresence initial={false}>
+              {showInsights && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="shrink-0 overflow-hidden"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {[
+                      { label: 'Total Audience', value: stats.total, icon: <Users size={20} />, tone: 'bg-sky-500/10 text-sky-500' },
+                      { label: `Highly Active (score ≥ ${ACTIVE_SCORE})`, value: stats.active, icon: <Zap size={20} />, tone: 'bg-emerald-500/10 text-emerald-500' },
+                      { label: 'New This Week', value: `+${stats.newThisWeek}`, icon: <UserPlus size={20} />, tone: 'bg-indigo-500/10 text-indigo-500' },
+                    ].map(card => (
+                      <div key={card.label} className="bg-surface-2/80 backdrop-blur-md px-5 py-4 rounded-2xl shadow-md border border-line flex items-center justify-between">
+                        <div>
+                          <p className="text-[10px] font-black text-mut uppercase tracking-widest mb-1">{card.label}</p>
+                          <h3 className="text-2xl font-black text-ink">{card.value}</h3>
+                        </div>
+                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${card.tone}`}>{card.icon}</div>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-            <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white overflow-hidden flex flex-col">
-              <div className="px-6 py-4 border-b border-line flex flex-col md:flex-row justify-between items-center gap-4 relative">
+            <div className="glass-card bg-surface-2/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white overflow-hidden flex flex-col lg:flex-1 lg:min-h-0">
+              <div className="shrink-0 px-4 py-3 border-b border-line flex flex-col md:flex-row justify-between items-center gap-3 relative">
                 <div className="relative w-full md:w-80 flex gap-2">
                   <div className="relative flex-1">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" size={16} />
@@ -995,54 +1009,123 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                   )}
                 </AnimatePresence>
 
-                <div className="flex items-center gap-4 text-[10px] font-black text-mut uppercase tracking-widest bg-surface-3 px-4 py-2 rounded-xl">
-                  <span>Total: <span className="text-wa-teal text-sm">{sortedAndFilteredContacts.length}</span></span>
-                </div>
+                {selectedContacts.length > 0 ? (
+                  <div className="flex items-center gap-2 flex-wrap justify-end" role="toolbar" aria-label="Selected contacts">
+                    <span className="flex items-center gap-2 px-3 py-2 rounded-xl bg-wa-teal/10 text-wa-teal text-[10px] font-black uppercase tracking-widest">
+                      <CheckCircle2 size={14} /> {selectedContacts.length} selected
+                    </span>
+                    <button
+                      onClick={() => { setSelectedContacts([]); setIsFullDatasetSelected(false); }}
+                      className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-mut hover:bg-surface-3 transition-all"
+                    >
+                      Deselect
+                    </button>
+                    <div className="relative">
+                      <button
+                        onClick={() => setAssignOpen(v => !v)}
+                        aria-expanded={assignOpen}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-3 hover:bg-wa-teal hover:text-white text-ink/80 text-[10px] font-black uppercase tracking-widest transition-all"
+                      >
+                        <Users size={14} /> Assign
+                      </button>
+                      {assignOpen && (
+                        <>
+                          <div className="fixed inset-0 z-[40]" onClick={() => setAssignOpen(false)} aria-hidden="true" />
+                          <div className="absolute top-full right-0 mt-2 z-[50] bg-surface-2 rounded-2xl shadow-2xl border border-line py-2 min-w-[200px] overflow-hidden">
+                            <p className="px-4 py-2 text-[9px] font-black text-mut uppercase tracking-widest border-b border-line mb-1 flex items-center gap-2">
+                              <Users size={10} /> Target Group
+                            </p>
+                            <div className="max-h-[240px] overflow-y-auto custom-scrollbar">
+                              {groups.filter(g => !g.rules).map(g => (
+                                <button
+                                  key={g.id}
+                                  onClick={() => { setAssignOpen(false); handleBulkAssignGroup(g.id); }}
+                                  className="w-full text-left px-4 py-2.5 text-ink/80 hover:bg-wa-teal hover:text-white text-[10px] font-black uppercase tracking-widest transition-colors flex items-center justify-between"
+                                >
+                                  {g.name}
+                                  <Plus size={10} />
+                                </button>
+                              ))}
+                              {groups.filter(g => !g.rules).length === 0 && (
+                                <p className="px-4 py-3 text-[10px] text-mut italic font-bold">No groups found</p>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      onClick={handleBulkDelete}
+                      className="flex items-center gap-2 px-3 py-2 bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white rounded-xl font-black text-[10px] uppercase tracking-widest transition-all border border-rose-500/20"
+                    >
+                      <Trash2 size={14} /> Delete
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center bg-surface-3 rounded-xl p-1" role="group" aria-label="Row density">
+                      {(['comfortable', 'compact'] as const).map(d => (
+                        <button
+                          key={d}
+                          onClick={() => setDensity(d)}
+                          aria-pressed={density === d}
+                          title={d === 'compact' ? 'Compact rows' : 'Comfortable rows'}
+                          className={`p-1.5 rounded-lg transition-all ${density === d ? 'bg-surface-2 text-wa-teal shadow-sm' : 'text-mut hover:text-ink/80'}`}
+                        >
+                          {d === 'compact' ? <Rows4 size={16} /> : <Rows3 size={16} />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="text-[10px] font-black text-mut uppercase tracking-widest bg-surface-3 px-3 py-2 rounded-xl">
+                      Total: <span className="text-wa-teal text-sm">{sortedAndFilteredContacts.length}</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="overflow-x-auto flex-1 custom-scrollbar" style={{ maxHeight: 'calc(100vh - 320px)' }}>
-                {/* Dynamic Selection Banner */}
-                <AnimatePresence>
-                  {selectedContacts.length > 0 && selectedContacts.length >= paginatedContacts.length && sortedAndFilteredContacts.length > paginatedContacts.length && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="bg-wa-teal/10 border-b border-wa-teal/20 overflow-hidden"
-                    >
-                      <div className="px-6 py-3 flex items-center justify-center gap-4">
-                        <span className="text-xs font-bold text-wa-teal-dark">
-                          {isFullDatasetSelected
-                            ? `All ${sortedAndFilteredContacts.length} contacts selected.`
-                            : `All ${selectedContacts.length} contacts on this page are selected.`}
-                        </span>
-                        {!isFullDatasetSelected ? (
-                          <button
-                            onClick={handleSelectFullDataset}
-                            className="text-xs font-black uppercase tracking-wider text-wa-teal hover:underline decoration-2 underline-offset-4"
-                          >
-                            Select all {sortedAndFilteredContacts.length} contacts
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => {
-                              setSelectedContacts([]);
-                              setIsFullDatasetSelected(false);
-                            }}
-                            className="text-xs font-black uppercase tracking-wider text-rose-500 hover:underline decoration-2 underline-offset-4"
-                          >
-                            Clear selection
-                          </button>
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+              {/* Dynamic Selection Banner */}
+              <AnimatePresence>
+                {selectedContacts.length > 0 && selectedContacts.length >= paginatedContacts.length && sortedAndFilteredContacts.length > paginatedContacts.length && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="shrink-0 bg-wa-teal/10 border-b border-wa-teal/20 overflow-hidden"
+                  >
+                    <div className="px-6 py-3 flex items-center justify-center gap-4">
+                      <span className="text-xs font-bold text-wa-teal-dark">
+                        {isFullDatasetSelected
+                          ? `All ${sortedAndFilteredContacts.length} contacts selected.`
+                          : `All ${selectedContacts.length} contacts on this page are selected.`}
+                      </span>
+                      {!isFullDatasetSelected ? (
+                        <button
+                          onClick={handleSelectFullDataset}
+                          className="text-xs font-black uppercase tracking-wider text-wa-teal hover:underline decoration-2 underline-offset-4"
+                        >
+                          Select all {sortedAndFilteredContacts.length} contacts
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setSelectedContacts([]);
+                            setIsFullDatasetSelected(false);
+                          }}
+                          className="text-xs font-black uppercase tracking-wider text-rose-500 hover:underline decoration-2 underline-offset-4"
+                        >
+                          Clear selection
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
+              <div className="overflow-auto lg:flex-1 lg:min-h-0 custom-scrollbar">
                 <table className="w-full border-separate border-spacing-0">
                   <thead className="sticky top-0 z-10 bg-surface-2/95 backdrop-blur-sm">
                     <tr className="bg-surface-3/50 text-left border-b border-line">
-                      <th className="px-6 py-4 w-12">
+                      <th className={`${headCell} w-12`}>
                         <div className="flex items-center justify-center">
                           <input
                             type="checkbox"
@@ -1053,7 +1136,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         </div>
                       </th>
                       <th
-                        className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors"
+                        className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors`}
                         onClick={() => toggleSort('name')}
                       >
                         <div className="flex items-center gap-2">
@@ -1064,7 +1147,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                         </div>
                       </th>
                        <th
-                        className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors"
+                        className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em] cursor-pointer hover:text-wa-teal transition-colors`}
                         onClick={() => toggleSort('phone')}
                       >
                         <div className="flex items-center gap-2">
@@ -1074,9 +1157,9 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                           )}
                         </div>
                       </th>
-                      <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em]">Funnel Stage</th>
-                      <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em]">LTV / Revenue</th>
-                      <th className="px-6 py-4 text-[10px] font-black text-mut uppercase tracking-[0.2em]">Status</th>
+                      <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>Funnel Stage</th>
+                      <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>LTV / Revenue</th>
+                      <th className={`${headCell} whitespace-nowrap text-[10px] font-black text-mut uppercase tracking-[0.2em]`}>Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line/60">
@@ -1087,7 +1170,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
                         >
-                          <td colSpan={4} className="px-8 py-20 text-center">
+                          <td colSpan={6} className="px-8 py-16 text-center">
                             <div className="flex flex-col items-center gap-4 group">
                               <div className="p-6 bg-surface-3 rounded-full text-mut/70">
                                 <Search size={48} />
@@ -1104,7 +1187,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                               key={contact.id}
                               className={`hover:bg-emerald-500/20 transition-all duration-200 group ${isSelected ? 'bg-emerald-500/50' : ''} z-10`}
                             >
-                              <td className="px-6 py-4">
+                              <td className={cell}>
                                 <div className="flex items-center gap-3">
                                   <div className="flex items-center justify-center pl-2">
                                     <input
@@ -1120,19 +1203,19 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-6 py-4" onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
+                              <td className={cell} onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
                                 e.preventDefault();
                                 setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
                               }}>
-                                <div className="flex items-center gap-4 text-left">
+                                <div className={`flex items-center text-left ${dense ? 'gap-3' : 'gap-4'}`}>
                                   <div
-                                    className="w-10 h-10 rounded-xl text-white flex items-center justify-center font-black text-lg shadow-lg relative overflow-hidden group/avatar"
+                                    className={`${dense ? 'w-7 h-7 text-xs rounded-lg' : 'w-10 h-10 text-lg rounded-xl'} shrink-0 text-white flex items-center justify-center font-black shadow-lg relative overflow-hidden group/avatar`}
                                     style={{ background: getAvatarGradient(contact.name) }}
                                   >
                                     {contact.name.charAt(0)}
                                     <div className="absolute inset-0 bg-black/0 group-hover/avatar:bg-black/10 transition-colors" />
                                   </div>
-                                  <div className="text-left">
+                                  <div className={dense ? 'flex items-center gap-2 min-w-0 text-left' : 'text-left'}>
                                     {editingContactId === contact.id ? (
                                       <input
                                         type="text"
@@ -1154,13 +1237,13 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                           setEditingName(contact.name);
                                           setEditingContactId(contact.id);
                                         }}
-                                        className="font-black text-ink text-sm group-hover:text-wa-teal transition-colors flex items-center gap-2 leading-none"
+                                        className={`font-black text-ink text-sm group-hover:text-wa-teal transition-colors flex items-center gap-2 leading-none ${dense ? 'whitespace-nowrap' : ''}`}
                                       >
                                         {contact.name || 'Unknown'}
                                         {isSelected && <CheckCircle2 size={12} className="text-wa-teal" />}
                                       </p>
                                     )}
-                                    <div className="flex flex-wrap gap-1 mt-1">
+                                    <div className={`flex gap-1 ${dense ? 'flex-nowrap whitespace-nowrap' : 'flex-wrap mt-1'}`}>
                                       {String(contact.groupNames || '').split(',').filter(Boolean).length > 0 ? String(contact.groupNames).split(',').map((gn, idx) => (
                                         <span key={idx} className="text-[8px] font-black bg-indigo-500/50 text-indigo-500 px-1.5 py-0.5 rounded-md uppercase tracking-tighter border border-indigo-100/30">
                                           {gn}
@@ -1177,17 +1260,17 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-6 py-4" onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
+                              <td className={cell} onClick={() => fetchContactProfile(contact.id)} onContextMenu={(e) => {
                                 e.preventDefault();
                                 setContextMenu({ x: e.clientX, y: e.clientY, contactId: contact.id });
                               }}>
-                                <div className="flex flex-col gap-1">
-                                  <div className="flex items-center gap-2 font-bold text-ink/80 text-xs">
+                                <div className={dense ? 'flex items-center gap-3' : 'flex flex-col gap-1'}>
+                                  <div className="flex items-center gap-2 font-bold text-ink/80 text-xs whitespace-nowrap">
                                     <Phone size={12} className="text-wa-teal/50" />
                                     {contact.phone}
                                   </div>
                                   {contact.engagementScore !== undefined && contact.engagementScore > 0 && (
-                                    <div className="flex items-center gap-1 mt-1" title={`Engagement Score: ${contact.engagementScore}`}>
+                                    <div className={`flex items-center gap-1 ${dense ? '' : 'mt-1'}`} title={`Engagement Score: ${contact.engagementScore}`}>
                                       <div className="flex gap-0.5">
                                         {[...Array(5)].map((_, i) => (
                                           <div key={i} className={`w-1 h-3 rounded-full ${i < Math.min(5, Math.ceil(contact.engagementScore! / 20)) ? 'bg-amber-400' : 'bg-surface-3/40'}`} />
@@ -1198,7 +1281,7 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                   )}
                                 </div>
                               </td>
-                              <td className="px-6 py-4">
+                              <td className={cell}>
                                 <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
                                   contact.lifecycleStage === 'customer' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-100' :
                                   contact.lifecycleStage === 'prospect' ? 'bg-sky-500/10 text-blue-600 border border-blue-100' :
@@ -1208,13 +1291,13 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
                                   {contact.lifecycleStage || 'Lead'}
                                 </span>
                               </td>
-                              <td className="px-6 py-4">
-                                <div className="flex flex-col">
+                              <td className={cell}>
+                                <div className={dense ? 'flex items-baseline gap-1.5' : 'flex flex-col'}>
                                   <span className="text-sm font-black text-ink leading-none">৳{contact.lifetimeValue || 0}</span>
-                                  <span className="text-[9px] font-bold text-mut uppercase tracking-widest mt-1">LTV</span>
+                                  <span className={`text-[9px] font-bold text-mut uppercase tracking-widest ${dense ? '' : 'mt-1'}`}>LTV</span>
                                 </div>
                               </td>
-                              <td className="px-6 py-4">
+                              <td className={cell}>
                                 <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${contact.status === 'active' ? 'bg-emerald-100/50 text-wa-teal border border-emerald-200/50' : 'bg-surface-3/60 text-mut'}`}>
                                   <ShieldCheck size={10} /> {contact.status}
                                 </span>
@@ -1229,9 +1312,20 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
               </div>
 
               {/* Pagination Footer */}
-              <div className="px-8 py-4 bg-surface-3/50 border-t border-line flex items-center justify-between">
-                <div className="text-[10px] font-black text-mut uppercase tracking-widest">
-                  Page <span className="text-wa-teal">{currentPage}</span> of <span className="text-wa-teal">{totalPages || 1}</span>
+              <div className="shrink-0 px-4 py-2.5 bg-surface-3/50 border-t border-line flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3 text-[10px] font-black text-mut uppercase tracking-widest">
+                  <span>Page <span className="text-wa-teal">{currentPage}</span> of <span className="text-wa-teal">{totalPages || 1}</span></span>
+                  <label className="flex items-center gap-1.5">
+                    <span className="hidden sm:inline">Rows</span>
+                    <select
+                      value={itemsPerPage}
+                      onChange={(e) => changePageSize(parseInt(e.target.value, 10))}
+                      aria-label="Rows per page"
+                      className="bg-surface-2 border border-line rounded-lg px-2 py-1 text-[11px] font-black text-ink/80 outline-none focus:border-wa-teal/40"
+                    >
+                      {PAGE_SIZES.map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -1265,75 +1359,6 @@ const ContactsView: React.FC<ContactsViewProps> = ({ contacts, setContacts, grou
           </div>
         </div>
       </motion.div >
-
-      <AnimatePresence>
-        {selectedContacts.length > 0 && (
-          <motion.div
-            initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
-            className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[150] w-[95%] max-w-xl"
-          >
-            <div className="bg-gray-900/95 backdrop-blur-3xl px-6 py-4 rounded-[2rem] shadow-2xl border border-white/10 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-wa-teal rounded-xl flex items-center justify-center text-white font-black text-sm shadow-inner shadow-black/10">
-                  {selectedContacts.length}
-                </div>
-                <div>
-                  <p className="text-white font-black text-[10px] uppercase tracking-widest leading-none mb-1">Items Selected</p>
-                  <button
-                    onClick={() => setSelectedContacts([])}
-                    className="text-wa-teal hover:text-emerald-400 font-bold text-[8px] uppercase tracking-widest transition-colors leading-none"
-                  >
-                    Deselect All
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {/* Quick Group Assign Dropdown */}
-                <div className="relative group/dropdown">
-                  <button
-                    className="flex items-center gap-2 px-5 py-2.5 bg-surface-2/10 hover:bg-surface-2/20 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all"
-                  >
-                    <Users size={14} /> Assign
-                  </button>
-                  {/* Dropdown Container with Hover Bridge */}
-                  <div className="absolute bottom-full right-0 pb-3 opacity-0 translate-y-2 pointer-events-none group-hover/dropdown:opacity-100 group-hover/dropdown:translate-y-0 group-hover/dropdown:pointer-events-auto transition-all duration-300 ease-out z-[200]">
-                    <div className="bg-gray-800 rounded-2xl shadow-2xl border border-white/10 py-2 min-w-[180px] overflow-hidden">
-                      <p className="px-4 py-2 text-[8px] font-black text-mut uppercase tracking-widest border-b border-white/5 mb-1 flex items-center gap-2">
-                        <Users size={10} /> Target Group
-                      </p>
-                      <div className="max-h-[200px] overflow-y-auto custom-scrollbar">
-                        {groups.filter(g => !g.rules).map(g => (
-                          <button
-                            key={g.id}
-                            onClick={() => handleBulkAssignGroup(g.id)}
-                            className="w-full text-left px-5 py-2.5 text-white hover:bg-wa-teal text-[9px] font-black uppercase tracking-widest transition-colors flex items-center justify-between group/item"
-                          >
-                            {g.name}
-                            <Plus size={10} className="opacity-0 group-hover/item:opacity-100 transition-opacity" />
-                          </button>
-                        ))}
-                        {groups.length === 0 && (
-                          <p className="px-5 py-3 text-[8px] text-mut italic font-bold">No groups found</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={handleBulkDelete}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all border border-rose-500/20"
-                >
-                  <Trash2 size={14} /> Delete
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Import Wizard Modal */}
       {/* Group Membership Manager Modal */}
