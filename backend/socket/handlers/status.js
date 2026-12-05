@@ -21,7 +21,13 @@ module.exports = function register(socket, ctx) {
         try {
             const actives = await db.getActiveExecutions();
             if (actives.length > 0) {
-                socket.emit('active_executions_sync', actives);
+                // Summary only: target_data (every recipient's details) used to go to every browser
+                socket.emit('active_executions_sync', actives.map(({ target_data, ...exe }) => ({
+                    ...exe,
+                    title: exe.payload && (exe.payload.title || exe.payload.name) || null,
+                    message: exe.payload && exe.payload.message || null,
+                    payload: undefined,
+                })));
             }
         } catch (e) { }
 

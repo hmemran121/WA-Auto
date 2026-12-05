@@ -17,6 +17,13 @@ const lane = require('./core/messaging/send-lane');
 const recurrence = require('./core/messaging/recurrence');
 const scheduleRepo = require('./core/repositories/campaign-schedule');
 const { createGate, createPacer, createLiveRules, retryCandidates, runRetryPass, sendingRules, parseWindows } = require('./core/messaging/send-flow');
+const planner = require('./core/messaging/campaign-planner');
+
+/** Anti-ban floor: no delay between two messages is ever shorter than this, whatever the UI sends. */
+const MIN_DELAY_MS = 5000;
+/** Live speed control range (1 = the campaign's own delays, 2 = twice as fast, never below MIN_DELAY_MS). */
+const SPEED_MIN = 0.5;
+const SPEED_MAX = 2;
 
 const debugLog = (msg) => {
     if (process.env.DEBUG === 'true') console.log(msg);
@@ -64,24 +71,60 @@ async function setCampaignCancelled(id, db = null) {
     }
 }
 
+/** Delays always respect the anti-ban floor, and max is at least 1 s above min. */
+function safeDelays(min, max) {
+    const lo = Math.max(MIN_DELAY_MS, Math.round(min));
+    return { delayMinMs: lo, delayMaxMs: Math.max(lo + 1000, Math.round(max)) };
+}
+
+/**
+ * Sets a RUNNING campaign's delays (clamped to the anti-ban floor). Unknown campaigns and bad numbers are
+ * refused. Returns { ok, delayMinMs, delayMaxMs } or { ok: false, error }.
+ */
 function updateCampaignDelay(id, delayMinMs, delayMaxMs) {
     const stringId = String(id);
-    const current = campaignState.get(stringId) || { paused: false, cancelled: false, consecutiveFailCount: 0 };
+    const current = campaignState.get(stringId);
     const min = Number(delayMinMs);
     const max = Number(delayMaxMs);
-    console.log(`[Scheduler] Adjusting delays for #${stringId}: ${min}-${max}ms`);
-    campaignState.set(stringId, { ...current, delayMinMs: min, delayMaxMs: max });
+    if (!current || current.cancelled) return { ok: false, error: 'Campaign is not running' };
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max <= 0) return { ok: false, error: 'Invalid delay' };
+    const next = safeDelays(min, Math.max(min, max));
+    console.log(`[Scheduler] Adjusting delays for #${stringId}: ${next.delayMinMs}-${next.delayMaxMs}ms`);
+    campaignState.set(stringId, { ...current, ...next });
+    return { ok: true, ...next };
+}
+
+/**
+ * Live speed: a factor on the campaign's OWN delays (set when it started), 0.5–2, never below the floor.
+ * Returns { ok, speed, delayMinMs, delayMaxMs } or { ok: false, error }.
+ */
+function setCampaignSpeed(id, speed) {
+    const stringId = String(id);
+    const current = campaignState.get(stringId);
+    const factor = Number(speed);
+    if (!current || current.cancelled) return { ok: false, error: 'Campaign is not running' };
+    if (!Number.isFinite(factor)) return { ok: false, error: 'Invalid speed' };
+    const clamped = Math.min(SPEED_MAX, Math.max(SPEED_MIN, factor));
+    const baseMin = current.baseDelayMinMs || current.delayMinMs || SANE_DEFAULTS.DELAY_MIN;
+    const baseMax = current.baseDelayMaxMs || current.delayMaxMs || SANE_DEFAULTS.DELAY_MAX;
+    const next = safeDelays(baseMin / clamped, baseMax / clamped);
+    campaignState.set(stringId, { ...current, ...next, speed: clamped, baseDelayMinMs: baseMin, baseDelayMaxMs: baseMax });
+    console.log(`[Scheduler] Speed for #${stringId}: ${clamped}x → ${next.delayMinMs}-${next.delayMaxMs}ms`);
+    return { ok: true, speed: clamped, ...next };
 }
 
 function isCampaignPaused(id) {
     return campaignState.get(String(id))?.paused === true;
 }
 
+/** Live text edit for a RUNNING scheduled campaign. Returns true when the next sends will use it. */
 function updateScheduledContent(id, text) {
     const stringId = String(id);
-    const current = campaignState.get(stringId) || { paused: false, cancelled: false, consecutiveFailCount: 0 };
+    const current = campaignState.get(stringId);
+    if (!current || current.cancelled || typeof text !== 'string' || !text.trim()) return false;
     campaignState.set(stringId, { ...current, textOverride: text });
     console.log(`[Scheduler] Live content update applied for campaign #${stringId}`);
+    return true;
 }
 
 function isCampaignCancelled(id) {
@@ -292,7 +335,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
             return num < 1000 ? num * 1000 : num;
         };
 
-        const HARD_MIN_DELAY = 5000; // 5s absolute minimum for anti-ban safety
+        const HARD_MIN_DELAY = MIN_DELAY_MS; // 5s absolute minimum for anti-ban safety
         // The campaign's own delay is stored in `delaymin` / `delaymax` (PostgreSQL lower-cases the
         // unquoted delayMin); recovery passes `delayMin`. The old `delay_min` column always holds its
         // 2000 ms default, so it is never used: without a campaign delay the Settings delay applies.
@@ -315,7 +358,10 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
     // Init campaign state
     const stringId = String(id);
     const current = campaignState.get(stringId) || { paused: false, cancelled: false, consecutiveFailCount: 0 };
-    campaignState.set(stringId, { ...current, delayMinMs, delayMaxMs, consecutiveFailCount: 0 });
+    campaignState.set(stringId, {
+        ...current, delayMinMs, delayMaxMs, baseDelayMinMs: delayMinMs, baseDelayMaxMs: delayMaxMs, speed: 1,
+        consecutiveFailCount: 0,
+    });
 
     if (isCampaignCancelled(stringId)) {
         console.log(`[Scheduler] Campaign #${stringId} was cancelled before run started. Cleanup.`);
@@ -466,6 +512,34 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
     const pacer = createPacer({ enabled: sending.adaptive_speed });
     const safetyState = { since: new Date(), count: 0 };
     let cursor = startIndex;
+
+    // Finish-time estimate (ms timestamp) from the planner: remaining messages × current delays, batch
+    // breaks and sending hours. Sent with every progress event so every open dashboard shows the same ETA.
+    let etaAt = null;
+    const refreshEta = (done) => {
+        try {
+            const st = campaignState.get(String(id)) || {};
+            const left = Math.max(0, targets.length - done);
+            if (left === 0) { etaAt = Date.now(); return; }
+            const plan = planner.simulate({
+                count: left,
+                startAt: Date.now(),
+                delayMinMs: (st.delayMinMs || delayMinMs) * pacer.factor,
+                delayMaxMs: (st.delayMaxMs || delayMaxMs) * pacer.factor,
+                batching: settings.enable_batching !== 'false' ? {
+                    enabled: true,
+                    min: parseInt(settings.batch_min || 30), max: parseInt(settings.batch_max || 50),
+                    breakMinMs: parseInt(settings.break_min_ms || 120000), breakMaxMs: parseInt(settings.break_max_ms || 300000),
+                } : null,
+                windows: respectWindows ? windows : [],
+                offsetMinutes: offset,
+            });
+            etaAt = plan.finishAt || null;
+        } catch (e) { etaAt = null; }
+    };
+    const progress = (payload) => io.emit('process_update', etaAt ? { ...payload, etaAt } : payload);
+    refreshEta(startIndex);
+
     // Everything that must be true before each send, in one place (core/messaging/send-flow.js)
     const gate = createGate({
         db, key: String(id), campaignId: id, name, engine: 'scheduled', resumed: startIndex > 0,
@@ -474,7 +548,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
         isCancelled: () => isCampaignCancelled(String(id)),
         isPaused: () => isCampaignPaused(String(id)),
         pauseForWhatsApp: (reason) => pauseScheduledForSafety(io, db, id, reason),
-        emit: (state, msg, extra) => io.emit('process_update', {
+        emit: (state, msg, extra) => progress({
             id: String(id), source: 'scheduled_campaign', campaignId: id, current: cursor, statusDetail: state,
             type: state === 'active' ? 'info' : 'warning',
             ...(msg ? { message: msg } : {}),
@@ -546,7 +620,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
         if (blocked) {
             skippedCount++;
             trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: blocked.reason });
-            io.emit('process_update', {
+            progress({
                 id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
                 message: `⏭ Skipped ${displayName}: ${BLOCK_LABEL[blocked.reason] || blocked.reason}`,
                 contactName: displayName, phone: cleanPhone,
@@ -560,7 +634,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
         if (ruleSkip) {
             skippedCount++;
             trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: ruleSkip });
-            io.emit('process_update', {
+            progress({
                 id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
                 message: `⏭ Skipped ${displayName}: ${skipLabel(ruleSkip)}`,
                 contactName: displayName, phone: cleanPhone,
@@ -587,7 +661,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
         const speed = pacer.record(result.success ? 'sent' : result.notOnWhatsApp ? 'skipped' : (result.unconfirmed ? 'unconfirmed' : 'failed'));
         if (speed) {
             lane.update(String(id), { factor: speed.factor });
-            io.emit('process_update', { id: String(id), source: 'scheduled_campaign', campaignId: id, type: speed.factor > 1 ? 'warning' : 'info', current: i + 1, message: speed.message, speedFactor: speed.factor });
+            progress({ id: String(id), source: 'scheduled_campaign', campaignId: id, type: speed.factor > 1 ? 'warning' : 'info', current: i + 1, message: speed.message, speedFactor: speed.factor });
         }
 
         // Safety rules (failed / not on WhatsApp / STOP shares): pause before the next send
@@ -599,7 +673,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
             skippedCount++;
             await rememberNotOnWhatsApp(db, cleanPhone);
             trackRecipient(db, { campaignId: id, phone: cleanPhone, name: target.name, status: 'skipped', skipReason: 'not_on_whatsapp' });
-            io.emit('process_update', {
+            progress({
                 id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'warning', current: i + 1, statusDetail: 'active',
                 message: `⏭ Skipped ${displayName}: ${BLOCK_LABEL.not_on_whatsapp}`,
                 contactName: displayName, phone: cleanPhone,
@@ -619,7 +693,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
         if (result.success) {
             sentCount++;
             state.consecutiveFailCount = 0;
-            io.emit('process_update', {
+            progress({
                 id: String(id),
                 source: 'scheduled_campaign',
                 campaignId: id,
@@ -647,7 +721,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
             // An UNCONFIRMED send may already have been delivered: never retried (ban risk). A FAILED one gets
             // one more try after the main run, through the same gate (sending hours, limit, pause, queue).
             if (!result.unconfirmed && sending.retry_failed) {
-                io.emit('process_update', {
+                progress({
                     id: String(id),
                     source: 'scheduled_campaign',
                     campaignId: id,
@@ -656,7 +730,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                 });
             }
 
-            io.emit('process_update', {
+            progress({
                 id: String(id),
                 source: 'scheduled_campaign',
                 campaignId: id,
@@ -680,6 +754,8 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
             }
         } // This closes the `else` block.
 
+        refreshEta(i + 1);
+
         // Human-like delay between messages (skip after the last one)
         if (i < targets.length - 1 && !isCampaignCancelled(campaignIdString)) {
             const currentMin = Math.round(Number(state.delayMinMs || delayMinMs) * pacer.factor);
@@ -695,7 +771,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                 // Fetch fresh quota
                 const currentQuota = await db.isDailyLimitReached();
 
-                io.emit('process_update', {
+                progress({
                     id: String(id),
                     source: 'scheduled_campaign',
                     campaignId: id,
@@ -715,7 +791,8 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                     }
                 });
 
-                await interruptibleHumanDelay(id, currentMin, currentMax, io, i + 1);
+                // wait exactly the time the dashboard was told (it used to draw a second random delay)
+                await interruptibleHumanDelay(id, delayValue, delayValue, io, i + 1);
             }
 
             // 🌿 Dynamic Batch Silent Break Integration for Scheduler
@@ -742,7 +819,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
 
                     console.log(`[Scheduler] Batch limit reached for #${id}. Taking a silent break for ${breakMins} mins.`);
 
-                    io.emit('process_update', {
+                    progress({
                         id: String(id),
                         source: 'scheduled_campaign',
                         campaignId: id,
@@ -763,7 +840,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                         const remaining = Math.max(0, breakTime - (Date.now() - (breakStart + breakWaitOffset)));
 
                         // Sync UI countdown during break
-                        io.emit('process_update', {
+                        progress({
                             id: String(id),
                             source: 'scheduled_campaign',
                             campaignId: id,
@@ -787,7 +864,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                                 logsSentInBreak = true;
                             }
 
-                            io.emit('process_update', payload);
+                            progress(payload);
 
                             const heartbeat = (process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined) ? 10 : 1000;
                             await new Promise(r => setTimeout(r, heartbeat));
@@ -805,7 +882,7 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                     state.nextBreakAt = Math.floor(Math.random() * (bMax - bMin + 1)) + bMin;
 
                     if (!isCampaignCancelled(id)) {
-                        io.emit('process_update', {
+                        progress({
                             id: String(id),
                             source: 'scheduled_campaign',
                             campaignId: id,
@@ -854,14 +931,14 @@ async function runCampaignInner(io, campaign, db, deps = {}) {
                     const phone = phoneFormatter.formatNumber(t.phone || t.number);
                     if (r.success) { sentCount++; failCount = Math.max(0, failCount - 1); }
                     else if (r.notOnWhatsApp) await rememberNotOnWhatsApp(db, phone);
-                    io.emit('process_update', {
+                    progress({
                         id: String(id), source: 'scheduled_campaign', campaignId: id, statusDetail: 'retry', type: r.success ? 'success' : 'error',
                         message: r.success ? `✅ Retry sent: ${t.name || phone}` : `Retry failed: ${t.name || phone} (${r.reason || 'Send Error'})`,
                         contactName: t.name || phone, phone,
                     });
                 },
                 delayMs: () => Math.round((delayMinMs + Math.random() * (delayMaxMs - delayMinMs)) * pacer.factor),
-                emit: (m) => io.emit('process_update', { id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'info', statusDetail: 'retry', message: m }),
+                emit: (m) => progress({ id: String(id), source: 'scheduled_campaign', campaignId: id, type: 'info', statusDetail: 'retry', message: m }),
                 sleep,
             });
         }
@@ -1035,7 +1112,9 @@ module.exports = {
     setCampaignPaused,
     setCampaignCancelled,
     updateCampaignDelay,
+    setCampaignSpeed,
     updateScheduledContent,
+    MIN_DELAY_MS,
     clearCampaignState,
     getActiveExecutionState: () => {
         for (const [id, state] of campaignState.entries()) {

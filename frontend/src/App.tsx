@@ -36,7 +36,6 @@ const AIFailoverView = React.lazy(() => import('./components/AIFailoverView'));
 const OMSView = React.lazy(() => import('./components/OMSView'));
 const SuppliersView = React.lazy(() => import('./components/SuppliersView'));
 const FinanceView = React.lazy(() => import('./components/FinanceView'));
-import FloatingActiveExecutions from './components/FloatingActiveExecutions';
 import { ShieldCheck, Truck, Wallet, Crown, LogOut, Fish, Store } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
@@ -76,9 +75,14 @@ interface ProcessState {
     windows?: { enabled: boolean };
     batchProgress?: { current: number; total: number };
   };
-  statusDetail?: 'active' | 'batch_break' | 'window_wait' | 'jitter_wait' | 'quota_reached';
+  statusDetail?: string;
   breakEndsAt?: number;
   resumeAt?: number;
+  etaAt?: number | null;
+  speed?: number;
+  queuePosition?: number;
+  recipientCount?: number;
+  executionState?: 'paused' | 'running' | 'cancelled';
   campaignId?: number;
   source?: string;
 }
@@ -254,46 +258,20 @@ const AuthenticatedApp: React.FC = () => {
     } catch (err) { console.error('Cancel error', err); }
   };
 
-  const handleStopProcess = async () => {
-    // If it's a scheduled campaign, it has a numeric campaignId. If instant, it has a string id.
-    const id = processState.campaignId || processState.id;
-    if (!id) return;
-
-    try {
-      // Use unified process cancel for all RUNNING campaigns
-      const endpoint = `/api/processes/${id}/cancel`;
-      await apiFetch(endpoint, { method: 'PATCH' });
-    } catch (err) { console.error('Stop process error', err); }
+  // Progress dialog actions: they throw on failure so the dialog can show what went wrong.
+  const processAction = async (action: 'cancel' | 'pause' | 'resume') => {
+    // scheduled campaigns have a numeric campaignId, instant runs a string id
+    const id = processState.campaignId ?? processState.id;
+    if (id === undefined || id === null || id === '') throw new Error('No running job');
+    const res = await apiFetch(`/api/processes/${id}/${action}`, { method: 'PATCH' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) throw new Error(data.error || `Could not ${action}`);
+    if (processState.source === 'scheduled_campaign') fetchScheduled();
   };
-
-  const handlePauseProcess = async () => {
-    const id = (processState.campaignId || processState.id);
-    if (!id) return;
-
-    try {
-      const endpoint = `/api/processes/${id}/pause`;
-      await apiFetch(endpoint, { method: 'PATCH' });
-    } catch (err) { console.error('Pause process error', err); }
-  };
-
-  const handleResumeProcess = async () => {
-    const isScheduled = !isNaN(Number(processState.campaignId)) && processState.source === 'scheduled';
-    const id = isScheduled ? processState.campaignId : processState.id;
-    if (!id) return;
-
-    try {
-      // For scheduled campaigns, we might need the resume confirm modal
-      if (isScheduled) {
-        // Special case: If we resume from ProcessModal, we usually want 0 additional mins unless specified.
-        // But for consistency, let's trigger the same resume logic as handleResumeCampaign
-        handleResumeCampaign(id);
-        return;
-      }
-
-      const endpoint = `/api/processes/${id}/resume`;
-      await apiFetch(endpoint, { method: 'PATCH' });
-    } catch (err) { console.error('Resume process error', err); }
-  };
+  const handleStopProcess = () => processAction('cancel');
+  const handlePauseProcess = () => processAction('pause');
+  // A running campaign resumes at once (the "add minutes" dialog is only for campaigns that have not started)
+  const handleResumeProcess = () => processAction('resume');
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   // on a phone, picking a page closes the drawer
@@ -497,7 +475,10 @@ const AuthenticatedApp: React.FC = () => {
           source={processState.source}
           executionState={processState.executionState}
           resumeAt={processState.resumeAt}
-          isScheduled={!!processState.campaignId}
+          etaAt={processState.etaAt}
+          speed={processState.speed}
+          queuePosition={processState.queuePosition}
+          recipientCount={processState.recipientCount}
           onClose={() => setProcessState(prev => prev ? { ...prev, isOpen: false } : null)}
           onStop={handleStopProcess}
           onPause={handlePauseProcess}
@@ -774,8 +755,6 @@ const AuthenticatedApp: React.FC = () => {
         onPause={handlePauseCampaign}
         onResume={handleResumeCampaign}
         onCancel={handleCancelCampaign}
-        campaignExecution={campaignExecution}
-        onClearExecution={() => setCampaignExecution(null)}
       />
       <ResumeConfirmModal
         isOpen={resumeModal.isOpen}

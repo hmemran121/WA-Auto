@@ -184,11 +184,39 @@ describe('service_history_result', () => {
 });
 
 describe('browser commands relayed to the worker', () => {
-    test('update_execution_delays changes the running campaign\'s delays in the scheduler', async () => {
-        superadmin.emit('update_execution_delays', { campaignId: 'hub-delay-1', delayMinMs: 1500, delayMaxMs: 4500 });
-        await sleep(300);
-        expect(scheduler.getActiveExecutionState()).toMatchObject({ id: 'hub-delay-1', delayMinMs: 1500, delayMaxMs: 4500 });
+    test('update_execution_delays changes a running campaign delays, never under the 5 s floor', async () => {
+        scheduler.setCampaignPaused('hub-delay-1', true);
+        scheduler.setCampaignPaused('hub-delay-1', false);
+        const ack = await new Promise((resolve) => superadmin.emit('update_execution_delays', { campaignId: 'hub-delay-1', delayMinMs: 1500, delayMaxMs: 4500 }, resolve));
+        expect(ack).toEqual({ ok: true, delayMinMs: 5000, delayMaxMs: 6000 });
+        expect(scheduler.getActiveExecutionState()).toMatchObject({ id: 'hub-delay-1', delayMinMs: 5000, delayMaxMs: 6000 });
         scheduler.clearCampaignState('hub-delay-1');
+    });
+
+    test('update_execution_delays with a speed factor; unknown campaigns are refused', async () => {
+        const refused = await new Promise((resolve) => superadmin.emit('update_execution_delays', { campaignId: 'hub-none', speed: 2 }, resolve));
+        expect(refused).toMatchObject({ ok: false });
+        scheduler.setCampaignPaused('hub-speed-1', true);
+        scheduler.setCampaignPaused('hub-speed-1', false);
+        scheduler.updateCampaignDelay('hub-speed-1', 20000, 30000);
+        const changed = next(manager, 'execution_speed_changed', 1500);
+        const ack = await new Promise((resolve) => superadmin.emit('update_execution_delays', { campaignId: 'hub-speed-1', speed: 2 }, resolve));
+        expect(ack).toEqual({ ok: true, speed: 2, delayMinMs: 10000, delayMaxMs: 15000 });
+        expect(await changed).toMatchObject({ campaignId: 'hub-speed-1', speed: 2 });
+        scheduler.clearCampaignState('hub-speed-1');
+    });
+
+    test('update_campaign_content for a scheduled run reaches the scheduler, not the instant engine', async () => {
+        scheduler.setCampaignPaused('9990001', true);
+        scheduler.setCampaignPaused('9990001', false);
+        const empty = await new Promise((resolve) => superadmin.emit('update_campaign_content', { id: '9990001', campaignId: 9990001, source: 'scheduled_campaign', text: ' ' }, resolve));
+        expect(empty).toMatchObject({ ok: false });
+        const updated = next(manager, 'campaign_content_updated', 1500);
+        const ack = await new Promise((resolve) => superadmin.emit('update_campaign_content', { id: '9990001', campaignId: 9990001, source: 'scheduled_campaign', text: 'Live text' }, resolve));
+        expect(ack).toEqual({ ok: true });
+        expect(await updated).toMatchObject({ campaignId: 9990001, text: 'Live text' });
+        expect(scheduler.getActiveExecutionState()).toMatchObject({ id: '9990001', textOverride: 'Live text' });
+        scheduler.clearCampaignState('9990001');
     });
 
     test('restart-service with clearSession forgets the account and asks the worker to restart', async () => {
