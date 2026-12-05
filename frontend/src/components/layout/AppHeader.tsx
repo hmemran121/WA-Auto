@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronDown, LogOut, Maximize2, Menu, Minimize2, Settings, Wifi, WifiOff } from 'lucide-react';
+import { ChevronDown, LogOut, Maximize2, Menu, Minimize2, Search, Settings, Wifi, WifiOff } from 'lucide-react';
 import { AppTab, AuthUser } from '../../types';
 import { TAB_META } from './tabMeta';
 
@@ -16,6 +16,8 @@ interface AppHeaderProps {
   onOpenSettings?: () => void;
   onOpenConnect?: () => void;
   onLogout: () => void;
+  /** Opens the command palette (Ctrl/Cmd + K). */
+  onOpenSearch: () => void;
 }
 
 const initialsOf = (name?: string, email?: string) => {
@@ -46,8 +48,9 @@ const useClock = () => {
 };
 
 const AppHeader: React.FC<AppHeaderProps> = ({
-  activeTab, user, isConnected, scrolled, isSidebarOpen, onToggleSidebar, onOpenSettings, onOpenConnect, onLogout,
+  activeTab, user, isConnected, scrolled, isSidebarOpen, onToggleSidebar, onOpenSettings, onOpenConnect, onLogout, onOpenSearch,
 }) => {
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const reduceMotion = useReducedMotion();
   const meta = TAB_META[activeTab] ?? TAB_META[AppTab.DASHBOARD];
   const PageIcon = meta.icon;
@@ -138,8 +141,23 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         </AnimatePresence>
       </div>
 
+      {/* Centre: search / jump (command palette) */}
+      <button
+        onClick={onOpenSearch}
+        aria-label="Search and commands"
+        aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
+        className="hidden md:flex flex-1 max-w-md mx-auto items-center gap-3 h-10 px-3.5 rounded-xl bg-surface-3/70 border border-line text-mut hover:border-wa-teal/40 hover:text-ink/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wa-teal/50"
+      >
+        <Search size={16} className="shrink-0" />
+        <span className="flex-1 text-left text-sm font-bold truncate">Search or jump to…</span>
+        <kbd className="shrink-0 px-1.5 py-0.5 rounded-md border border-line bg-surface-2 text-[10px] font-black">{isMac ? '⌘' : 'Ctrl'} K</kbd>
+      </button>
+
       {/* Right: status, tools, profile */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button onClick={onOpenSearch} aria-label="Search and commands" className={`${iconBtn} md:hidden`}>
+          <Search size={18} />
+        </button>
         <button
           onClick={onOpenConnect}
           disabled={!onOpenConnect}

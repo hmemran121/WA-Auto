@@ -1,4 +1,4 @@
-# Top header redesign — plan (2026-12-06; phase 1 done)
+# Top header redesign — plan (2026-12-06; phases 1–2 done)
 
 Today (`frontend/src/App.tsx`, `<header className="h-16 bg-white …">`): a menu button, the user's name/role/email,
 Settings and Logout. Plain white, hard-coded gray colours (ignores the surface/ink theme tokens), no page title,
@@ -46,7 +46,9 @@ Menu · page title · search icon (opens the palette full-screen) · status dot 
    title/breadcrumb, connection chip, clock, full screen, profile menu with logout confirm, scroll shadow,
    reduced motion, mobile layout. **Theme switch moved to its own phase (5):** the app has no dark tokens
    yet and many pages use hard-coded white/gray, so a switch now would give half-dark pages.
-2. Command palette (Ctrl K) with pages + quick actions, then contacts/campaigns search.
+2. ✅ Command palette (`components/layout/CommandPalette.tsx`, lazy): Ctrl/⌘ K or the header search; pages,
+   actions (new campaign, add/import contacts via `services/intents.ts`, template, connect, settings), contacts
+   (name or ≥3 digits → opens the chat), campaigns, recent picks; full-screen on phones.
 3. Live cluster: running campaign ring, next-campaign countdown; notification bell (client feed first,
    then a small `notifications` table + endpoint if history across devices is wanted).
 4. Polish: loading bar, shortcuts help sheet, language switch (needs an i18n table).
