@@ -7,7 +7,6 @@ import {
   Send,
   History,
   Settings,
-  Menu,
   MessageSquare,
   FileText,
   BarChart3,
@@ -36,7 +35,7 @@ const AIFailoverView = React.lazy(() => import('./components/AIFailoverView'));
 const OMSView = React.lazy(() => import('./components/OMSView'));
 const SuppliersView = React.lazy(() => import('./components/SuppliersView'));
 const FinanceView = React.lazy(() => import('./components/FinanceView'));
-import { ShieldCheck, Truck, Wallet, Crown, LogOut, Fish, Store } from 'lucide-react';
+import { ShieldCheck, Truck, Wallet, Crown, Fish, Store } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
 import { canSeeTab } from './navPermissions';
@@ -44,6 +43,7 @@ import LoginView from './components/LoginView';
 const SuperAdminView = React.lazy(() => import('./components/SuperAdminView'));
 const FishBusinessView = React.lazy(() => import('./components/FishBusinessView'));
 const PluginsMarketplaceView = React.lazy(() => import('./components/PluginsMarketplaceView'));
+import AppHeader from './components/layout/AppHeader';
 
 /** Pages laid out to fill the window, with one scroll area of their own (no page scroll on large screens). */
 const FULL_HEIGHT_TABS: AppTab[] = [AppTab.CONTACTS, AppTab.MESSAGES, AppTab.AIBRAIN];
@@ -98,6 +98,9 @@ const AuthenticatedApp: React.FC = () => {
   const { isAuthenticated, isLoading, user, logout, can } = useAuth();
   const { isPluginActive } = usePlugins();
   const [activeTab, setActiveTab] = useState<AppTab>(AppTab.DASHBOARD);
+  // Header shadow once the page has scrolled (reset on page change)
+  const [contentScrolled, setContentScrolled] = useState(false);
+  useEffect(() => { setContentScrolled(false); }, [activeTab]);
   const canSee = (tab: AppTab) => canSeeTab(tab, can, user?.role);
 
   // Never stay on a section this user may not use (e.g. navigated there from another screen)
@@ -713,45 +716,27 @@ const AuthenticatedApp: React.FC = () => {
 
         {/* Main Content */}
         <main className="flex-1 flex flex-col overflow-hidden relative">
-          <header className="h-16 bg-white border-b flex items-center justify-between px-6 z-10">
-            <button onClick={toggleSidebar} className="p-2 hover:bg-gray-100 rounded-lg">
-              <Menu size={24} className="text-gray-600" />
-            </button>
-            <div className="flex items-center gap-3">
-              <div className="text-right hidden sm:block">
-                <div className="flex items-center justify-end gap-2">
-                  <p className="text-sm font-semibold text-gray-800">{user?.name || 'Admin User'}</p>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                    user?.role === 'superadmin' ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                  }`}>
-                    {user?.role || 'Staff'}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400">{user?.email || 'Connected'}</p>
-              </div>
-
-              {canSee(AppTab.SETTINGS) && <button
-                onClick={() => setActiveTab(AppTab.SETTINGS)}
-                title="Settings"
-                className="w-10 h-10 bg-gray-50 rounded-full flex items-center justify-center border border-gray-100 hover:bg-wa-teal/10 hover:text-wa-teal transition-all cursor-pointer"
-              >
-                <Settings size={20} />
-              </button>}
-
-              <button
-                onClick={logout}
-                title="লগআউট (Logout)"
-                className="w-10 h-10 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center border border-rose-100 hover:bg-rose-100 transition-all cursor-pointer"
-              >
-                <LogOut size={18} />
-              </button>
-            </div>
-          </header>
+          <AppHeader
+            activeTab={activeTab}
+            user={user}
+            isConnected={isConnected}
+            scrolled={contentScrolled}
+            isSidebarOpen={isSidebarOpen}
+            onToggleSidebar={toggleSidebar}
+            onOpenSettings={canSee(AppTab.SETTINGS) ? () => setActiveTab(AppTab.SETTINGS) : undefined}
+            onOpenConnect={canSee(AppTab.CONNECT) ? () => setActiveTab(AppTab.CONNECT) : undefined}
+            onLogout={logout}
+          />
 
           {/* Full-height pages (Contacts, Messages, AI Brain) fill the window and scroll inside their own table; other pages scroll here */}
-          <div className={FULL_HEIGHT_TABS.includes(activeTab)
-            ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-3 sm:p-4 lg:p-5'
-            : 'flex-1 overflow-y-auto p-6 pb-24'}>
+          <div
+            onScroll={(e) => {
+              const scrolled = e.currentTarget.scrollTop > 4;
+              if (scrolled !== contentScrolled) setContentScrolled(scrolled);
+            }}
+            className={FULL_HEIGHT_TABS.includes(activeTab)
+              ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-3 sm:p-4 lg:p-5'
+              : 'flex-1 overflow-y-auto p-6 pb-24'}>
             {renderContent()}
           </div>
         </main>

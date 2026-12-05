@@ -1,4 +1,4 @@
-# Top header redesign — plan (2026-12-06, not started)
+# Top header redesign — plan (2026-12-06; phase 1 done)
 
 Today (`frontend/src/App.tsx`, `<header className="h-16 bg-white …">`): a menu button, the user's name/role/email,
 Settings and Logout. Plain white, hard-coded gray colours (ignores the surface/ink theme tokens), no page title,
@@ -42,12 +42,16 @@ Menu · page title · search icon (opens the palette full-screen) · status dot 
 - No new backend for v1 except an optional notifications endpoint (phase 3).
 
 ## Phases (each its own PR)
-1. `AppHeader` component: theme tokens, page title/breadcrumb, connection chip, profile menu, theme switch,
-   mobile layout. (Pure frontend.)
+1. ✅ `AppHeader` component (`components/layout/AppHeader.tsx`, `tabMeta.tsx`): theme tokens, page
+   title/breadcrumb, connection chip, clock, full screen, profile menu with logout confirm, scroll shadow,
+   reduced motion, mobile layout. **Theme switch moved to its own phase (5):** the app has no dark tokens
+   yet and many pages use hard-coded white/gray, so a switch now would give half-dark pages.
 2. Command palette (Ctrl K) with pages + quick actions, then contacts/campaigns search.
 3. Live cluster: running campaign ring, next-campaign countdown; notification bell (client feed first,
    then a small `notifications` table + endpoint if history across devices is wanted).
-4. Polish: scroll shadow, loading bar, reduced-motion, shortcuts help sheet.
+4. Polish: loading bar, shortcuts help sheet, language switch (needs an i18n table).
+5. Dark mode: dark values for the surface/ink/mut/line tokens, then a page-by-page pass replacing hard-coded
+   `bg-white` / `text-gray-*`; then the light/dark/system switch in the header.
 
 ## Checks
 Typecheck ratchet, vite build, browser at 1366×768, 1920×1080 and 375 px, light and dark, keyboard-only pass.
