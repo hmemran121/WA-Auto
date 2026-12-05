@@ -426,7 +426,7 @@ export default function AIBrainView({ onProcurementRequest }: { onProcurementReq
     const pendingVectors = pagination.pendingTotal || 0;
 
     return (
-        <div className="h-[calc(100vh-40px)] flex flex-col gap-6 pb-[10px] overflow-hidden">
+        <div className="h-full min-h-[480px] flex flex-col gap-6 overflow-hidden">
             {/* 🏗️ SMART PROFESSIONAL HEADER (Two-Tier) */}
             <div className="flex flex-col gap-6">
                 {/* Tier 1: Identity & Global Actions */}

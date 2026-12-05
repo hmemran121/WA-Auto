@@ -37,6 +37,11 @@ export interface Contact {
   lastPurchase?: string;
   /** When the contact was first saved (ISO time, from customers.created_at). */
   createdAt?: string;
+  /** CRM funnel stage (lead, prospect, customer, vip). */
+  lifecycleStage?: string;
+  lifetimeValue?: number;
+  sentimentScore?: number;
+  funnelNotes?: string;
   interest_score?: number;
   price_sensitivity_score?: number;
   loyalty_score?: number;
