@@ -17,14 +17,15 @@ const orElse = async (fn, fallback) => {
 };
 
 /**
- * A hash of the catalog's state; 'v1_default' when it cannot be read.
- * Known bug, kept 1:1: the unquoted aliases maxId / totalStock come back lower-cased (maxid, totalstock),
- * so only the product count reaches the hash ("0_<count>_0") and a stock change alone does not change it.
+ * A hash of the catalog's state (newest product id, product count, total stock); 'v1_default' when it
+ * cannot be read. Cached answers saved under an older hash are not reused (vector-service.js).
+ * The aliases are lower-case: PostgreSQL lower-cases unquoted names, and the old camel-case aliases read
+ * back as undefined, which left only the count in the hash (fixed 2026-12-06).
  */
 const getCatalogVersionHash = () => orElse(async () => {
-    const row = await one('SELECT MAX(id) as maxId, COUNT(*) as cnt, SUM(stock_quantity) as totalStock FROM intelligent_product_catalog');
+    const row = await one('SELECT MAX(id) AS max_id, COUNT(*) AS cnt, SUM(stock_quantity) AS total_stock FROM intelligent_product_catalog');
     if (!row) return 'v1_default';
-    const state = `${row.maxId || 0}_${row.cnt || 0}_${row.totalStock || 0}`;
+    const state = `${row.max_id || 0}_${row.cnt || 0}_${row.total_stock || 0}`;
     return crypto.createHash('md5').update(state).digest('hex');
 }, 'v1_default');
 

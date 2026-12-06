@@ -140,16 +140,24 @@ describe('invalidation', () => {
 });
 
 describe('getCatalogVersionHash', () => {
-    // Known bug, kept 1:1 here: the unquoted aliases maxId / totalStock come back lower-cased, so only the
-    // product count reaches the hash ("0_<count>_0"); a stock change alone does not change it.
-    test('md5 of "0_<product count>_0" (as before); changes when a product is added, not on a stock change', async () => {
-        const [s] = await q('SELECT COUNT(*) AS c FROM intelligent_product_catalog');
+    test('md5 of newest id, count and total stock; changes when a product is added and when stock changes', async () => {
+        const [s] = await q('SELECT MAX(id) AS m, COUNT(*) AS c, SUM(stock_quantity) AS t FROM intelligent_product_catalog');
         const h1 = await db.getCatalogVersionHash();
-        expect(h1).toBe(crypto.createHash('md5').update(`0_${s.c}_0`).digest('hex'));
+        expect(h1).toBe(crypto.createHash('md5').update(`${s.m || 0}_${s.c || 0}_${s.t || 0}`).digest('hex'));
         await q("INSERT INTO intelligent_product_catalog (name, stock_quantity) VALUES ('b43cache_prod', 3)");
         const h2 = await db.getCatalogVersionHash();
         expect(h2).not.toBe(h1);
         await q("UPDATE intelligent_product_catalog SET stock_quantity = 30 WHERE name = 'b43cache_prod'");
-        expect(await db.getCatalogVersionHash()).toBe(h2);
+        const h3 = await db.getCatalogVersionHash();
+        expect(h3).not.toBe(h2);
+        // same state → same hash
+        expect(await db.getCatalogVersionHash()).toBe(h3);
+    });
+
+    test('a product deleted and another added (same count) still changes the hash', async () => {
+        const h1 = await db.getCatalogVersionHash();
+        await q("DELETE FROM intelligent_product_catalog WHERE name = 'b43cache_prod'");
+        await q("INSERT INTO intelligent_product_catalog (name, stock_quantity) VALUES ('b43cache_prod', 30)");
+        expect(await db.getCatalogVersionHash()).not.toBe(h1);
     });
 });
