@@ -123,17 +123,7 @@ module.exports = function register(app, ctx) {
 
     app.get('/api/oms/customers/:number/active-orders', async (req, res) => {
         try {
-            const query = `
-                SELECT id, status, total_amount, shipping_address, created_at 
-                FROM orders 
-                WHERE customer_number = ? 
-                AND status IN ('pending', 'processing', 'shipped')
-                ORDER BY id DESC
-            `;
-            db.db.all(query, [req.params.number], (err, rows) => {
-                if (err) throw err;
-                res.json({ success: true, orders: rows });
-            });
+            res.json({ success: true, orders: await db.getActiveOrdersByCustomer(req.params.number) });
         } catch (e) {
             res.status(500).json({ success: false, error: e.message });
         }

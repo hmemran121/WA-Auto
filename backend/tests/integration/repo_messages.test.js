@@ -10,13 +10,14 @@ const { testQuery } = require('../helpers/test-db');
 
 const N = '8801788000801';
 const N2 = '8801788000802';
+const N3 = '8801788000803';
 const q = async (sql, params) => (await testQuery(sql, params)).rows;
 const msgRow = async (id) => (await q('SELECT * FROM messages WHERE id = $1', [id]))[0];
 const at = (min) => new Date(Date.UTC(2026, 0, 2, 10, min)).toISOString();
 
 const cleanup = async () => {
-    await testQuery('DELETE FROM messages WHERE number = ANY($1)', [[N, N2]]);
-    await testQuery('DELETE FROM customers WHERE number = ANY($1)', [[N, N2]]);
+    await testQuery('DELETE FROM messages WHERE number = ANY($1)', [[N, N2, N3]]);
+    await testQuery('DELETE FROM customers WHERE number = ANY($1)', [[N, N2, N3]]);
 };
 beforeAll(cleanup);
 afterAll(cleanup);
@@ -128,6 +129,27 @@ describe('reading', () => {
         const id = (await q("SELECT id FROM messages WHERE whatsapp_id = 'true_b43r_2'"))[0].id;
         expect(await db.getMessageById(id)).toMatchObject({ id, reaction: '👍', text: 'two' });
         expect(await db.getMessageById(-1)).toBeNull();
+    });
+
+    test('getMessageByWhatsappId and getLatestRealWhatsappIdBefore (chat history paging, B-4.4)', async () => {
+        const ins = async (wa, min) => (await q(
+            "INSERT INTO messages (number, text, timestamp, status, type, whatsapp_id) VALUES ($1, 'h', $2, 'sent', 'sent', $3) RETURNING id",
+            [N3, at(40 + min), wa],
+        ))[0].id;
+        const real1 = await ins('true_b44h_1', 0);
+        await ins('true_b44h_2', 2);
+        await ins('WA_SENT_b44h_3', 3);
+        const nullWa = await ins(null, 4);
+        expect(await db.getMessageByWhatsappId('true_b44h_1')).toMatchObject({ id: real1, number: N3, whatsapp_id: 'true_b44h_1' });
+        expect(await db.getMessageByWhatsappId('missing_b44h')).toBeNull();
+
+        // newest real id at or before the time: placeholders and rows without an id are skipped
+        expect(await db.getLatestRealWhatsappIdBefore(N3, at(44))).toEqual({ whatsapp_id: 'true_b44h_2', timestamp: new Date(at(42)) });
+        expect(await db.getLatestRealWhatsappIdBefore(N3, at(41))).toEqual({ whatsapp_id: 'true_b44h_1', timestamp: new Date(at(40)) });
+        expect(await db.getLatestRealWhatsappIdBefore(N3, at(30))).toBeNull();
+        // another chat never gets this chat's ids
+        expect((await db.getLatestRealWhatsappIdBefore(N, at(44)))?.whatsapp_id).not.toMatch(/b44h/);
+        await q('DELETE FROM messages WHERE whatsapp_id LIKE $1 OR id = $2', ['%b44h%', nullWa]);
     });
 });
 

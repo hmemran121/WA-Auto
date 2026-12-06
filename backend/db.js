@@ -2,7 +2,7 @@ const path = require('path');
 const { formatNumber } = require('./utils/phoneFormatter');
 const { toMoney } = require('./utils/money');
 const { parseJson } = require('./utils/json');
-const { PostgresAdapter, runOutsideTransaction } = require('./core/database/db-adapter');
+const { pool } = require('./core/database/db-pg');
 // B-4: ported domains live in core/repositories/; db.js re-exports them (callers unchanged)
 const aiUsageRepo = require('./core/repositories/ai-usage');
 const aiConfigsRepo = require('./core/repositories/ai-configs');
@@ -27,39 +27,11 @@ const { campaignAttachments } = require('./core/messaging/campaign-media');
 const campaignPolicy = require('./core/messaging/campaign-policy');
 const audienceGuard = require('./core/messaging/audience-guard');
 
-// PostgreSQL only (Phase B-4 removed the SQLite driver). The adapter keeps the callback-style
-// db.run/get/all API that the functions below still use.
+// PostgreSQL only (Phase B-4 removed the SQLite driver and, in B-4.4, the callback-style adapter):
+// the data access below goes through core/repositories/ (db-pg.js underneath).
 if (process.env.DB_DRIVER && process.env.DB_DRIVER !== 'postgres') {
     throw new Error(`DB_DRIVER=${process.env.DB_DRIVER} is no longer supported: only PostgreSQL is.`);
 }
-console.log('[DATABASE] 🐘 Enterprise PostgreSQL 16 Driver Active (Zero-Latency Adapter Connected)');
-const db = new PostgresAdapter();
-
-// [MUTEX ENGINE] - Prevents transaction overlaps in async context
-const dbQueue = [];
-let dbProcessing = false;
-
-const processQueue = async () => {
-    if (dbProcessing || dbQueue.length === 0) return;
-    dbProcessing = true;
-    const { task, resolve, reject } = dbQueue.shift();
-    try {
-        // Each queued task starts with no transaction scope, so it can never join (or be committed
-        // with) a transaction opened by whatever code happened to trigger processQueue().
-        const result = await runOutsideTransaction(() => task());
-        resolve(result);
-    } catch (err) {
-        reject(err);
-    } finally {
-        dbProcessing = false;
-        processQueue();
-    }
-};
-
-const enqueue = (task) => new Promise((resolve, reject) => {
-    dbQueue.push({ task, resolve, reject });
-    processQueue();
-});
 
 // Schema: PostgreSQL only, managed by backend/migrations (node-pg-migrate). The old SQLite driver and
 // its inline schema were removed in Phase B-4.
@@ -147,19 +119,15 @@ const dbUtils = {
     addTemplateAnalytic: templatesRepo.addTemplateAnalytic,
     updateTemplateAnalyticStatus: templatesRepo.updateTemplateAnalyticStatus,
     recordTemplateResponse: templatesRepo.recordTemplateResponse,
-    close: () => {
-        return new Promise((resolve, reject) => {
-            db.close((err) => {
-                if (err) reject(err);
-                else resolve();
-            });
-        });
-    },
+    /** Closes the PostgreSQL pool (tests and shutdown). */
+    close: () => pool.end(),
     getTemplateAnalytics: templatesRepo.getTemplateAnalytics,
     getTemplateInteractionDetails: templatesRepo.getTemplateInteractionDetails,
 
     // Messages - Single record lookup and hard delete
     getMessageById: messagesRepo.getMessageById,
+    getMessageByWhatsappId: messagesRepo.getMessageByWhatsappId,
+    getLatestRealWhatsappIdBefore: messagesRepo.getLatestRealWhatsappIdBefore,
 
     /**
      * getDeleteCandidates — Smart Bulk Delete query
@@ -388,6 +356,8 @@ const dbUtils = {
 
     getOrderPayments: ordersRepo.getOrderPayments,
 
+    getActiveOrdersByCustomer: ordersRepo.getActiveOrdersByCustomer,
+
     getIntelligenceStats: customersRepo.getIntelligenceStats,
 
     // Intent Management Helpers
@@ -485,8 +455,6 @@ const dbUtils = {
     getUnrepliedIncomingMessages: aiQueueRepo.getUnrepliedIncomingMessages,
 
     isAIRetryQueuedForNumber: aiQueueRepo.isAIRetryQueuedForNumber,
-
-    db: db
 };
 
 module.exports = dbUtils;

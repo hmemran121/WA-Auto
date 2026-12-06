@@ -256,6 +256,15 @@ const getDetailedDebtChain = async (orderId) => {
     }));
 };
 
+/** The customer's open orders (pending, processing, shipped), newest first, for the order picker. */
+const getActiveOrdersByCustomer = (number) => many(
+    `SELECT id, status, total_amount, shipping_address, created_at
+       FROM orders
+      WHERE customer_number = $1 AND status IN ('pending', 'processing', 'shipped')
+      ORDER BY id DESC`,
+    [number],
+);
+
 const getOrderPayments = (orderId) => many('SELECT * FROM order_payments WHERE order_id = $1 ORDER BY payment_date ASC', [orderId]);
 
 /**
@@ -294,5 +303,6 @@ module.exports = {
     findActiveSuccessiveMaster,
     getDetailedDebtChain,
     getOrderPayments,
+    getActiveOrdersByCustomer,
     recalculateCustomerLTV,
 };

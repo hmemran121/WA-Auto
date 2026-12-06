@@ -9,24 +9,9 @@
 
 const path = require('path');
 const fs = require('fs');
-const { transformSqliteQuery } = require('../../core/database/db-adapter');
 const db = require('../../db');
 
 describe('Messaging Pipeline Integrity & Zero-Duplicate Engine', () => {
-
-    describe('1. Universal Database Adapter SQL Transformations', () => {
-        it('should correctly transform datetime offsets for PostgreSQL', () => {
-            const sqliteSql = "SELECT * FROM outgoing_queue WHERE updated_at <= datetime('now', '-30 seconds')";
-            const pgSql = transformSqliteQuery(sqliteSql);
-            expect(pgSql).toContain("(NOW() - INTERVAL '30 seconds')");
-        });
-
-        it('should correctly transform date offsets for PostgreSQL', () => {
-            const sqliteSql = "DELETE FROM outgoing_queue WHERE status = 'sent' AND created_at < date('now', '-3 days')";
-            const pgSql = transformSqliteQuery(sqliteSql);
-            expect(pgSql).toContain("(CURRENT_DATE - INTERVAL '3 days')");
-        });
-    });
 
     describe('2. Outbox Retry & Deadlock Prevention Logic', () => {
         let testQueueId = null;
