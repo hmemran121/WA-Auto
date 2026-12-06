@@ -17,6 +17,7 @@ const mediaAssetsRepo = require('./core/repositories/media-assets');
 const waAccountRepo = require('./core/repositories/whatsapp-account');
 const sendBlocklistRepo = require('./core/repositories/send-blocklist');
 const campaignRecipientsRepo = require('./core/repositories/campaign-recipients');
+const analyticsRepo = require('./core/repositories/analytics');
 const { campaignAttachments } = require('./core/messaging/campaign-media');
 const campaignPolicy = require('./core/messaging/campaign-policy');
 const audienceGuard = require('./core/messaging/audience-guard');
@@ -614,27 +615,7 @@ const dbUtils = {
 
     markAssetProtected: mediaAssetsRepo.markAssetProtected,
 
-    getDailySentCount: () => {
-        return new Promise((resolve, reject) => {
-            // Count messages sent today (local time start)
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const todayIso = today.toISOString();
-
-            db.get(
-                // Campaign sends only: replies to customers who wrote first (AI or staff) and failed sends
-                // do not use up the anti-ban quota.
-                `SELECT COUNT(*) as count FROM messages
-                  WHERE type = 'sent' AND campaign_id IS NOT NULL AND coalesce(status, '') <> 'failed' AND coalesce(status, '') NOT LIKE 'error%'
-                    AND timestamp >= ? `,
-                [todayIso],
-                (err, row) => {
-                    if (err) reject(err);
-                    else resolve(Number(row?.count) || 0);
-                }
-            );
-        });
-    },
+    getDailySentCount: analyticsRepo.getDailySentCount,
 
     /**
      * Daily campaign quota: the lower of Settings › daily limit and today's warm-up limit
@@ -1225,66 +1206,14 @@ const dbUtils = {
     },
     markCampaignOptOut: async (phone) => campaignRecipientsRepo.markOptOut(phone, undefined, (await campaignPolicy.getPolicy()).tracking.reply_window_days),
     addCustomerTags: customersRepo.addCustomerTags,
-    getAIIntentAnalytics: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT 
-                    detected_intent, 
-                    COUNT(*) as count, 
-                    SUM(tokens_saved) as total_tokens_saved,
-                    AVG(total_tokens) as avg_tokens
-                FROM ai_logs 
-                WHERE detected_intent IS NOT NULL 
-                GROUP BY detected_intent 
-                ORDER BY count DESC
-            `, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows || []);
-            });
-        });
-    },
+    getAIIntentAnalytics: analyticsRepo.getAIIntentAnalytics,
 
-    getAILogs: (limit = 50, offset = 0) => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT l.*, c.name as api_name, c.model as api_model
-                FROM ai_logs l
-                LEFT JOIN ai_api_configs c ON l.api_config_id = c.id
-                ORDER BY l.timestamp DESC 
-                LIMIT ? OFFSET ?
-            `, [limit, offset], (err, rows) => {
-                if (err) reject(err);
-                else {
-                    db.get('SELECT COUNT(*) as total FROM ai_logs', (countErr, row) => {
-                        resolve({ logs: rows, total: row?.total || 0 });
-                    });
-                }
-            });
-        });
-    },
+    getAILogs: analyticsRepo.getAILogs,
 
     // --- New AI API Management Methods ---
     getAIConfigs: aiConfigsRepo.getAIConfigs,
 
-    getAIConfigLogs: (configId, limit = 50, offset = 0) => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT l.*, c.name as api_name 
-                FROM ai_logs l
-                JOIN ai_api_configs c ON l.api_config_id = c.id
-                WHERE l.api_config_id = ?
-                ORDER BY l.timestamp DESC
-                LIMIT ? OFFSET ?
-            `, [configId, limit, offset], (err, rows) => {
-                if (err) reject(err);
-                else {
-                    db.get('SELECT COUNT(*) as total FROM ai_logs WHERE api_config_id = ?', [configId], (countErr, row) => {
-                        resolve({ logs: rows, total: row?.total || 0 });
-                    });
-                }
-            });
-        });
-    },
+    getAIConfigLogs: analyticsRepo.getAIConfigLogs,
 
     addAIConfig: aiConfigsRepo.addAIConfig,
 
@@ -1296,86 +1225,11 @@ const dbUtils = {
 
     setAIConfigStatus: aiConfigsRepo.setAIConfigStatus,
 
-    getAIUsageStats: (days = 7) => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT 
-                    date(timestamp) as date,
-                    SUM(total_tokens) as total_tokens,
-                    SUM(cost) as total_cost,
-                    COUNT(*) as request_count
-                FROM ai_logs
-                WHERE timestamp > date('now', ?)
-                GROUP BY date(timestamp)
-                ORDER BY date ASC
-            `, [`-${days} days`], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getAIUsageStats: analyticsRepo.getAIUsageStats,
 
-    getAIConfigStats: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT 
-                    c.id, c.name, c.model, c.status,
-                    COUNT(l.id) as total_requests,
-                    SUM(l.total_tokens) as total_tokens,
-                    SUM(l.cost) as total_cost
-                FROM ai_api_configs c
-                LEFT JOIN ai_logs l ON c.id = l.api_config_id
-                GROUP BY c.id
-            `, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getAIConfigStats: analyticsRepo.getAIConfigStats,
 
-    getAIAnalytics: () => {
-        return new Promise((resolve, reject) => {
-            const queries = {
-                total_replies: "SELECT COUNT(*) as count FROM ai_logs",
-                handovers: "SELECT COUNT(*) as count FROM ai_logs WHERE is_handover = 1",
-                avg_confidence: "SELECT AVG(confidence_score) as avg FROM ai_logs WHERE confidence_score > 0",
-                daily_stats: `
-                    SELECT strftime('%Y-%m-%d', timestamp) as day, 
-                           COUNT(*) as total,
-                           SUM(CASE WHEN is_handover = 1 THEN 1 ELSE 0 END) as handovers
-                    FROM ai_logs 
-                    WHERE timestamp > datetime('now', '-7 days')
-                    GROUP BY day 
-                    ORDER BY day ASC
-                `,
-                top_knowledge: `
-                    SELECT id, title, usage_count, type, last_used_at 
-                    FROM knowledge_documents 
-                    WHERE usage_count > 0 
-                    ORDER BY usage_count DESC 
-                    LIMIT 5
-                `
-            };
-
-            const stats = {};
-            db.get(queries.total_replies, (err1, r1) => {
-                stats.total_replies = r1?.count || 0;
-                db.get(queries.handovers, (err2, r2) => {
-                    stats.handovers = r2?.count || 0;
-                    db.get(queries.avg_confidence, (err3, r3) => {
-                        stats.avg_confidence = r3?.avg || 0;
-                        db.all(queries.daily_stats, (err4, r4) => {
-                            stats.daily_trends = r4 || [];
-                            db.all(queries.top_knowledge, (err5, r5) => {
-                                stats.top_knowledge = r5 || [];
-                                resolve(stats);
-                            });
-                        });
-                    });
-                });
-            });
-        });
-    },
+    getAIAnalytics: analyticsRepo.getAIAnalytics,
     getPersonalizationData: (number) => {
         return new Promise((resolve, reject) => {
             // Fetch customer and their latest order in one go
