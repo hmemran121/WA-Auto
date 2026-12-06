@@ -5,11 +5,8 @@
  * result shapes and sums; db.js re-exports). Purchases run in one transaction and label the stock movement
  * the catalog trigger records ('purchase' / 'procurement').
  *
- * Known problems kept 1:1 here (pinned by tests/integration/repo_finance.test.js, fixed separately):
- * getProcurementBatches (GROUP BY), getSupplierBatches (alias in HAVING) and getLastPurchasePrice (untyped
- * parameter) fail on PostgreSQL; getFinanceOverview puts the dates into the SQL text and its camel-case
- * aliases read back lower-cased, so inventory value, stock count, burn rate and period spend are always 0;
- * getExpenses puts the dates into the SQL text.
+ * Date ranges are whole days (YYYY-MM-DD, start 00:00:00 to end 23:59:59), sent as query parameters; any
+ * other date text is refused.
  */
 const { one, many, changes, withTransaction } = require('./base');
 const { parseJson } = require('../../utils/json');
@@ -23,6 +20,18 @@ const variantMatches = (v, variantName) => {
     const altVName = (`${String(v.type || '')}: ${String(v.value || '')}`).trim().toLowerCase();
     return dbVName === inputVName || altVName === inputVName
         || String(v.value || '').trim().toLowerCase() === inputVName || String(v.type || '').trim().toLowerCase() === inputVName;
+};
+
+/**
+ * A YYYY-MM-DD range as query parameters [start 00:00:00, end 23:59:59]; null when either end is missing.
+ * Any other text throws, so a date can never change the SQL.
+ */
+const dayRange = (startDate, endDate) => {
+    if (!(startDate && endDate)) return null;
+    for (const d of [startDate, endDate]) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) throw new Error(`Invalid date: ${d} (expected YYYY-MM-DD)`);
+    }
+    return [`${startDate} 00:00:00`, `${endDate} 23:59:59`];
 };
 
 const LABEL_PURCHASE = "SELECT set_config('app.stock_movement', 'purchase', true), set_config('app.stock_reason', 'procurement', true)";
@@ -39,14 +48,15 @@ const getProcurements = (batchId = null) => many(
     batchId ? [batchId] : [],
 );
 
-/** Purchase batches with totals. Fails on PostgreSQL today (columns not in GROUP BY), kept 1:1. */
+/** Purchase batches (purchases without a batch are not listed) with totals, newest first. */
 const getProcurementBatches = () => many(
-    `SELECT batch_id, supplier, purchase_date as date,
+    `SELECT batch_id, MAX(supplier) as supplier, MAX(purchase_date) as date,
             SUM(quantity) as total_qty,
             SUM(quantity * purchase_price) as total_investment,
             SUM(quantity * landed_cost) as total_landed_investment,
-            COUNT(id) as item_count
+            COUNT(id)::int as item_count
        FROM stock_procurements
+      WHERE batch_id IS NOT NULL
       GROUP BY batch_id
       ORDER BY date DESC`,
 );
@@ -230,7 +240,7 @@ const addProcurementsBatch = async ({ items, expenses = [], payment = null } = {
     return result;
 };
 
-/** A supplier's batches with money still due. Fails on PostgreSQL today (alias in HAVING), kept 1:1. */
+/** A supplier's batches with money still due, newest first, each with its balance. */
 const getSupplierBatches = async (supplierId) => {
     const rows = await many(
         `SELECT reference_id,
@@ -241,21 +251,21 @@ const getSupplierBatches = async (supplierId) => {
            FROM supplier_ledger
           WHERE supplier_id = $1 AND reference_id LIKE 'BATCH-%'
           GROUP BY reference_id
-         HAVING total_due > total_paid
+         HAVING SUM(CASE WHEN type = 'purchase' THEN amount ELSE 0 END) > SUM(CASE WHEN type = 'payment' THEN amount ELSE 0 END)
           ORDER BY date DESC`,
         [supplierId],
     );
     return rows.map((r) => ({ ...r, balance: r.total_due - r.total_paid }));
 };
 
-/** The last purchase price of a product / variant. Fails on PostgreSQL today ($3 has no type), kept 1:1. */
+/** The last purchase price of a product / variant (null variant = purchases without a variant); null if none. */
 const getLastPurchasePrice = async (productId, variantName) => {
     const row = await one(
         `SELECT purchase_price
            FROM stock_procurements
-          WHERE product_id = $1 AND (variant_name = $2 OR (variant_name IS NULL AND $3 IS NULL))
+          WHERE product_id = $1 AND variant_name IS NOT DISTINCT FROM $2::text
           ORDER BY purchase_date DESC, id DESC LIMIT 1`,
-        [productId, variantName, variantName],
+        [productId, variantName ?? null],
     );
     return row ? row.purchase_price : null;
 };
@@ -265,15 +275,15 @@ const getLastPurchasePrice = async (productId, variantName) => {
 /**
  * Revenue, cash received, COGS (average landed cost, else purchase cost, per product / variant, all time),
  * gross and net profit, tax (15% of a positive net profit), expenses (without batch logistics), burn rate,
- * inventory and period purchase spend. Optional date range (YYYY-MM-DD). See the file header for the known
- * problems kept 1:1.
+ * inventory value and stock (products in stock, at landed cost) and purchase spend. Optional date range
+ * (YYYY-MM-DD, whole days) for orders, expenses and purchase spend.
  */
 const getFinanceOverview = async (startDate = null, endDate = null) => {
-    const dateFilter = startDate && endDate ? `AND created_at BETWEEN '${startDate} 00:00:00' AND '${endDate} 23:59:59'` : '';
-    const expenseDateFilter = startDate && endDate ? `AND expense_date BETWEEN '${startDate}' AND '${endDate}'` : '';
-    const purchaseDateFilter = startDate && endDate ? `AND purchase_date BETWEEN '${startDate}' AND '${endDate}'` : '';
+    const range = dayRange(startDate, endDate);
+    const params = range || [];
+    const between = (col) => (range ? `AND ${col} BETWEEN $1 AND $2` : '');
 
-    const orders = await many(`SELECT items, total_amount, amount_paid, payment_status, status FROM orders WHERE status != 'cancelled' ${dateFilter}`);
+    const orders = await many(`SELECT items, total_amount, amount_paid, payment_status, status FROM orders WHERE status != 'cancelled' ${between('created_at')}`, params);
     const costs = await many(
         `SELECT product_id, variant_name,
                 SUM(quantity * purchase_price) as total_purchase,
@@ -288,13 +298,14 @@ const getFinanceOverview = async (startDate = null, endDate = null) => {
         const bestCost = (parseFloat(c.total_landed) || 0) > 0 ? c.total_landed : c.total_purchase;
         costMap[key] = c.total_qty > 0 ? (bestCost / c.total_qty) : 0;
     });
-    const expenseData = await one(`SELECT SUM(amount) as total FROM expenses WHERE type != 'landed_logistics' ${expenseDateFilter}`);
-    const burner = await one("SELECT SUM(amount) as allTimeExpenses, MIN(expense_date) as firstDate FROM expenses WHERE type != 'landed_logistics'");
-    const invData = await one('SELECT SUM(stock_quantity * landed_cost) as totalValue, SUM(stock_quantity) as totalQty FROM intelligent_product_catalog WHERE stock_quantity > 0');
+    const expenseData = await one(`SELECT SUM(amount) as total FROM expenses WHERE type != 'landed_logistics' ${between('expense_date')}`, params);
+    const burner = await one("SELECT SUM(amount) as all_time_expenses, MIN(expense_date) as first_date FROM expenses WHERE type != 'landed_logistics'");
+    const invData = await one('SELECT SUM(stock_quantity * landed_cost) as total_value, SUM(stock_quantity) as total_qty FROM intelligent_product_catalog WHERE stock_quantity > 0');
     const auditData = await one(
-        `SELECT SUM(quantity * purchase_price) as baseSpend, SUM(quantity * landed_cost) as landedSpend
+        `SELECT SUM(quantity * purchase_price) as base_spend, SUM(quantity * landed_cost) as landed_spend
            FROM stock_procurements
-          WHERE 1=1 ${purchaseDateFilter}`,
+          WHERE 1=1 ${between('purchase_date')}`,
+        params,
     );
 
     let totalRevenue = 0;
@@ -317,9 +328,9 @@ const getFinanceOverview = async (startDate = null, endDate = null) => {
     const netProfit = grossProfit - totalExpenses;
     const taxLiability = netProfit > 0 ? (netProfit * 0.15) : 0;
     let burnRate = 0;
-    if (burner.firstDate) {
-        const days = Math.max(1, (new Date().getTime() - new Date(burner.firstDate).getTime()) / (1000 * 3600 * 24));
-        burnRate = (burner.allTimeExpenses || 0) / days;
+    if (burner.first_date) {
+        const days = Math.max(1, (new Date().getTime() - new Date(burner.first_date).getTime()) / (1000 * 3600 * 24));
+        burnRate = (burner.all_time_expenses || 0) / days;
     }
     return {
         totalRevenue,
@@ -330,10 +341,10 @@ const getFinanceOverview = async (startDate = null, endDate = null) => {
         netProfit,
         taxLiability,
         burnRate,
-        inventoryValue: invData.totalValue || 0,
-        totalStockItems: invData.totalQty || 0,
-        periodBaseSpend: auditData.baseSpend || 0,
-        periodLandedSpend: auditData.landedSpend || 0,
+        inventoryValue: invData.total_value || 0,
+        totalStockItems: invData.total_qty || 0,
+        periodBaseSpend: auditData.base_spend || 0,
+        periodLandedSpend: auditData.landed_spend || 0,
         orderCount: orders.length,
     };
 };
@@ -367,10 +378,13 @@ const addSupplier = async (data) => {
 
 // ── Expenses ────────────────────────────────────────────────────────────────
 
-/** Expenses, newest first, optionally between two dates. See the file header for the known problem kept 1:1. */
-const getExpenses = (startDate = null, endDate = null) => many(
-    `SELECT * FROM expenses ${startDate && endDate ? `WHERE expense_date BETWEEN '${startDate}' AND '${endDate}'` : ''} ORDER BY expense_date DESC`,
-);
+/** Expenses, newest first, optionally between two dates (YYYY-MM-DD, whole days). */
+const getExpenses = async (startDate = null, endDate = null) => {
+    const range = dayRange(startDate, endDate);
+    return range
+        ? many('SELECT * FROM expenses WHERE expense_date BETWEEN $1 AND $2 ORDER BY expense_date DESC', range)
+        : many('SELECT * FROM expenses ORDER BY expense_date DESC');
+};
 
 const getBatchExpenses = (batchId) => many('SELECT * FROM expenses WHERE reference_id = $1 ORDER BY expense_date DESC', [batchId]);
 
