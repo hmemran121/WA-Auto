@@ -3,7 +3,8 @@
  * stock), suppliers and their ledger, expenses and the finance overview of db.js, written against the adapter
  * versions and kept green after the port to core/repositories/finance.js. Money results are pinned exactly on
  * a fixed set of purchases, expenses and orders (the "before / after sums" check of the plan), including
- * the queries that fail on PostgreSQL today (pinned as failures; fixed separately).
+ * the batch list, open supplier batches, last purchase price, whole-day date ranges and refused date text
+ * (the fixes after the port).
  */
 'use strict';
 
@@ -141,11 +142,21 @@ describe('single purchase', () => {
         expect(batch.map((r) => r.product_name).sort()).toEqual([`${TAG}_cap`, `${TAG}_shirt`]);
     });
 
-    test('broken on PostgreSQL today (pinned; fixed separately): batch list', async () => {
-        await expect(db.getProcurementBatches()).rejects.toThrow(/must appear in the GROUP BY/);
-        // "$3 IS NULL" alone gives the parameter no type: fails for every call
-        await expect(db.getLastPurchasePrice(p.shirt, ' m ')).rejects.toThrow(/could not determine data type of parameter/);
-        await expect(db.getLastPurchasePrice(p.cap, null)).rejects.toThrow(/could not determine data type of parameter/);
+    test('batch list (newest first, totals; purchases without a batch not listed) and last purchase price', async () => {
+        const batches = await db.getProcurementBatches();
+        expect(batches).toHaveLength(2);
+        expect(Object.keys(batches[0])).toEqual(['batch_id', 'supplier', 'date', 'total_qty', 'total_investment', 'total_landed_investment', 'item_count']);
+        expect(batches[0]).toMatchObject({ supplier: `${TAG} Traders`, total_qty: 3, total_investment: 100, total_landed_investment: 100, item_count: 2 });
+        expect(batches[1]).toEqual({
+            batch_id: p.batch, supplier: `${TAG} Traders`, date: new Date('2026-11-20T10:00:00Z'),
+            total_qty: 15, total_investment: 1000, total_landed_investment: 1400, item_count: 2,
+        });
+
+        expect(await db.getLastPurchasePrice(p.shirt, ' m ')).toBe(50);
+        expect(await db.getLastPurchasePrice(p.cap, null)).toBe(100); // the 'nope' purchase (80) has a variant
+        expect(await db.getLastPurchasePrice(p.cap, undefined)).toBe(100);
+        expect(await db.getLastPurchasePrice(p.cap, 'nope')).toBe(80);
+        expect(await db.getLastPurchasePrice(p.shirt, 'XXL')).toBeNull();
     });
 });
 
@@ -174,8 +185,16 @@ describe('suppliers', () => {
         expect((await q('SELECT reference_id, note, date FROM supplier_ledger WHERE id = $1', [id]))[0]).toEqual({ reference_id: 'R9', note: 'n', date: new Date('2026-11-22T00:00:00Z') });
     });
 
-    test('broken on PostgreSQL today (pinned; fixed separately): open batches', async () => {
-        await expect(db.getSupplierBatches(p.supplier)).rejects.toThrow(/total_due/);
+    test('open batches: money still due, newest first, with balance (manual payments are not batches)', async () => {
+        const open = await db.getSupplierBatches(p.supplier);
+        expect(open).toHaveLength(2);
+        expect(Object.keys(open[0])).toEqual(['reference_id', 'date', 'note', 'total_due', 'total_paid', 'balance']);
+        expect(open[0]).toMatchObject({ total_due: 100, total_paid: 0, balance: 100, note: 'Batch Procurement: 2 items' });
+        expect(open[1]).toMatchObject({ reference_id: p.batch, total_due: 1300, total_paid: 400, balance: 900 });
+        // paying a batch in full removes it from the list
+        await db.addSupplierPayment({ supplier_id: p.supplier, amount: 100, reference_id: open[0].reference_id });
+        expect((await db.getSupplierBatches(p.supplier)).map((b) => b.reference_id)).toEqual([p.batch]);
+        expect(await db.getSupplierBatches(999999999)).toEqual([]);
     });
 });
 
@@ -189,6 +208,11 @@ describe('expenses and finance overview', () => {
         const nov = await db.getExpenses('2026-11-01', '2026-11-30');
         expect(nov[0].id).toBe(rent);
         expect(nov.map((e) => e.category).sort()).toEqual(['Labour', 'Rent', 'Truck']);
+        // the end date counts as a whole day (Rent is at noon on the 25th)
+        expect((await db.getExpenses('2026-11-25', '2026-11-25')).map((e) => e.id)).toEqual([rent]);
+        // date text that is not YYYY-MM-DD is refused, never put into the SQL
+        await expect(db.getExpenses("2026-11-01' OR '1'='1", '2026-11-30')).rejects.toThrow(/Invalid date/);
+        await expect(db.getExpenses('2026-11-01', '2026-11-30; DROP TABLE expenses')).rejects.toThrow(/Invalid date/);
         expect((await db.getBatchExpenses(p.batch)).map((e) => e.category).sort()).toEqual(['Labour', 'Truck']);
         expect(await db.deleteExpense(tea)).toEqual({ success: true });
         expect(await db.deleteExpense(tea)).toEqual({ success: true });
@@ -209,11 +233,23 @@ describe('expenses and finance overview', () => {
             netProfit: 1000 - cogs - expenses, taxLiability: (1000 - cogs - expenses) * 0.15,
             orderCount: 1,
         });
-        // Known bug, pinned (fixed separately): camel-case aliases read back lower-cased, so these are always 0
-        expect(out).toMatchObject({ inventoryValue: 0, totalStockItems: 0, burnRate: 0, periodBaseSpend: 0, periodLandedSpend: 0 });
+        // inventory: products in stock at landed cost (the whole catalog; other suites may add products)
+        const [inv] = await q('SELECT SUM(stock_quantity * landed_cost) AS v, SUM(stock_quantity) AS n FROM intelligent_product_catalog WHERE stock_quantity > 0');
+        expect(out.inventoryValue).toBe(inv.v);
+        expect(out.totalStockItems).toBe(inv.n);
+        expect(out.inventoryValue).toBeGreaterThanOrEqual(13 * 70 + 9 * 80 + 3 * 10);
+        // burn rate: all non-logistics expenses (rent 200) per day since the first one
+        const days = Math.max(1, (Date.now() - new Date('2026-11-25T12:00:00Z').getTime()) / 86400000);
+        expect(out.burnRate).toBeCloseTo(200 / days, 2);
+        // purchase spend (all time): goods 500+500+20+80+100+50+25; landed 700+700+20+80 (single purchases have none)
+        expect(out).toMatchObject({ periodBaseSpend: 1275, periodLandedSpend: 1500 });
 
         const ranged = await db.getFinanceOverview('2026-11-26', '2026-11-26');
         expect(ranged).toMatchObject({ totalRevenue: 1000, orderCount: 1, totalExpenses: 0, periodBaseSpend: 0, periodLandedSpend: 0 });
+        // the first batch (20th) and the first single purchase (21st); rent (25th) is outside
+        const firstDays = await db.getFinanceOverview('2026-11-20', '2026-11-21');
+        expect(firstDays).toMatchObject({ totalRevenue: 0, totalExpenses: 0, periodBaseSpend: 1000 + 100, periodLandedSpend: 1400 });
+        await expect(db.getFinanceOverview("2026-11-01' OR '1'='1", '2026-11-30')).rejects.toThrow(/Invalid date/);
         const empty = await db.getFinanceOverview('2020-01-01', '2020-01-02');
         expect(empty).toMatchObject({ totalRevenue: 0, realizedCash: 0, totalCOGS: 0, totalExpenses: 0, netProfit: 0, taxLiability: 0, orderCount: 0 });
     });
