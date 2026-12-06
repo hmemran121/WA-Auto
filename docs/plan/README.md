@@ -7,6 +7,8 @@ Read only the file of the step that is active (`docs/NOW.md` says which).
 | `B5.md` | Socket hub + workers out of server.js (next) | ≤ 40 lines |
 | `B4.md` | Repositories, remove `db-adapter.js` | ≤ 40 lines |
 | `followups.md` | Small items S1–S8 | ≤ 30 lines |
+| `SCHEDULE_TEST.md` | Scheduled campaign + countdown test with the user (active) | ≤ 45 lines |
+| `BACKLOG.md` | Later, not now (dark mode, page translation) | ≤ 20 lines |
 | `rollout.md` | Live / VPS rollout checklist (use with Phase C) | ≤ 40 lines |
 
 Order: B-5 → B-4 (4.1–4.2, then domains, then 4.4); follow-ups in between; Phase C when the VPS exists
