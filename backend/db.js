@@ -19,6 +19,7 @@ const sendBlocklistRepo = require('./core/repositories/send-blocklist');
 const campaignRecipientsRepo = require('./core/repositories/campaign-recipients');
 const analyticsRepo = require('./core/repositories/analytics');
 const campaignsRepo = require('./core/repositories/campaigns');
+const aiBrainRepo = require('./core/repositories/ai-brain');
 const { campaignAttachments } = require('./core/messaging/campaign-media');
 const campaignPolicy = require('./core/messaging/campaign-policy');
 const audienceGuard = require('./core/messaging/audience-guard');
@@ -262,530 +263,59 @@ const dbUtils = {
     // ── AI Brain Architecture ──────────────────────────────────────────────────
 
     // Business Profile (Singleton)
-    getBusinessProfile: () => {
-        return new Promise((resolve, reject) => {
-            db.get(`SELECT * FROM business_profiles ORDER BY id DESC LIMIT 1`, (err, row) => {
-                if (err) reject(err);
-                else resolve(row || {});
-            });
-        });
-    },
+    getBusinessProfile: aiBrainRepo.getBusinessProfile,
 
-    saveBusinessProfile: (data) => {
-        const { company_name, about_text, contact_email, contact_phone, address, delivery_charge_inside, delivery_charge_outside, delivery_timeframe, payment_methods, social_links, return_policy, refund_policy, shipping_policy, exchange_policy, operating_hours, main_website_url, ai_auto_reply_enabled, embedding } = data;
-        return new Promise((resolve, reject) => {
-            // Check if profile exists
-            db.get(`SELECT id FROM business_profiles LIMIT 1`, (err, row) => {
-                if (err) return reject(err);
-                if (row) {
-                    const fields = [];
-                    const params = [];
-                    if (company_name !== undefined) { fields.push('company_name = ?'); params.push(company_name); }
-                    if (about_text !== undefined) { fields.push('about_text = ?'); params.push(about_text); }
-                    if (contact_email !== undefined) { fields.push('contact_email = ?'); params.push(contact_email); }
-                    if (contact_phone !== undefined) { fields.push('contact_phone = ?'); params.push(contact_phone); }
-                    if (address !== undefined) { fields.push('address = ?'); params.push(address); }
-                    if (delivery_charge_inside !== undefined) { fields.push('delivery_charge_inside = ?'); params.push(delivery_charge_inside); }
-                    if (delivery_charge_outside !== undefined) { fields.push('delivery_charge_outside = ?'); params.push(delivery_charge_outside); }
-                    if (delivery_timeframe !== undefined) { fields.push('delivery_timeframe = ?'); params.push(delivery_timeframe); }
-                    if (payment_methods !== undefined) { fields.push('payment_methods = ?'); params.push(payment_methods); }
-                    if (social_links !== undefined) { fields.push('social_links = ?'); params.push(social_links); }
-                    if (return_policy !== undefined) { fields.push('return_policy = ?'); params.push(return_policy); }
-                    if (refund_policy !== undefined) { fields.push('refund_policy = ?'); params.push(refund_policy); }
-                    if (shipping_policy !== undefined) { fields.push('shipping_policy = ?'); params.push(shipping_policy); }
-                    if (exchange_policy !== undefined) { fields.push('exchange_policy = ?'); params.push(exchange_policy); }
-                    if (operating_hours !== undefined) { fields.push('operating_hours = ?'); params.push(operating_hours); }
-                    if (main_website_url !== undefined) { fields.push('main_website_url = ?'); params.push(main_website_url); }
-                    if (ai_auto_reply_enabled !== undefined) { fields.push('ai_auto_reply_enabled = ?'); params.push(ai_auto_reply_enabled); }
-                    if (embedding !== undefined) { fields.push('embedding = ?'); params.push(embedding); }
-
-                    if (fields.length === 0) return resolve({ success: true, id: row.id });
-
-                    fields.push('updated_at = CURRENT_TIMESTAMP');
-                    params.push(row.id);
-
-                    const stmt = db.prepare(`UPDATE business_profiles SET ${fields.join(', ')} WHERE id = ?`);
-                    stmt.run(...params, function (err) {
-                        if (err) reject(err);
-                        else resolve({ success: true, id: row.id });
-                    });
-                    stmt.finalize();
-                } else {
-                    const stmt = db.prepare(`
-                        INSERT INTO business_profiles(
-        company_name, about_text, contact_email, contact_phone, address,
-        delivery_charge_inside, delivery_charge_outside, delivery_timeframe,
-        payment_methods, social_links, return_policy, refund_policy,
-        shipping_policy, exchange_policy, operating_hours,
-        main_website_url, ai_auto_reply_enabled, embedding
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    `);
-                    stmt.run(company_name, about_text, contact_email, contact_phone, address, delivery_charge_inside, delivery_charge_outside, delivery_timeframe, payment_methods, social_links, return_policy, refund_policy, shipping_policy, exchange_policy, operating_hours, main_website_url, ai_auto_reply_enabled, embedding, function (err) {
-                        if (err) reject(err);
-                        else resolve({ success: true, id: this.lastID });
-                    });
-                    stmt.finalize();
-                }
-            });
-        });
-    },
+    saveBusinessProfile: aiBrainRepo.saveBusinessProfile,
 
     // AI Products
-    getAIProducts: (options = {}) => {
-        const { search, url, category_id, limit = 10000, offset = 0 } = options;
-        return new Promise((resolve, reject) => {
-            let query = `
-                SELECT ipc.*, pc.name as category_name, pc.shipping_inside, pc.shipping_outside, pc.special_policy
-                FROM intelligent_product_catalog ipc
-                LEFT JOIN product_categories pc ON ipc.category_id = pc.id
-            `;
-            const params = [];
-            const conditions = [];
+    getAIProducts: aiBrainRepo.getAIProducts,
 
-            if (url) {
-                conditions.push(`product_url = ?`);
-                params.push(url);
-            }
-            if (search) {
-                conditions.push(`(ipc.name LIKE ? OR ipc.description LIKE ?)`);
-                params.push(`%${search}%`, `%${search}%`);
-            }
-            if (category_id) {
-                conditions.push(`ipc.category_id = ?`);
-                params.push(category_id);
-            }
+    getAIProductById: aiBrainRepo.getAIProductById,
 
-            if (conditions.length > 0) {
-                query += ` WHERE ` + conditions.join(' AND ');
-            }
+    countAIProducts: aiBrainRepo.countAIProducts,
 
-            query += ` ORDER BY ipc.updated_at DESC LIMIT ? OFFSET ? `;
-            params.push(limit, offset);
+    countAIProductsPendingVector: aiBrainRepo.countAIProductsPendingVector,
 
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else {
-                    const parsed = rows.map(r => {
-                        let variants;
-                        try {
-                            let raw = r.variants ? (typeof r.variants === 'string' ? JSON.parse(r.variants) : r.variants) : null;
-                            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-                                variants = raw;
-                            } else {
-                                variants = Array.isArray(raw) ? { items: raw } : { items: [] };
-                            }
-                        } catch (e) {
-                            variants = { items: [] };
-                        }
-                        return {
-                            ...r,
-                            variants
-                        };
-                    });
-                    resolve(parsed);
-                }
-            });
-        });
-    },
+    addAIProduct: aiBrainRepo.addAIProduct,
 
-    getAIProductById: (id) => {
-        return new Promise((resolve, reject) => {
-            const query = `
-                SELECT ipc.*, pc.name as category_name
-                FROM intelligent_product_catalog ipc
-                LEFT JOIN product_categories pc ON ipc.category_id = pc.id
-                WHERE ipc.id = ?
-            `;
-            db.get(query, [id], (err, row) => {
-                if (err) reject(err);
-                else {
-                    if (row) {
-                        try {
-                            const raw = row.variants ? (typeof row.variants === 'string' ? JSON.parse(row.variants) : row.variants) : null;
-                            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-                                row.variants = raw;
-                            } else {
-                                row.variants = Array.isArray(raw) ? { items: raw } : { items: [] };
-                            }
-                        } catch (e) {
-                            row.variants = { items: [] };
-                        }
-                    }
-                    resolve(row);
-                }
-            });
-        });
-    },
+    updateAIProduct: aiBrainRepo.updateAIProduct,
 
-    countAIProducts: (options = {}) => {
-        const { search } = options;
-        return new Promise((resolve, reject) => {
-            let query = `SELECT COUNT(*) as count FROM intelligent_product_catalog`;
-            const params = [];
-            if (search) {
-                query += ` WHERE name LIKE ? OR description LIKE ? `;
-                params.push(`%${search}%`, `%${search}%`);
-            }
-            db.get(query, params, (err, row) => {
-                if (err) reject(err);
-                else resolve(row?.count || 0);
-            });
-        });
-    },
+    deleteAIProduct: aiBrainRepo.deleteAIProduct,
 
-    countAIProductsPendingVector: () => {
-        return new Promise((resolve, reject) => {
-            const query = `
-                SELECT COUNT(*) as count 
-                FROM intelligent_product_catalog 
-                WHERE embedding IS NULL OR embedding = 'null' OR embedding = '[]' OR embedding = ''
-            `;
-            db.get(query, (err, row) => {
-                if (err) reject(err);
-                else resolve(row?.count || 0);
-            });
-        });
-    },
+    bulkDeleteAIProducts: aiBrainRepo.bulkDeleteAIProducts,
 
-    addAIProduct: (data) => {
-        const { name, sku, price, description, full_description, image_url, product_url, variants, source = 'manual', manual_override = 1, vector_id, embedding, regular_price, sale_price, category_id } = data;
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`
-                INSERT INTO intelligent_product_catalog(
-        name, sku, price, description, full_description, image_url, product_url, variants, source, manual_override, vector_id, embedding, regular_price, sale_price, technical_attributes, category_id
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `);
-            const variantsStr = variants ? (typeof variants === 'string' ? variants : JSON.stringify(variants)) : '{}';
-            stmt.run(
-                name, sku, price, description, full_description, image_url, product_url, variantsStr,
-                source, manual_override, vector_id, embedding, regular_price, sale_price,
-                data.technical_attributes || data.specifications || "",
-                category_id,
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ id: this.lastID });
-                }
-            );
-            stmt.finalize();
-        });
-    },
-
-    updateAIProduct: (id, data) => {
-        const { name, sku, price, description, full_description, image_url, product_url, variants, manual_override, vector_id, embedding, regular_price, sale_price, category_id, stock_quantity, ai_attributes, ai_summary } = data;
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-
-            if (name !== undefined) { fields.push('name = ?'); params.push(name); }
-            if (sku !== undefined) { fields.push('sku = ?'); params.push(sku); }
-            if (price !== undefined) { fields.push('price = ?'); params.push(price); }
-            if (description !== undefined) { fields.push('description = ?'); params.push(description); }
-            if (full_description !== undefined) { fields.push('full_description = ?'); params.push(full_description); }
-            if (image_url !== undefined) { fields.push('image_url = ?'); params.push(image_url); }
-            if (product_url !== undefined) { fields.push('product_url = ?'); params.push(product_url); }
-            if (category_id !== undefined) { fields.push('category_id = ?'); params.push(category_id); }
-            if (manual_override !== undefined) { fields.push('manual_override = ?'); params.push(manual_override); }
-            if (vector_id !== undefined) { fields.push('vector_id = ?'); params.push(vector_id); }
-            if (embedding !== undefined) { fields.push('embedding = ?'); params.push(embedding); }
-            if (regular_price !== undefined) { fields.push('regular_price = ?'); params.push(regular_price); }
-            if (sale_price !== undefined) { fields.push('sale_price = ?'); params.push(sale_price); }
-            if (ai_attributes !== undefined) { fields.push('ai_attributes = ?'); params.push(typeof ai_attributes === 'string' ? ai_attributes : JSON.stringify(ai_attributes)); }
-            if (ai_summary !== undefined) { fields.push('ai_summary = ?'); params.push(ai_summary); }
-            
-            // Handle Stock Sync: If variants are provided, recalculate stock_quantity automatically
-            if (variants !== undefined) {
-                fields.push('variants = ?');
-                const variantsStr = typeof variants === 'string' ? variants : JSON.stringify(variants);
-                params.push(variantsStr);
-
-                try {
-                    const parsed = typeof variants === 'string' ? JSON.parse(variants) : variants;
-                    const items = parsed?.items || (Array.isArray(parsed) ? parsed : []);
-                    const totalFromVariants = items.reduce((sum, v) => sum + (parseFloat(v.stock || v.stock_quantity || v.quantity) || 0), 0);
-                    fields.push('stock_quantity = ?');
-                    params.push(totalFromVariants);
-                } catch (e) {
-                    console.error("Stock recalibration error in updateAIProduct:", e);
-                    if (stock_quantity !== undefined) { fields.push('stock_quantity = ?'); params.push(stock_quantity); }
-                }
-            } else if (stock_quantity !== undefined) {
-                fields.push('stock_quantity = ?');
-                params.push(stock_quantity);
-            }
-            if (data.technical_attributes !== undefined || data.specifications !== undefined) { fields.push('technical_attributes = ?'); params.push(data.technical_attributes || data.specifications); }
-
-            if (fields.length === 0) return resolve({ success: true });
-
-            fields.push('updated_at = CURRENT_TIMESTAMP');
-            params.push(id);
-
-            const stmt = db.prepare(`UPDATE intelligent_product_catalog SET ${fields.join(', ')} WHERE id = ? `);
-            stmt.run(...params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-
-    deleteAIProduct: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM intelligent_product_catalog WHERE id = ? ', [id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
-
-    bulkDeleteAIProducts: (ids) => {
-        return new Promise((resolve, reject) => {
-            if (!ids || ids.length === 0) return resolve({ success: true, changes: 0 });
-            const placeholders = ids.map(() => '?').join(',');
-            db.run(`DELETE FROM intelligent_product_catalog WHERE id IN (${placeholders})`, ids, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
-
-    bulkDeleteAIProductsByFilter: (filter = {}) => {
-        return new Promise((resolve, reject) => {
-            const { search } = filter;
-            let query = `DELETE FROM intelligent_product_catalog`;
-            const params = [];
-            if (search) {
-                query += ` WHERE name LIKE ? OR description LIKE ? `;
-                params.push(`%${search}%`, `%${search}%`);
-            }
-            db.run(query, params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
+    bulkDeleteAIProductsByFilter: aiBrainRepo.bulkDeleteAIProductsByFilter,
 
     // Knowledge Documents
-    getKnowledgeDocuments: (options = {}) => {
-        const { onlyUnvectorized = false } = options;
-        return new Promise((resolve, reject) => {
-            let query = `SELECT * FROM knowledge_documents`;
-            if (onlyUnvectorized) {
-                query += ` WHERE embedding IS NULL`;
-            }
-            query += ` ORDER BY created_at DESC`;
+    getKnowledgeDocuments: aiBrainRepo.getKnowledgeDocuments,
 
-            db.all(query, (err, docs) => {
-                if (err) return reject(err);
-                if (!docs || docs.length === 0) return resolve([]);
+    updateKnowledgeDocument: aiBrainRepo.updateKnowledgeDocument,
 
-                // Fetch all pins
-                db.all(`SELECT * FROM knowledge_pins`, (err2, pins) => {
-                    if (err2) {
-                        console.error("[DB] Error fetching pins:", err2);
-                        return resolve(docs.map(d => ({ ...d, pinned_items: [] })));
-                    }
+    addKnowledgeDocument: aiBrainRepo.addKnowledgeDocument,
 
-                    const docsWithPins = docs.map(doc => {
-                        const docPins = pins
-                            .filter(p => p.knowledge_id === doc.id)
-                            .map(p => ({ id: p.item_id, type: p.item_type }));
-                        return {
-                            ...doc,
-                            pinned_items: docPins
-                        };
-                    });
-                    resolve(docsWithPins);
-                });
-            });
-        });
-    },
+    incrementKnowledgeUsage: aiBrainRepo.incrementKnowledgeUsage,
 
-    updateKnowledgeDocument: (id, data) => {
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
+    syncKnowledgePins: aiBrainRepo.syncKnowledgePins,
 
-            if (data.title !== undefined) { fields.push('title = ?'); params.push(data.title); }
-            if (data.content !== undefined) { fields.push('content = ?'); params.push(data.content); }
-            if (data.type !== undefined) { fields.push('type = ?'); params.push(data.type); }
-            if (data.embedding !== undefined) { fields.push('embedding = ?'); params.push(data.embedding); }
-            if (data.is_pinned !== undefined) { fields.push('is_pinned = ?'); params.push(data.is_pinned); }
-            if (data.pinned_item_id !== undefined) { fields.push('pinned_item_id = ?'); params.push(data.pinned_item_id); }
-            if (data.expiry_date !== undefined) { fields.push('expiry_date = ?'); params.push(data.expiry_date); }
-            if (data.media_url !== undefined) { fields.push('media_url = ?'); params.push(data.media_url); }
-            if (data.media_type !== undefined) { fields.push('media_type = ?'); params.push(data.media_type); }
-            if (data.action_tag !== undefined) { fields.push('action_tag = ?'); params.push(data.action_tag); }
-            if (data.response_style !== undefined) { fields.push('response_style = ?'); params.push(data.response_style); }
-
-            if (fields.length === 0) return resolve({ success: true });
-            params.push(id);
-
-            const stmt = db.prepare(`UPDATE knowledge_documents SET ${fields.join(', ')} WHERE id = ? `);
-            stmt.run(...params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
-
-    addKnowledgeDocument: (data) => {
-        const { title, content, type = 'faq', embedding = null, is_pinned = 0, pinned_item_id = null, response_style = 'conversational', expiry_date = null, media_url = null, media_type = null, action_tag = null } = data;
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`INSERT INTO knowledge_documents(title, content, type, embedding, is_pinned, pinned_item_id, response_style, expiry_date, media_url, media_type, action_tag) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-            stmt.run(title, content, type, embedding, is_pinned, pinned_item_id, response_style, expiry_date, media_url, media_type, action_tag, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
-
-    incrementKnowledgeUsage: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run(`
-                UPDATE knowledge_documents 
-                SET usage_count = usage_count + 1, last_used_at = (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-                WHERE id = ?
-            `, [id], (err) => {
-                if (err) reject(err);
-                else resolve(true);
-            });
-        });
-    },
-
-    syncKnowledgePins: (docId, pins) => {
-        return new Promise((resolve, reject) => {
-            db.serialize(() => {
-                db.run('BEGIN TRANSACTION');
-                db.run('DELETE FROM knowledge_pins WHERE knowledge_id = ?', [docId]);
-                const stmt = db.prepare(`INSERT INTO knowledge_pins(knowledge_id, item_id, item_type) VALUES(?, ?, ?)`);
-                pins.forEach(p => stmt.run(docId, p.id, p.type));
-                stmt.finalize();
-                db.run('COMMIT', (err) => {
-                    if (err) { db.run('ROLLBACK'); reject(err); }
-                    else resolve({ success: true });
-                });
-            });
-        });
-    },
-
-    getPinsForProduct: (productId, categoryId) => {
-        return new Promise((resolve, reject) => {
-            const query = `
-                SELECT k.*, p.item_type 
-                FROM knowledge_documents k
-                JOIN knowledge_pins p ON k.id = p.knowledge_id
-                WHERE (p.item_type = 'product' AND p.item_id = ?)
-                   OR (p.item_type = 'category' AND p.item_id = ?)
-            `;
-            db.all(query, [productId, categoryId || null], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getPinsForProduct: aiBrainRepo.getPinsForProduct,
 
     // ── Product Categories ───────────────────────────────────────────────────
-    getCategories: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`SELECT * FROM product_categories ORDER BY name ASC`, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getCategories: aiBrainRepo.getCategories,
 
-    addCategory: (data) => {
-        const { name, shipping_inside, shipping_outside, special_policy } = data;
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`INSERT INTO product_categories(name, shipping_inside, shipping_outside, special_policy) VALUES(?, ?, ?, ?)`);
-            stmt.run(name, shipping_inside, shipping_outside, special_policy, function (err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-            stmt.finalize();
-        });
-    },
+    addCategory: aiBrainRepo.addCategory,
 
-    updateCategory: (id, data) => {
-        return new Promise((resolve, reject) => {
-            const fields = [];
-            const params = [];
-            if (data.name !== undefined) { fields.push('name = ?'); params.push(data.name); }
-            if (data.shipping_inside !== undefined) { fields.push('shipping_inside = ?'); params.push(data.shipping_inside); }
-            if (data.shipping_outside !== undefined) { fields.push('shipping_outside = ?'); params.push(data.shipping_outside); }
-            if (data.special_policy !== undefined) { fields.push('special_policy = ?'); params.push(data.special_policy); }
-            
-            if (fields.length === 0) return resolve({ success: true });
-            params.push(id);
-            db.run(`UPDATE product_categories SET ${fields.join(', ')} WHERE id = ?`, params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-        });
-    },
+    updateCategory: aiBrainRepo.updateCategory,
 
-    deleteCategory: (id) => {
-        return new Promise((resolve, reject) => {
-            // Reassign products to 'General' (id 1 assumed or first found)
-            db.serialize(() => {
-                db.run('BEGIN TRANSACTION');
-                db.run('UPDATE intelligent_product_catalog SET category_id = NULL WHERE category_id = ?', [id]);
-                db.run('DELETE FROM product_categories WHERE id = ?', [id], function (err) {
-                    if (err) { db.run('ROLLBACK'); reject(err); }
-                    else { commitThen(() => resolve({ success: true }), reject); }
-                });
-            });
-        });
-    },
+    deleteCategory: aiBrainRepo.deleteCategory,
 
-    deleteKnowledgeDocument: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run(`DELETE FROM knowledge_documents WHERE id = ? `, [id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
+    deleteKnowledgeDocument: aiBrainRepo.deleteKnowledgeDocument,
 
     // Frontier Management (Enterprise Optimization)
-    addToFrontier: (processId, url, status = 'pending') => {
-        const urlHash = require('crypto').createHash('md5').update(url).digest('hex');
-        // One row per (process, URL): migration 1765670400000_crawler_frontier_unique adds the unique index.
-        // Before it runs (no matching constraint, 42P10) the row is simply inserted, as it used to be.
-        const { query } = require('./core/database/db-pg');
-        return query(
-            `INSERT INTO crawler_frontier (process_id, url_hash, url, status) VALUES ($1, $2, $3, $4)
-             ON CONFLICT (process_id, url_hash) DO UPDATE SET status = EXCLUDED.status, url = EXCLUDED.url
-             RETURNING id`,
-            [processId, urlHash, url, status]
-        ).catch((e) => {
-            if (e && e.code === '42P10') {
-                return query('INSERT INTO crawler_frontier (process_id, url_hash, url, status) VALUES ($1, $2, $3, $4) RETURNING id', [processId, urlHash, url, status]);
-            }
-            throw e;
-        }).then((r) => ({ id: r.rows[0].id }));
-    },
+    addToFrontier: aiBrainRepo.addToFrontier,
 
-    checkFrontier: (processId, url) => {
-        const urlHash = require('crypto').createHash('md5').update(url).digest('hex');
-        return new Promise((resolve, reject) => {
-            db.get(`SELECT status FROM crawler_frontier WHERE process_id = ? AND url_hash = ?`, [processId, urlHash], (err, row) => {
-                if (err) reject(err);
-                else resolve(row ? row.status : null);
-            });
-        });
-    },
+    checkFrontier: aiBrainRepo.checkFrontier,
 
-    clearFrontier: (processId) => {
-        return new Promise((resolve, reject) => {
-            db.run(`DELETE FROM crawler_frontier WHERE process_id = ?`, [processId], function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-        });
-    },
+    clearFrontier: aiBrainRepo.clearFrontier,
 
     // ── WhatsApp Account Management ──────────────────────────────────────────
     updateConnectedAccount: waAccountRepo.updateConnectedAccount,
@@ -1207,35 +737,11 @@ const dbUtils = {
     getIntelligenceStats: customersRepo.getIntelligenceStats,
 
     // Intent Management Helpers
-    getIntents: () => {
-        return new Promise((resolve, reject) => {
-            db.all("SELECT * FROM intelligent_intents ORDER BY intent_tag ASC", (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getIntents: aiBrainRepo.getIntents,
 
-    addIntent: (data) => {
-        return new Promise((resolve, reject) => {
-            db.run(`
-                INSERT INTO intelligent_intents (intent_tag, media_url, media_type, description)
-                VALUES (?, ?, ?, ?)
-            `, [data.intent_tag.toUpperCase(), data.media_url, data.media_type || 'image', data.description], function(err) {
-                if (err) reject(err);
-                else resolve({ id: this.lastID });
-            });
-        });
-    },
+    addIntent: aiBrainRepo.addIntent,
 
-    deleteIntent: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run("DELETE FROM intelligent_intents WHERE id = ?", [id], (err) => {
-                if (err) reject(err);
-                else resolve(true);
-            });
-        });
-    },
+    deleteIntent: aiBrainRepo.deleteIntent,
 
     // Outbox Persistence Layer
     addOutgoingQueue: outboxRepo.addOutgoingQueue,
