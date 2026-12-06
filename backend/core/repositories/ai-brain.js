@@ -122,8 +122,8 @@ const countAIProductsPendingVector = async () => {
 };
 
 /**
- * A new product. Resolves { id }. Note: technical_attributes is JSON; without technical_attributes /
- * specifications the empty-string default is rejected by the database (unchanged from before).
+ * A new product. Resolves { id }. technical_attributes (or specifications) is plain text such as
+ * "Fit: Slim | Stretch: Low"; none gives '' (TEXT since migration 1766361600000).
  */
 const addAIProduct = async (data) => {
     const {
