@@ -7,7 +7,6 @@
 
 const { SYSTEM_PLUGINS } = require('./plugin-registry');
 const { query } = require('../database/db-pg');
-const dbUtils = require('../../db');
 
 class PluginService {
     constructor() {
@@ -16,148 +15,88 @@ class PluginService {
     }
 
     /**
-     * Initializes tables and seeds default plugins (Dual SQLite / PostgreSQL support)
+     * Initializes tables and seeds default plugins (PostgreSQL)
      */
     async init() {
         if (this.initialized) return;
 
         try {
-            const isPg = process.env.DB_DRIVER === 'postgres' || !process.env.DB_DRIVER;
+            await query(`
+                CREATE TABLE IF NOT EXISTS plugins (
+                    id VARCHAR(64) PRIMARY KEY,
+                    name VARCHAR(128) NOT NULL,
+                    tagline VARCHAR(255),
+                    description TEXT,
+                    category VARCHAR(64) DEFAULT 'General',
+                    icon VARCHAR(64) DEFAULT 'Package',
+                    version VARCHAR(32) DEFAULT '1.0.0',
+                    author VARCHAR(128) DEFAULT 'WA-Auto Enterprise',
+                    is_core BOOLEAN DEFAULT FALSE,
+                    status VARCHAR(32) DEFAULT 'available',
+                    badge VARCHAR(32) DEFAULT 'PRO',
+                    menu_item JSONB DEFAULT '{}'::jsonb,
+                    tags JSONB DEFAULT '[]'::jsonb,
+                    features JSONB DEFAULT '[]'::jsonb,
+                    pricing JSONB DEFAULT '{}'::jsonb,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+            `);
 
-            if (isPg) {
+            await query(`
+                CREATE TABLE IF NOT EXISTS tenant_plugins (
+                    id SERIAL PRIMARY KEY,
+                    tenant_id VARCHAR(64) NOT NULL,
+                    plugin_id VARCHAR(64) NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+                    is_enabled BOOLEAN DEFAULT FALSE,
+                    settings JSONB DEFAULT '{}'::jsonb,
+                    activated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(tenant_id, plugin_id)
+                );
+            `);
+
+            // Seed system plugins into catalog
+            for (const p of SYSTEM_PLUGINS) {
                 await query(`
-                    CREATE TABLE IF NOT EXISTS plugins (
-                        id VARCHAR(64) PRIMARY KEY,
-                        name VARCHAR(128) NOT NULL,
-                        tagline VARCHAR(255),
-                        description TEXT,
-                        category VARCHAR(64) DEFAULT 'General',
-                        icon VARCHAR(64) DEFAULT 'Package',
-                        version VARCHAR(32) DEFAULT '1.0.0',
-                        author VARCHAR(128) DEFAULT 'WA-Auto Enterprise',
-                        is_core BOOLEAN DEFAULT FALSE,
-                        status VARCHAR(32) DEFAULT 'available',
-                        badge VARCHAR(32) DEFAULT 'PRO',
-                        menu_item JSONB DEFAULT '{}'::jsonb,
-                        tags JSONB DEFAULT '[]'::jsonb,
-                        features JSONB DEFAULT '[]'::jsonb,
-                        pricing JSONB DEFAULT '{}'::jsonb,
-                        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-                    );
-                `);
-
-                await query(`
-                    CREATE TABLE IF NOT EXISTS tenant_plugins (
-                        id SERIAL PRIMARY KEY,
-                        tenant_id VARCHAR(64) NOT NULL,
-                        plugin_id VARCHAR(64) NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
-                        is_enabled BOOLEAN DEFAULT FALSE,
-                        settings JSONB DEFAULT '{}'::jsonb,
-                        activated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-                        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE(tenant_id, plugin_id)
-                    );
-                `);
-
-                // Seed system plugins into catalog
-                for (const p of SYSTEM_PLUGINS) {
-                    await query(`
-                        INSERT INTO plugins (id, name, tagline, description, category, icon, version, author, is_core, status, badge, menu_item, tags, features, pricing)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-                        ON CONFLICT (id) DO UPDATE SET
-                            name = EXCLUDED.name,
-                            tagline = EXCLUDED.tagline,
-                            description = EXCLUDED.description,
-                            category = EXCLUDED.category,
-                            icon = EXCLUDED.icon,
-                            version = EXCLUDED.version,
-                            badge = EXCLUDED.badge,
-                            menu_item = EXCLUDED.menu_item,
-                            tags = EXCLUDED.tags,
-                            features = EXCLUDED.features,
-                            pricing = EXCLUDED.pricing;
-                    `, [
-                        p.id,
-                        p.name,
-                        p.tagline,
-                        p.description,
-                        p.category,
-                        p.icon,
-                        p.version,
-                        p.author,
-                        p.isCore,
-                        p.status,
-                        p.badge,
-                        JSON.stringify(p.menuItem || {}),
-                        JSON.stringify(p.tags || []),
-                        JSON.stringify(p.features || []),
-                        JSON.stringify(p.pricing || {})
-                    ]);
-                }
-
-                // Default tenant gets 'fish-business' enabled by default for seamless continuity
-                await query(`
-                    INSERT INTO tenant_plugins (tenant_id, plugin_id, is_enabled)
-                    VALUES ('default', 'fish-business', TRUE)
-                    ON CONFLICT (tenant_id, plugin_id) DO NOTHING;
-                `);
-            } else {
-                // SQLite fallback
-                await new Promise((resolve) => {
-                    dbUtils.db.serialize(() => {
-                        dbUtils.db.run(`
-                            CREATE TABLE IF NOT EXISTS plugins (
-                                id TEXT PRIMARY KEY,
-                                name TEXT NOT NULL,
-                                tagline TEXT,
-                                description TEXT,
-                                category TEXT DEFAULT 'General',
-                                icon TEXT DEFAULT 'Package',
-                                version TEXT DEFAULT '1.0.0',
-                                author TEXT DEFAULT 'WA-Auto Enterprise',
-                                is_core INTEGER DEFAULT 0,
-                                status TEXT DEFAULT 'available',
-                                badge TEXT DEFAULT 'PRO',
-                                menu_item TEXT DEFAULT '{}',
-                                tags TEXT DEFAULT '[]',
-                                features TEXT DEFAULT '[]',
-                                pricing TEXT DEFAULT '{}',
-                                created_at TEXT DEFAULT CURRENT_TIMESTAMP
-                            )
-                        `);
-
-                        dbUtils.db.run(`
-                            CREATE TABLE IF NOT EXISTS tenant_plugins (
-                                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                tenant_id TEXT NOT NULL,
-                                plugin_id TEXT NOT NULL,
-                                is_enabled INTEGER DEFAULT 0,
-                                settings TEXT DEFAULT '{}',
-                                activated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                                UNIQUE(tenant_id, plugin_id)
-                            )
-                        `);
-
-                        // Seed
-                        for (const p of SYSTEM_PLUGINS) {
-                            dbUtils.db.run(`
-                                INSERT OR REPLACE INTO plugins (id, name, tagline, description, category, icon, version, author, is_core, status, badge, menu_item, tags, features, pricing)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            `, [
-                                p.id, p.name, p.tagline, p.description, p.category, p.icon, p.version, p.author,
-                                p.isCore ? 1 : 0, p.status, p.badge, JSON.stringify(p.menuItem || {}),
-                                JSON.stringify(p.tags || []), JSON.stringify(p.features || []), JSON.stringify(p.pricing || {})
-                            ]);
-                        }
-
-                        dbUtils.db.run(`
-                            INSERT OR IGNORE INTO tenant_plugins (tenant_id, plugin_id, is_enabled)
-                            VALUES ('default', 'fish-business', 1)
-                        `, resolve);
-                    });
-                });
+                    INSERT INTO plugins (id, name, tagline, description, category, icon, version, author, is_core, status, badge, menu_item, tags, features, pricing)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                    ON CONFLICT (id) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        tagline = EXCLUDED.tagline,
+                        description = EXCLUDED.description,
+                        category = EXCLUDED.category,
+                        icon = EXCLUDED.icon,
+                        version = EXCLUDED.version,
+                        badge = EXCLUDED.badge,
+                        menu_item = EXCLUDED.menu_item,
+                        tags = EXCLUDED.tags,
+                        features = EXCLUDED.features,
+                        pricing = EXCLUDED.pricing;
+                `, [
+                    p.id,
+                    p.name,
+                    p.tagline,
+                    p.description,
+                    p.category,
+                    p.icon,
+                    p.version,
+                    p.author,
+                    p.isCore,
+                    p.status,
+                    p.badge,
+                    JSON.stringify(p.menuItem || {}),
+                    JSON.stringify(p.tags || []),
+                    JSON.stringify(p.features || []),
+                    JSON.stringify(p.pricing || {})
+                ]);
             }
+
+            // Default tenant gets 'fish-business' enabled by default for seamless continuity
+            await query(`
+                INSERT INTO tenant_plugins (tenant_id, plugin_id, is_enabled)
+                VALUES ('default', 'fish-business', TRUE)
+                ON CONFLICT (tenant_id, plugin_id) DO NOTHING;
+            `);
 
             this.initialized = true;
             console.log('[EAIOS-PLUGIN] 🧩 Plugin System initialized with', SYSTEM_PLUGINS.length, 'system plugins.');
@@ -173,44 +112,22 @@ class PluginService {
         await this.init();
 
         try {
-            const isPg = process.env.DB_DRIVER === 'postgres' || !process.env.DB_DRIVER;
             let rows = [];
 
-            if (isPg) {
-                const res = await query(`
-                    SELECT 
-                        p.*,
-                        COALESCE(tp.is_enabled, FALSE) as is_enabled,
-                        tp.settings as tenant_settings,
-                        tp.activated_at
-                    FROM plugins p
-                    LEFT JOIN tenant_plugins tp 
-                        ON p.id = tp.plugin_id AND tp.tenant_id = $1
-                    ORDER BY 
-                        CASE WHEN p.id = 'fish-business' THEN 0 ELSE 1 END,
-                        p.name ASC;
-                `, [tenantId]);
-                rows = res.rows;
-            } else {
-                rows = await new Promise((resolve, reject) => {
-                    dbUtils.db.all(`
-                        SELECT 
-                            p.*,
-                            COALESCE(tp.is_enabled, 0) as is_enabled,
-                            tp.settings as tenant_settings,
-                            tp.activated_at
-                        FROM plugins p
-                        LEFT JOIN tenant_plugins tp 
-                            ON p.id = tp.plugin_id AND tp.tenant_id = ?
-                        ORDER BY 
-                            CASE WHEN p.id = 'fish-business' THEN 0 ELSE 1 END,
-                            p.name ASC
-                    `, [tenantId], (err, result) => {
-                        if (err) reject(err);
-                        else resolve(result || []);
-                    });
-                });
-            }
+            const res = await query(`
+                SELECT 
+                    p.*,
+                    COALESCE(tp.is_enabled, FALSE) as is_enabled,
+                    tp.settings as tenant_settings,
+                    tp.activated_at
+                FROM plugins p
+                LEFT JOIN tenant_plugins tp 
+                    ON p.id = tp.plugin_id AND tp.tenant_id = $1
+                ORDER BY 
+                    CASE WHEN p.id = 'fish-business' THEN 0 ELSE 1 END,
+                    p.name ASC;
+            `, [tenantId]);
+            rows = res.rows;
 
             // Normalize JSON fields
             return rows.map(r => ({
@@ -263,30 +180,13 @@ class PluginService {
         }
 
         try {
-            const isPg = process.env.DB_DRIVER === 'postgres' || !process.env.DB_DRIVER;
-
-            if (isPg) {
-                await query(`
-                    INSERT INTO tenant_plugins (tenant_id, plugin_id, is_enabled, updated_at)
-                    VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
-                    ON CONFLICT (tenant_id, plugin_id) DO UPDATE SET
-                        is_enabled = EXCLUDED.is_enabled,
-                        updated_at = CURRENT_TIMESTAMP;
-                `, [tenantId, pluginId, Boolean(isEnabled)]);
-            } else {
-                await new Promise((resolve, reject) => {
-                    dbUtils.db.run(`
-                        INSERT INTO tenant_plugins (tenant_id, plugin_id, is_enabled, updated_at)
-                        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-                        ON CONFLICT(tenant_id, plugin_id) DO UPDATE SET
-                            is_enabled = excluded.is_enabled,
-                            updated_at = CURRENT_TIMESTAMP
-                    `, [tenantId, pluginId, isEnabled ? 1 : 0], (err) => {
-                        if (err) reject(err);
-                        else resolve();
-                    });
-                });
-            }
+            await query(`
+                INSERT INTO tenant_plugins (tenant_id, plugin_id, is_enabled, updated_at)
+                VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+                ON CONFLICT (tenant_id, plugin_id) DO UPDATE SET
+                    is_enabled = EXCLUDED.is_enabled,
+                    updated_at = CURRENT_TIMESTAMP;
+            `, [tenantId, pluginId, Boolean(isEnabled)]);
 
             // Invalidate cache
             this.cache.delete(tenantId);

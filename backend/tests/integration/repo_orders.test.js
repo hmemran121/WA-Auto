@@ -187,3 +187,19 @@ describe('debt chain', () => {
         expect(await db.getDetailedDebtChain(ids.D)).toEqual([]);
     });
 });
+
+describe('active orders (order picker, B-4.4)', () => {
+    test('getActiveOrdersByCustomer: pending, processing and shipped orders, newest first', async () => {
+        const N4 = '8801788000976';
+        const p = await order({ customer_number: N4, status: 'pending', total_amount: 100, shipping_address: 'A' });
+        const s = await order({ customer_number: N4, status: 'shipped', total_amount: 200 });
+        await order({ customer_number: N4, status: 'delivered', total_amount: 300 });
+        await order({ customer_number: N4, status: 'cancelled', total_amount: 400 });
+        const pr = await order({ customer_number: N4, status: 'processing', total_amount: 500 });
+        const out = await db.getActiveOrdersByCustomer(N4);
+        expect(out.map((o) => o.id)).toEqual([pr, s, p]);
+        expect(Object.keys(out[0])).toEqual(['id', 'status', 'total_amount', 'shipping_address', 'created_at']);
+        expect(out[2]).toMatchObject({ status: 'pending', total_amount: 100, shipping_address: 'A' });
+        expect(await db.getActiveOrdersByCustomer('8801788000975')).toEqual([]);
+    });
+});

@@ -39,9 +39,7 @@ module.exports = function register(socket, ctx) {
                     if (isNumeric) {
                         msgRow = await db.getMessageById(Number(lastMsgId));
                     } else {
-                        msgRow = await new Promise(r => {
-                            db.get('SELECT * FROM messages WHERE whatsapp_id = ? LIMIT 1', [String(lastMsgId)], (e, row) => r(row));
-                        });
+                        msgRow = await db.getMessageByWhatsappId(String(lastMsgId));
                     }
 
                     if (msgRow) {
@@ -50,13 +48,7 @@ module.exports = function register(socket, ctx) {
                             waLastMsgId = msgRow.whatsapp_id;
                         } else {
                             // Find closest real whatsapp_id before or at this timestamp
-                            const realRow = await new Promise(r => {
-                                db.get(`
-                                    SELECT whatsapp_id, timestamp FROM messages 
-                                    WHERE number = ? AND whatsapp_id IS NOT NULL AND whatsapp_id NOT LIKE 'WA_SENT_%' AND timestamp <= ?
-                                    ORDER BY timestamp DESC, id DESC LIMIT 1
-                                `, [cleanNumber, msgRow.timestamp || new Date().toISOString()], (e, row) => r(row));
-                            });
+                            const realRow = await db.getLatestRealWhatsappIdBefore(cleanNumber, msgRow.timestamp || new Date().toISOString());
                             if (realRow?.whatsapp_id) {
                                 waLastMsgId = realRow.whatsapp_id;
                             }

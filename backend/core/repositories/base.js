@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Repository base (Phase B-4.2). Repositories replace the callback-style `db.run/get/all` calls of
- * db.js, which core/database/db-adapter.js rewrites from SQLite to PostgreSQL at run time. Here the SQL
- * is written for PostgreSQL directly:
+ * Repository base (Phase B-4.2). Repositories replaced the callback-style `db.run/get/all` calls of
+ * db.js and the SQLite-to-PostgreSQL adapter that rewrote them (removed in B-4.4). The SQL is written for
+ * PostgreSQL directly:
  *   - async/await, `$1, $2` parameters
  *   - explicit `RETURNING` / `ON CONFLICT` (no implicit `RETURNING id`, no `INSERT OR IGNORE/REPLACE`)
  *   - PostgreSQL dates (`now()`, `interval`, `to_char`), never `strftime` / `datetime('now')`

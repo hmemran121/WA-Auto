@@ -197,6 +197,21 @@ const updateMessageReaction = async (whatsappId, reaction, ctx) => ({
 
 const getMessageById = async (id, ctx) => one('SELECT * FROM messages WHERE id = $1', [id], ctx);
 
+/** A message by its WhatsApp id; null when there is none. */
+const getMessageByWhatsappId = async (whatsappId, ctx) => one('SELECT * FROM messages WHERE whatsapp_id = $1 LIMIT 1', [String(whatsappId)], ctx);
+
+/**
+ * The newest message of a chat with a real WhatsApp id (not a local 'WA_SENT_' placeholder) at or before a
+ * time: { whatsapp_id, timestamp }, or null.
+ */
+const getLatestRealWhatsappIdBefore = async (number, timestamp, ctx) => one(
+    `SELECT whatsapp_id, timestamp FROM messages
+      WHERE number = $1 AND whatsapp_id IS NOT NULL AND whatsapp_id NOT LIKE 'WA_SENT_%' AND timestamp <= $2
+      ORDER BY timestamp DESC, id DESC LIMIT 1`,
+    [number, timestamp],
+    ctx,
+);
+
 /**
  * A message's text for the AI: a voice-note transcript or photo description stored in metadata (by
  * core/messaging/chat-ai.js) is included, so later replies remember them. Rows without them are unchanged.
@@ -238,5 +253,6 @@ const getEnhancedConversationContext = async (number, messageLimit = 10, ctx) =>
 
 module.exports = {
     addMessage, getMessages, getMessagesPaginated, getChatHistory, updateMessageReaction, getMessageById,
+    getMessageByWhatsappId, getLatestRealWhatsappIdBefore,
     getConversationContext, getEnhancedConversationContext,
 };
