@@ -67,23 +67,32 @@ describe('product categories', () => {
 describe('AI products', () => {
     test('add + get by id: variants normalised to { items }, category name joined; missing id is undefined', async () => {
         const { id: cat } = await db.addCategory({ name: `${TAG}_cat`, shipping_inside: '40' });
-        const out = await db.addAIProduct({ name: `${TAG}_shirt`, sku: 'S1', price: '500', description: 'blue shirt', variants: [{ name: 'M', stock: 2 }], category_id: cat, technical_attributes: '{"fabric":"cotton"}' });
+        const out = await db.addAIProduct({ name: `${TAG}_shirt`, sku: 'S1', price: '500', description: 'blue shirt', variants: [{ name: 'M', stock: 2 }], category_id: cat, technical_attributes: 'Fabric: Cotton | Fit: Slim' });
         expect(Object.keys(out)).toEqual(['id']);
         const p = await db.getAIProductById(out.id);
-        expect(p).toMatchObject({ name: `${TAG}_shirt`, sku: 'S1', price: '500', category_name: `${TAG}_cat`, variants: { items: [{ name: 'M', stock: 2 }] }, source: 'manual', manual_override: 1, technical_attributes: { fabric: 'cotton' } });
+        expect(p).toMatchObject({ name: `${TAG}_shirt`, sku: 'S1', price: '500', category_name: `${TAG}_cat`, variants: { items: [{ name: 'M', stock: 2 }] }, source: 'manual', manual_override: 1, technical_attributes: 'Fabric: Cotton | Fit: Slim' });
         expect(p).not.toHaveProperty('shipping_inside');
         expect(await db.getAIProductById(999999999)).toBeUndefined();
         // object variants stay as they are; no variants → {}
         const { id: o } = await db.addAIProduct({ name: `${TAG}_obj`, variants: { items: [], note: 1 }, technical_attributes: '{}' });
         expect((await db.getAIProductById(o)).variants).toEqual({ items: [], note: 1 });
-        const { id: none } = await db.addAIProduct({ name: `${TAG}_none`, specifications: '{"a":1}' });
+        const { id: none } = await db.addAIProduct({ name: `${TAG}_none`, specifications: 'Weight: 250g' });
         const n = await db.getAIProductById(none);
         expect(n.variants).toEqual({});
-        expect(n.technical_attributes).toEqual({ a: 1 });
+        expect(n.technical_attributes).toBe('Weight: 250g');
     });
 
-    test('add with no technical attributes fails (empty string is not JSON), as before', async () => {
-        await expect(db.addAIProduct({ name: `${TAG}_bad` })).rejects.toThrow();
+    test('add with no technical attributes works and stores an empty text (the AI Brain form and crawler do this)', async () => {
+        const { id } = await db.addAIProduct({ name: `${TAG}_nospecs` });
+        expect((await db.getAIProductById(id)).technical_attributes).toBe('');
+    });
+
+    test('technical_attributes is TEXT with no default (migration 1766361600000)', async () => {
+        const [col] = await q(`SELECT data_type, column_default FROM information_schema.columns
+                                WHERE table_name = 'intelligent_product_catalog' AND column_name = 'technical_attributes'`);
+        expect(col).toEqual({ data_type: 'text', column_default: null });
+        const [{ id }] = await q(`INSERT INTO intelligent_product_catalog (name) VALUES ($1) RETURNING id`, [`${TAG}_raw`]);
+        expect((await db.getAIProductById(id)).technical_attributes).toBeNull();
     });
 
     test('list: search / url / category filters, newest first, paging; counts as strings', async () => {
@@ -114,8 +123,8 @@ describe('AI products', () => {
         await db.updateAIProduct(id, { variants: [{ stock: 4 }] });
         p = await db.getAIProductById(id);
         expect(p).toMatchObject({ stock_quantity: 4, variants: { items: [{ stock: 4 }] } });
-        await db.updateAIProduct(id, { stock_quantity: 9, specifications: '{"s":1}' });
-        expect(await db.getAIProductById(id)).toMatchObject({ stock_quantity: 9, technical_attributes: { s: 1 } });
+        await db.updateAIProduct(id, { stock_quantity: 9, specifications: 'Stretch: Low' });
+        expect(await db.getAIProductById(id)).toMatchObject({ stock_quantity: 9, technical_attributes: 'Stretch: Low' });
         const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
         await expect(db.updateAIProduct(id, { variants: 'not json', stock_quantity: 1 })).rejects.toThrow();
         expect(spy).toHaveBeenCalled();
