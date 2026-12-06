@@ -40,7 +40,7 @@
   --glass-border: rgba(255, 255, 255, 0.4);
   --glass-shadow: 0 4px 24px 0 rgba(0, 0, 0, 0.05);
   --border-radius: 1.5rem;
-  --font-main: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-main: 'Outfit', 'Inter', system-ui, -apple-system, 'Nirmala UI', 'Noto Sans Bengali', sans-serif;
 
   /* Legacy Vars mapped to new theme */
   --primary-bg: #f0f2f5;
@@ -51,6 +51,12 @@
   --text-secondary: #54656f;
   --wa-sent-bubble: #d9fdd3;
   --wa-received-bubble: #ffffff;
+}
+
+/* Header loading bar (components/layout/TopLoadingBar.tsx): a third-width sweep across the edge */
+@keyframes topbar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }
 
 body {

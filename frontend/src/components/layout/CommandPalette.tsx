@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, CornerDownLeft, History, MessageSquare, Plus, QrCode, Search, Send, Settings, Upload, UserPlus,
+  ArrowRight, CornerDownLeft, History, Keyboard, Languages, MessageSquare, Plus, QrCode, Search, Send, Settings, Upload, UserPlus,
   type LucideIcon,
 } from 'lucide-react';
 import { AppTab } from '../../types';
@@ -12,6 +12,7 @@ import type { ScheduledCampaign } from '../campaign/types';
 import { TAB_META } from './tabMeta';
 import { requestIntent } from '../../services/intents';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { useT } from '../../i18n';
 
 export interface CommandPaletteProps {
   onClose: () => void;
@@ -20,6 +21,8 @@ export interface CommandPaletteProps {
   openChat: (number: string) => void;
   contacts: PaletteContact[];
   campaigns: ScheduledCampaign[];
+  /** Opens the keyboard shortcuts sheet. */
+  onOpenShortcuts: () => void;
 }
 
 type Section = 'Recent' | 'Actions' | 'Pages' | 'Contacts' | 'Campaigns';
@@ -49,8 +52,9 @@ const score = (text: string, q: string) => {
   return i === q.length ? 0.5 : 0;
 };
 
-const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, openChat, contacts, campaigns }) => {
+const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, openChat, contacts, campaigns, onOpenShortcuts }) => {
   const reduceMotion = useReducedMotion();
+  const { t, tab, lang, setLang } = useT();
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [active, setActive] = useState(0);
@@ -66,23 +70,28 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
   // Everything that does not depend on the query
   const staticItems = useMemo<Item[]>(() => {
     const actions: Item[] = [];
-    if (canSee(AppTab.CAMPAIGN)) actions.push({ id: 'act:campaign', section: 'Actions', title: 'New campaign', subtitle: 'Send or schedule a message', icon: Send, keywords: 'bulk send broadcast schedule', run: () => goTo(AppTab.CAMPAIGN) });
+    if (canSee(AppTab.CAMPAIGN)) actions.push({ id: 'act:campaign', section: 'Actions', title: t('act.campaign'), subtitle: t('act.campaign.sub'), icon: Send, keywords: 'new campaign bulk send broadcast schedule', run: () => goTo(AppTab.CAMPAIGN) });
     if (canSee(AppTab.CONTACTS)) {
-      actions.push({ id: 'act:add-contact', section: 'Actions', title: 'Add contact', subtitle: 'One person', icon: UserPlus, keywords: 'new customer person', run: () => { requestIntent('contacts:add'); goTo(AppTab.CONTACTS); } });
-      actions.push({ id: 'act:import', section: 'Actions', title: 'Import contacts', subtitle: 'CSV or Excel', icon: Upload, keywords: 'upload csv excel bulk', run: () => { requestIntent('contacts:import'); goTo(AppTab.CONTACTS); } });
+      actions.push({ id: 'act:add-contact', section: 'Actions', title: t('act.addContact'), subtitle: t('act.addContact.sub'), icon: UserPlus, keywords: 'add contact new customer person', run: () => { requestIntent('contacts:add'); goTo(AppTab.CONTACTS); } });
+      actions.push({ id: 'act:import', section: 'Actions', title: t('act.import'), subtitle: t('act.import.sub'), icon: Upload, keywords: 'import contacts upload csv excel bulk', run: () => { requestIntent('contacts:import'); goTo(AppTab.CONTACTS); } });
     }
-    if (canSee(AppTab.TEMPLATES)) actions.push({ id: 'act:template', section: 'Actions', title: 'New template', subtitle: 'Reusable message', icon: Plus, keywords: 'message reuse', run: () => goTo(AppTab.TEMPLATES) });
-    if (canSee(AppTab.CONNECT)) actions.push({ id: 'act:connect', section: 'Actions', title: 'Connect WhatsApp', subtitle: 'Link or check the phone', icon: QrCode, keywords: 'qr link status', run: () => goTo(AppTab.CONNECT) });
-    if (canSee(AppTab.SETTINGS)) actions.push({ id: 'act:settings', section: 'Actions', title: 'Open settings', icon: Settings, keywords: 'preferences config', run: () => goTo(AppTab.SETTINGS) });
+    if (canSee(AppTab.TEMPLATES)) actions.push({ id: 'act:template', section: 'Actions', title: t('act.template'), subtitle: t('act.template.sub'), icon: Plus, keywords: 'new template message reuse', run: () => goTo(AppTab.TEMPLATES) });
+    if (canSee(AppTab.CONNECT)) actions.push({ id: 'act:connect', section: 'Actions', title: t('act.connect'), subtitle: t('act.connect.sub'), icon: QrCode, keywords: 'connect whatsapp qr link status', run: () => goTo(AppTab.CONNECT) });
+    if (canSee(AppTab.SETTINGS)) actions.push({ id: 'act:settings', section: 'Actions', title: t('act.settings'), icon: Settings, keywords: 'open settings preferences config', run: () => goTo(AppTab.SETTINGS) });
+
+    actions.push({ id: 'act:shortcuts', section: 'Actions', title: t('act.shortcuts'), subtitle: t('act.shortcuts.sub'), icon: Keyboard, keywords: 'keyboard shortcuts keys help', run: onOpenShortcuts });
+    actions.push({ id: 'act:language', section: 'Actions', title: t('act.language'), subtitle: t('act.language.sub'), icon: Languages, keywords: 'language bangla bengali english bn en', run: () => setLang(lang === 'bn' ? 'en' : 'bn') });
 
     const pages: Item[] = (Object.keys(TAB_META) as AppTab[])
-      .filter((tab) => canSee(tab))
-      .map((tab) => ({
-        id: `page:${tab}`, section: 'Pages' as const, title: TAB_META[tab].label, subtitle: TAB_META[tab].hint,
-        icon: TAB_META[tab].icon, run: () => goTo(tab),
+      .filter((p) => canSee(p))
+      .map((p) => ({
+        // English names stay searchable in Bangla mode (and the other way round)
+        id: `page:${p}`, section: 'Pages' as const, title: tab(p).label, subtitle: tab(p).hint,
+        keywords: `${TAB_META[p].label} ${TAB_META[p].hint}`,
+        icon: TAB_META[p].icon, run: () => goTo(p),
       }));
     return [...actions, ...pages];
-  }, [canSee, goTo]);
+  }, [canSee, goTo, t, tab, lang, setLang, onOpenShortcuts]);
 
   const items = useMemo<Item[]>(() => {
     const q = deferredQuery.trim().toLowerCase();
@@ -119,14 +128,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
         if (score(c.name || '', q) <= 0.5) continue;
         camps.push({
           id: `campaign:${c.id}`, section: 'Campaigns', title: c.name, icon: Send,
-          subtitle: `${c.status} · ${new Date(c.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`,
+          subtitle: `${c.status} · ${new Date(c.scheduled_at).toLocaleString(lang === 'bn' ? 'bn-BD' : [], { dateStyle: 'medium', timeStyle: 'short' })}`,
           run: () => goTo(AppTab.CAMPAIGN),
         });
         if (camps.length >= MAX_CAMPAIGNS) break;
       }
     }
     return [...ranked, ...people, ...camps];
-  }, [deferredQuery, staticItems, recent, contacts, campaigns, canSee, goTo, openChat]);
+  }, [deferredQuery, staticItems, recent, contacts, campaigns, canSee, goTo, openChat, lang]);
 
   useEffect(() => { setActive(0); }, [deferredQuery]);
   useEffect(() => { inputRef.current?.focus(); }, []);
@@ -176,7 +185,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Search and commands"
+        aria-label={t('header.search')}
         initial={reduceMotion ? false : { opacity: 0, y: -8, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.16 }}
@@ -188,7 +197,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search pages, contacts, campaigns, actions…"
+            placeholder={t('palette.placeholder')}
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}
@@ -201,11 +210,11 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
           </button>
         </div>
 
-        <div ref={listRef} id={listId} role="listbox" aria-label="Results" className="flex-1 sm:flex-none sm:max-h-[min(60vh,440px)] overflow-y-auto custom-scrollbar p-2">
+        <div ref={listRef} id={listId} role="listbox" aria-label={t('palette.results')} className="flex-1 sm:flex-none sm:max-h-[min(60vh,440px)] overflow-y-auto custom-scrollbar p-2">
           {items.length === 0 && (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-bold text-ink/80">No results for “{deferredQuery}”</p>
-              <p className="text-xs text-mut mt-1">Try a page name, a contact's name or at least 3 digits of a number.</p>
+              <p className="text-sm font-bold text-ink/80">{t('palette.noResults', { q: deferredQuery })}</p>
+              <p className="text-xs text-mut mt-1">{t('palette.noResultsHint')}</p>
             </div>
           )}
           {items.map((item, index) => {
@@ -216,7 +225,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
             return (
               <React.Fragment key={`${item.section}:${item.id}`}>
                 {header && (
-                  <p role="presentation" className="px-3 pt-3 pb-1 text-[10px] font-black text-mut uppercase tracking-widest">{header}</p>
+                  <p role="presentation" className="px-3 pt-3 pb-1 text-[10px] font-black text-mut uppercase tracking-widest">{t(`palette.section.${header}`)}</p>
                 )}
                 <div
                   id={`${listId}-${index}`}
@@ -242,9 +251,9 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose, canSee, goTo, 
         </div>
 
         <div className="hidden sm:flex items-center gap-4 px-4 py-2 border-t border-line text-[10px] font-bold text-mut shrink-0">
-          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded border border-line">↑</kbd><kbd className="px-1.5 py-0.5 rounded border border-line">↓</kbd> move</span>
-          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded border border-line"><CornerDownLeft size={10} /></kbd> open</span>
-          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded border border-line">Esc</kbd> close</span>
+          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded border border-line">↑</kbd><kbd className="px-1.5 py-0.5 rounded border border-line">↓</kbd> {t('palette.move')}</span>
+          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded border border-line"><CornerDownLeft size={10} /></kbd> {t('palette.open')}</span>
+          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded border border-line">Esc</kbd> {t('palette.close')}</span>
         </div>
       </motion.div>
     </div>

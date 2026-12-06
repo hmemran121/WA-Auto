@@ -5,6 +5,7 @@ import { Bell, CheckCheck, MessageSquare, PackageX, Send, Trash2, WifiOff, type 
 import {
   AppNotification, NotificationKind, clearNotifications, markAllNotificationsRead, markNotificationRead, useNotifications,
 } from '../../services/notifications';
+import { useT, type StringKey } from '../../i18n';
 
 const KIND_ICON: Record<NotificationKind, LucideIcon> = {
   message: MessageSquare,
@@ -19,15 +20,15 @@ const TONE: Record<string, string> = {
   info: 'bg-sky-500/10 text-sky-600',
 };
 
-/** "just now", "5 min", "3 h", "2 d". */
-const ago = (at: number, now: number) => {
+/** "just now", "5 min", "3 h", "2 d" (in the interface language). */
+const ago = (at: number, now: number, t: (k: StringKey, v?: Record<string, number>) => string) => {
   const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 45) return 'just now';
+  if (s < 45) return t('ago.now');
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} min`;
+  if (m < 60) return t('ago.min', { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} h`;
-  return `${Math.round(h / 24)} d`;
+  if (h < 24) return t('ago.h', { n: h });
+  return t('ago.d', { n: Math.round(h / 24) });
 };
 
 interface Props {
@@ -38,6 +39,7 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
   const items = useNotifications();
   const unread = items.filter((n) => !n.read).length;
   const reduceMotion = useReducedMotion();
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const panelId = useId();
@@ -78,7 +80,7 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
       <button
         ref={buttonRef}
         onClick={() => setOpen((v) => !v)}
-        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={unread ? t('notif.unreadLabel', { n: unread }) : t('notif.title')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -108,7 +110,7 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
             style={anchor ?? undefined}
             id={panelId}
             role="dialog"
-            aria-label="Notifications"
+            aria-label={t('notif.title')}
             initial={reduceMotion ? false : { opacity: 0, scale: 0.97, y: -4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -4 }}
@@ -116,13 +118,13 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
             className="fixed z-[400] sm:w-96 origin-top-right bg-surface-2 rounded-2xl border border-line shadow-2xl flex flex-col max-h-[70vh] overflow-hidden"
           >
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-line shrink-0">
-              <p className="text-sm font-black text-ink">Notifications {unread > 0 && <span className="text-wa-teal">· {unread} new</span>}</p>
+              <p className="text-sm font-black text-ink">{t('notif.title')} {unread > 0 && <span className="text-wa-teal">· {t('notif.new', { n: unread })}</span>}</p>
               <div className="flex items-center gap-1">
                 <button
                   onClick={markAllNotificationsRead}
                   disabled={!unread}
-                  title="Mark all as read"
-                  aria-label="Mark all as read"
+                  title={t('notif.markAll')}
+                  aria-label={t('notif.markAll')}
                   className="p-2 rounded-lg text-mut hover:text-wa-teal hover:bg-surface-3 disabled:opacity-30 disabled:pointer-events-none"
                 >
                   <CheckCheck size={16} />
@@ -130,8 +132,8 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
                 <button
                   onClick={clearNotifications}
                   disabled={!items.length}
-                  title="Clear all"
-                  aria-label="Clear all notifications"
+                  title={t('notif.clear')}
+                  aria-label={t('notif.clear')}
                   className="p-2 rounded-lg text-mut hover:text-rose-600 hover:bg-surface-3 disabled:opacity-30 disabled:pointer-events-none"
                 >
                   <Trash2 size={16} />
@@ -143,8 +145,8 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
               {items.length === 0 ? (
                 <div className="px-6 py-12 text-center">
                   <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-surface-3 text-mut flex items-center justify-center"><Bell size={20} /></div>
-                  <p className="text-sm font-bold text-ink/80">You're all caught up</p>
-                  <p className="text-xs text-mut mt-1">New messages, finished campaigns and alerts show here.</p>
+                  <p className="text-sm font-bold text-ink/80">{t('notif.emptyTitle')}</p>
+                  <p className="text-xs text-mut mt-1">{t('notif.emptyBody')}</p>
                 </div>
               ) : items.map((n) => {
                 const Icon = KIND_ICON[n.kind] || Bell;
@@ -161,9 +163,9 @@ const NotificationBell: React.FC<Props> = ({ onOpen }) => {
                         {(n.count || 0) > 1 && <span className="shrink-0 px-1.5 rounded-md bg-wa-teal/10 text-wa-teal text-[10px] font-black">{n.count}</span>}
                       </span>
                       {n.body && <span className="block text-xs text-mut truncate">{n.body}</span>}
-                      <span className="block text-[10px] font-bold text-mut/80 mt-0.5">{ago(n.at, now)}</span>
+                      <span className="block text-[10px] font-bold text-mut/80 mt-0.5">{ago(n.at, now, t)}</span>
                     </span>
-                    {!n.read && <span aria-label="unread" className="mt-1.5 w-2 h-2 shrink-0 rounded-full bg-wa-teal" />}
+                    {!n.read && <span aria-label={t('notif.unread')} className="mt-1.5 w-2 h-2 shrink-0 rounded-full bg-wa-teal" />}
                   </button>
                 );
               })}
