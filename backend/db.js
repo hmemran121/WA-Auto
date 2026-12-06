@@ -21,6 +21,7 @@ const analyticsRepo = require('./core/repositories/analytics');
 const campaignsRepo = require('./core/repositories/campaigns');
 const aiBrainRepo = require('./core/repositories/ai-brain');
 const semanticCacheRepo = require('./core/repositories/semantic-cache');
+const ordersRepo = require('./core/repositories/orders');
 const { campaignAttachments } = require('./core/messaging/campaign-media');
 const campaignPolicy = require('./core/messaging/campaign-policy');
 const audienceGuard = require('./core/messaging/audience-guard');
@@ -364,376 +365,34 @@ const dbUtils = {
     getAIConfigStats: analyticsRepo.getAIConfigStats,
 
     getAIAnalytics: analyticsRepo.getAIAnalytics,
-    getPersonalizationData: (number) => {
-        return new Promise((resolve, reject) => {
-            // Fetch customer and their latest order in one go
-            db.get(`
-                SELECT c.name, c.last_purchase, c.engagement_score, c.tags,
-                       o.status as order_status, o.tracking_id, o.scheduled_delivery, o.total_amount
-                FROM customers c
-                LEFT JOIN orders o ON c.number = o.customer_number
-                WHERE c.number = ?
-                ORDER BY o.created_at DESC LIMIT 1
-            `, [number], (err, row) => {
-                if (err) reject(err);
-                else {
-                    if (!row) return resolve({ name: 'Guest', engagement: 'new', history: null, last_order: null });
-                    const tags = parseJson(row.tags, []);
-                    const engagement = row.engagement_score > 50 ? 'VIP' : (row.engagement_score > 10 ? 'Regular' : 'New');
-                    resolve({
-                        name: row.name || 'Friend',
-                        engagement: engagement,
-                        history: row.last_purchase,
-                        tags: tags,
-                        last_order: row.order_status ? {
-                            status: row.order_status,
-                            tracking: row.tracking_id,
-                            delivery: row.scheduled_delivery,
-                            amount: row.total_amount
-                        } : null
-                    });
-                }
-            });
-        });
-    },
+    getPersonalizationData: ordersRepo.getPersonalizationData,
 
     // Order Handlers
-    verifyOrder: (id, status) => {
-        return new Promise((resolve, reject) => {
-            db.run('UPDATE orders SET human_verified = ? WHERE id = ?', [status ? 1 : 0, id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
+    verifyOrder: ordersRepo.verifyOrder,
 
     getCustomerByNumber: customersRepo.getCustomerByNumber,
 
-    /**
-     * AUTO-SUCCESSION ENGINE (Re-mastering)
-     * Finds all orphaned 'pending' or 'processing' orders for a customer and 
-     * collapses them into a single Master Order (the most recent one).
-     */
+    getOrders: ordersRepo.getOrders,
 
-    getOrders: (customer_number = null) => {
-        return new Promise((resolve, reject) => {
-            const query = customer_number 
-                ? "SELECT o.*, c.name as customer_name, COALESCE(o.shipping_address, c.address) as customer_address FROM orders o LEFT JOIN customers c ON o.customer_number = c.number WHERE o.customer_number = ? ORDER BY o.created_at DESC" 
-                : "SELECT o.*, c.name as customer_name, COALESCE(o.shipping_address, c.address) as customer_address FROM orders o LEFT JOIN customers c ON o.customer_number = c.number ORDER BY o.created_at DESC";
-            const params = customer_number ? [customer_number] : [];
-            db.all(query, params, (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
+    getOrderById: ordersRepo.getOrderById,
 
-    getOrderById: (id) => new Promise((resolve, reject) => {
-        const query = `
-            SELECT o.*, c.name as customer_name, COALESCE(o.shipping_address, c.address) as customer_address 
-            FROM orders o 
-            LEFT JOIN customers c ON o.customer_number = c.number 
-            WHERE o.id = ?
-        `;
-        db.get(query, [id], (err, row) => {
-            if (err) reject(err); else resolve(row);
-        });
-    }),
+    getCustomerFinancialDNA: ordersRepo.getCustomerFinancialDNA,
 
-    /**
-     * FINANCIAL DNA ENGINE
-     * Returns a 360-degree financial snapshot of the customer.
-     */
-    getCustomerFinancialDNA: (number) => new Promise((resolve, reject) => {
-        const cleanNumber = formatNumber(number);
-        const query = `
-            SELECT 
-                COUNT(id) as total_orders,
-                SUM(CASE WHEN status = 'delivered' THEN COALESCE(total_amount, 0) ELSE 0 END) as ltv,
-                SUM(CASE WHEN status IN ('pending', 'processed', 'shipped', 'delivered') THEN (COALESCE(total_amount, 0) - COALESCE(amount_paid, 0)) ELSE 0 END) as total_due,
-                SUM(CASE WHEN status = 'cancelled' OR status = 'returned' THEN 1 ELSE 0 END) as total_returns
-            FROM orders 
-            WHERE customer_number = ? AND is_debt_transferred = 0
-        `;
-        db.get(query, [cleanNumber], (err, row) => {
-            if (err) return reject(err);
-            
-            const returnRate = row.total_orders > 0 ? (row.total_returns / row.total_orders) * 100 : 0;
-            // Trust Score Logic: Starts at 100, drops by 20 per return, increases by 5 per delivered order (max 100)
-            let trustScore = 100 - (row.total_returns * 20) + ( (row.total_orders - row.total_returns) * 5 );
-            trustScore = Math.max(0, Math.min(100, trustScore));
+    getCustomerFinancialLedger: ordersRepo.getCustomerFinancialLedger,
 
-            resolve({
-                totalOrders: row.total_orders || 0,
-                ltv: row.ltv || 0,
-                totalDue: Math.max(0, row.total_due || 0),
-                returnRate: parseFloat(returnRate.toFixed(2)),
-                trustScore: Math.round(trustScore)
-            });
-        });
-    }),
+    appendOrderNote: ordersRepo.appendOrderNote,
 
-    /**
-     * FINANCIAL LEDGER ENGINE
-     * Returns a flattened, chronological list of all financial events for a customer.
-     */
-    getCustomerFinancialLedger: (number) => new Promise((resolve, reject) => {
-        const cleanNumber = formatNumber(number);
-        
-        // 1. Fetch Orders (Billing Events)
-        const ordersQuery = `SELECT id, total_amount, created_at, status, shipping_address FROM orders WHERE customer_number = ?`;
-        
-        // 2. Fetch Payments (Payment Events)
-        const paymentsQuery = `
-            SELECT p.id, p.amount, p.payment_date as timestamp, p.method, p.notes, p.order_id 
-            FROM order_payments p
-            JOIN orders o ON p.order_id = o.id
-            WHERE o.customer_number = ?
-        `;
+    getPreviousUnpaidOrders: ordersRepo.getPreviousUnpaidOrders,
 
-        // 3. Fetch Debt Transfers (Transfer Events)
-        const logsQuery = `
-            SELECT l.id, l.order_id, l.action, l.note, l.timestamp 
-            FROM order_logs l
-            JOIN orders o ON l.order_id = o.id
-            WHERE o.customer_number = ? AND l.action IN ('merge', 'restoration')
-        `;
+    getOrderLogs: ordersRepo.getOrderLogs,
 
-        db.all(ordersQuery, [cleanNumber], (err, orders) => {
-            if (err) return reject(err);
-            db.all(paymentsQuery, [cleanNumber], (pErr, payments) => {
-                if (pErr) return reject(pErr);
-                db.all(logsQuery, [cleanNumber], (lErr, logs) => {
-                    if (lErr) return reject(lErr);
-                    
-                    console.log(`[DB] Ledger Fetch for ${cleanNumber}: Orders=${orders.length}, Payments=${payments.length}, Logs=${logs.length}`);
+    getMergedPredecessorsRecursive: ordersRepo.getMergedPredecessorsRecursive,
 
-                    const events = [];
+    findActiveSuccessiveMaster: ordersRepo.findActiveSuccessiveMaster,
 
-                    // Add Billing Events
-                    orders.forEach(o => {
-                        events.push({
-                            type: 'BILLING',
-                            timestamp: o.created_at,
-                            amount: parseFloat(o.total_amount.toString().replace(/[^0-9.]/g, '')) || 0,
-                            order_id: o.id,
-                            status: o.status,
-                            address: o.shipping_address,
-                            note: `Order #${o.id} placed`
-                        });
-                        
-                        if (o.status === 'cancelled' || o.status === 'returned') {
-                            events.push({
-                                type: 'RETURN',
-                                timestamp: o.created_at, // Use created_at as fallback or log timestamp if available
-                                amount: -(parseFloat(o.total_amount.toString().replace(/[^0-9.]/g, '')) || 0),
-                                order_id: o.id,
-                                address: o.shipping_address,
-                                note: `Order #${o.id} ${o.status}`
-                            });
-                        }
-                    });
+    getDetailedDebtChain: ordersRepo.getDetailedDebtChain,
 
-                    // Add Payment Events
-                    payments.forEach(p => {
-                        let sourceOrderId = null;
-                        // Intelligent parsing for linked transfers
-                        if (p.method === 'transfer' && p.notes) {
-                            const match = p.notes.match(/Merged Order #(\d+)/);
-                            if (match) sourceOrderId = parseInt(match[1]);
-                        }
-
-                        events.push({
-                            type: 'PAYMENT',
-                            timestamp: p.timestamp,
-                            amount: p.amount,
-                            order_id: p.order_id,
-                            source_order_id: sourceOrderId, // THE ANCHOR for context-aware filtering
-                            method: p.method,
-                            note: p.notes || `Payment for Order #${p.order_id}`
-                        });
-                    });
-
-                    // Add Transfer Events
-                    logs.forEach(l => {
-                        if (l.action === 'merge') {
-                            // Extract amount from note if present (e.g., "...: 560 TK")
-                            const amountMatch = (l.note || '').match(/:\s*(\d+)/);
-                            const amount = amountMatch ? parseFloat(amountMatch[1]) : 0;
-
-                            events.push({
-                                type: 'TRANSFER',
-                                timestamp: l.timestamp,
-                                order_id: l.order_id,
-                                amount: amount,
-                                note: l.note || `Debt transferred from Order #${l.order_id}`
-                            });
-                        }
-                    });
-
-                    // Sort by timestamp descending (newest first)
-                    events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-                    console.log(`[DB] Final Ledger Events for ${cleanNumber}: ${events.length}`);
-                    resolve(events);
-                });
-            });
-        });
-    }),
-
-    appendOrderNote: (id, note) => new Promise((resolve, reject) => {
-        db.run(`UPDATE orders SET order_notes = COALESCE(order_notes, '') || ? WHERE id = ?`, ["\n" + note, id], function(err) {
-            if (err) reject(err); else resolve({ success: true, changes: this.changes });
-        });
-    }),
-
-    getPreviousUnpaidOrders: (customerNumber, currentOrderId = 9999999) => new Promise((resolve, reject) => {
-        const query = `
-            SELECT * FROM orders 
-            WHERE customer_number = ? 
-            AND id < ? 
-            AND (is_debt_transferred = 0 OR debt_source_order_id = ?)
-            AND status IN ('delivered', 'shipped', 'processing', 'pending')
-            AND (
-                COALESCE(total_amount, 0) 
-                - COALESCE(amount_paid, 0)
-            ) > 0.01
-            ORDER BY created_at ASC
-        `;
-        db.all(query, [customerNumber, currentOrderId, currentOrderId], (err, rows) => {
-            if (err) reject(err); else resolve(rows);
-        });
-    }),
-
-    getOrderLogs: (orderId) => new Promise((resolve, reject) => {
-        const query = `SELECT * FROM order_logs WHERE order_id = ? ORDER BY timestamp DESC`;
-        db.all(query, [orderId], (err, rows) => {
-            if (err) reject(err); else resolve(rows);
-        });
-    }),
-
-    /**
-     * RECURSIVE ANCESTRY ENGINE
-     * Finds ALL orders that were ultimately merged into a specific Master ID,
-     * traversing up the chain (1 -> 2 -> 3).
-     */
-    getMergedPredecessorsRecursive: (masterOrderId) => new Promise((resolve, reject) => {
-        const query = `
-            WITH RECURSIVE ancestors(id, status, items, total_amount, created_at, debt_source_order_id) AS (
-                -- Base case: Immediate children
-                SELECT id, status, items, total_amount, created_at, debt_source_order_id 
-                FROM orders WHERE debt_source_order_id = ?
-                UNION ALL
-                -- Recursive step: Parents of current ancestors
-                SELECT o.id, o.status, o.items, o.total_amount, o.created_at, o.debt_source_order_id 
-                FROM orders o
-                JOIN ancestors a ON o.debt_source_order_id = a.id
-            )
-            SELECT * FROM ancestors WHERE status = 'merged';
-        `;
-        db.all(query, [masterOrderId], (err, rows) => {
-            if (err) reject(err); else resolve(rows || []);
-        });
-    }),
-
-    /**
-     * SUCCESSIVE MASTER FINDER
-     * Recursively follows the debt chain forward to find the LATEST order 
-     * that currently holds the debt for the given orderId.
-     */
-    findActiveSuccessiveMaster: (orderId) => new Promise((resolve, reject) => {
-        const checkNext = (id) => {
-            db.get("SELECT id, status, is_debt_transferred, debt_source_order_id, total_amount, amount_paid FROM orders WHERE id = ?", [id], (err, row) => {
-                if (err) return reject(err);
-                if (!row) return resolve(null);
-                
-                // If this order has transferred its debt and is NOT cancelled, follow the chain
-                if (row.is_debt_transferred === 1 && row.debt_source_order_id && row.status !== 'cancelled') {
-                    checkNext(row.debt_source_order_id);
-                } else {
-                    // This is the terminal node of the chain (Active, Delivered, or the end of a broken chain)
-                    resolve(row);
-                }
-            });
-        };
-        
-        // Start checking the successor of the given order
-        db.get("SELECT debt_source_order_id FROM orders WHERE id = ?", [orderId], (err, row) => {
-            if (err) return reject(err);
-            if (row && row.debt_source_order_id) {
-                checkNext(row.debt_source_order_id);
-            } else {
-                resolve(null);
-            }
-        });
-    }),
-
-    /**
-     * DETAILED DEBT CHAIN FETCH
-     * Traces backward from a given orderId to find all orders that contributed 
-     * their debt to it. Includes full payment history for each node.
-     */
-    getDetailedDebtChain: (orderId) => new Promise((resolve, reject) => {
-        const query = `
-            WITH RECURSIVE ancestors(id, depth) AS (
-                SELECT id, 0 FROM orders WHERE id = ?
-                UNION ALL
-                SELECT o.id, a.depth + 1
-                FROM orders o
-                JOIN ancestors a ON o.debt_source_order_id = a.id
-            )
-            SELECT o.*, a.depth
-            FROM orders o
-            JOIN ancestors a ON o.id = a.id
-            WHERE o.id != ?
-            ORDER BY a.depth DESC
-        `;
-        
-        db.all(query, [orderId, orderId], async (err, orders) => {
-            if (err) {
-                console.error("[DB] Debt Chain SQL Error:", err);
-                return reject(err);
-            }
-            
-            try {
-                if (!orders || orders.length === 0) return resolve([]);
-                
-                // Fetch payments for each order in the chain separately to avoid SQL complexity
-                const processedOrders = await Promise.all(orders.map(async (order) => {
-                    return new Promise((resPay) => {
-                        db.all("SELECT * FROM order_payments WHERE order_id = ?", [order.id], (pErr, payments) => {
-                            resPay({
-                                ...order,
-                                payments: pErr ? [] : (payments || [])
-                            });
-                        });
-                    });
-                }));
-                
-                resolve(processedOrders);
-            } catch (procErr) {
-                console.error("[DB] Debt Chain Processing Error:", procErr);
-                reject(procErr);
-            }
-        });
-    }),
-
-    /**
-     * SMART PAYMENT ENGINE (Atomic & Linked)
-     * Handles payment on an order, propagates it to the Successive Master if needed,
-     * and adjusts customer profile debt if the order is delivered.
-     */
-
-    getOrderPayments: (orderId) => {
-        return new Promise((resolve, reject) => {
-            db.all(
-                'SELECT * FROM order_payments WHERE order_id = ? ORDER BY payment_date ASC',
-                [orderId],
-                (err, rows) => {
-                    if (err) reject(err); else resolve(rows);
-                }
-            );
-        });
-    },
+    getOrderPayments: ordersRepo.getOrderPayments,
 
     getIntelligenceStats: customersRepo.getIntelligenceStats,
 
@@ -1342,30 +1001,7 @@ const dbUtils = {
         });
     },
 
-    recalculateCustomerLTV: (number) => {
-        return new Promise((resolve, reject) => {
-            // Sum all non-cancelled orders for this customer
-            db.get(`
-                SELECT SUM(COALESCE(total_amount, 0)) as ltv 
-                FROM orders 
-                WHERE customer_number = ? AND status NOT IN ('cancelled', 'merged') AND is_debt_transferred = 0
-            `, [number], (err, row) => {
-                if (err) return reject(err);
-                const ltv = row?.ltv || 0;
-                
-                // Update the customer's lifetime value and stage
-                db.run(`
-                    UPDATE customers 
-                    SET lifetime_value = ?, 
-                        lifecycle_stage = CASE WHEN ? > 0 THEN 'customer' ELSE lifecycle_stage END
-                    WHERE number = ?
-                `, [ltv, ltv, number], function(err) {
-                    if (err) reject(err);
-                    else resolve({ ltv, changes: this.changes });
-                });
-            });
-        });
-    },
+    recalculateCustomerLTV: ordersRepo.recalculateCustomerLTV,
 
     // ── Semantic Caching ──────────────────────────────────────────────────────────
     getCatalogVersionHash: semanticCacheRepo.getCatalogVersionHash,
