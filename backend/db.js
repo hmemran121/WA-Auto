@@ -18,6 +18,7 @@ const waAccountRepo = require('./core/repositories/whatsapp-account');
 const sendBlocklistRepo = require('./core/repositories/send-blocklist');
 const campaignRecipientsRepo = require('./core/repositories/campaign-recipients');
 const analyticsRepo = require('./core/repositories/analytics');
+const campaignsRepo = require('./core/repositories/campaigns');
 const { campaignAttachments } = require('./core/messaging/campaign-media');
 const campaignPolicy = require('./core/messaging/campaign-policy');
 const audienceGuard = require('./core/messaging/audience-guard');
@@ -181,344 +182,31 @@ const dbUtils = {
 
     // ── Unified Campaigns ───────────────────────────────────────────────────
 
-    /**
-     * createScheduledCampaign — Create a new pending scheduled (or instant/ai) campaign
-     */
-    createScheduledCampaign: ({ name, message, type = 'scheduled', target_type, target_id, target_name, scheduled_at, total_recipients, template_id, delayMin, delayMax, execution_windows, respect_execution_windows = 1, attachments = null }) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`
-                INSERT INTO campaigns(
-        name, message, type, target_type, target_id, target_name,
-        scheduled_at, total_recipients, template_id, delayMin, delayMax, execution_windows, respect_execution_windows, attachments, created_at
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-            `);
-            stmt.run(
-                name, message, type, target_type, String(target_id), target_name || null,
-                scheduled_at, total_recipients || 0, template_id || null,
-                delayMin || null, delayMax || null,
-                JSON.stringify(execution_windows || []),
-                respect_execution_windows,
-                Array.isArray(attachments) && attachments.length ? JSON.stringify(attachments) : null,
-                function (err) {
-                    if (err) reject(err);
-                    else resolve({ id: this.lastID });
-                }
-            );
-            stmt.finalize();
-        });
-    },
+    createScheduledCampaign: campaignsRepo.createScheduledCampaign,
 
-    /**
-     * getAllCampaigns — Get all campaigns for the unified tracker
-     */
-    getAllCampaigns: () => {
-        return new Promise((resolve, reject) => {
-            db.all(
-                `SELECT c.*, t.title as template_title,
-                        coalesce(r.read_count, 0) AS read_count, coalesce(r.replied_count, 0) AS replied_count,
-                        coalesce(r.skipped_count, 0) AS skipped_count
-                 FROM campaigns c
-                 LEFT JOIN templates t ON c.template_id = t.id
-                 LEFT JOIN (
-                     SELECT campaign_id,
-                            count(*) FILTER (WHERE status = 'read')::int AS read_count,
-                            count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied_count,
-                            count(*) FILTER (WHERE status = 'skipped')::int AS skipped_count
-                       FROM campaign_recipients GROUP BY campaign_id
-                 ) r ON r.campaign_id = c.id
-                 ORDER BY c.created_at DESC`,
-                (err, rows) => {
-                    if (err) reject(err);
-                    else resolve(rows);
-                }
-            );
-        });
-    },
+    getAllCampaigns: campaignsRepo.getAllCampaigns,
 
-    /**
-     * getScheduledCampaignById — Get a single campaign by ID
-     */
-    getScheduledCampaignById: (id) => {
-        return new Promise((resolve, reject) => {
-            db.get(
-                `SELECT c.*, t.title as template_title, t.media_path as template_media_path, t.media_type as template_media_type
-                 FROM campaigns c
-                 LEFT JOIN templates t ON c.template_id = t.id
-                 WHERE c.id = ? `,
-                [id],
-                (err, row) => {
-                    if (err) reject(err);
-                    else resolve(row);
-                }
-            );
-        });
-    },
+    getScheduledCampaignById: campaignsRepo.getScheduledCampaignById,
 
-    /**
-     * getScheduledCampaigns — Get all non-completed scheduled campaigns (for UI queue)
-     * Note: Keeping the naming for backward compatibility of UI Queue
-     */
-    getScheduledCampaigns: (showAll = false) => {
-        return new Promise((resolve, reject) => {
-            const whereClause = showAll ? "WHERE 1=1" : "WHERE sc.type = 'scheduled' AND sc.status NOT IN ('completed', 'cancelled', 'failed')";
-            db.all(
-                `SELECT sc.*, t.title as template_title 
-                 FROM campaigns sc
-                 LEFT JOIN templates t ON sc.template_id = t.id
-                 ${whereClause}
-                 ORDER BY sc.id DESC`,
-                (err, rows) => {
-                    if (err) reject(err);
-                    else resolve(rows);
-                }
-            );
-        });
-    },
+    getScheduledCampaigns: campaignsRepo.getScheduledCampaigns,
 
-    /**
-     * getDueCampaigns — Get all 'pending' campaigns whose time has come
-     */
-    getDueCampaigns: () => {
-        return new Promise((resolve, reject) => {
-            db.all(
-                `SELECT sc.*, t.media_path as template_media_path, t.media_type as template_media_type
-                 FROM campaigns sc
-                 LEFT JOIN templates t ON sc.template_id = t.id
-                 WHERE sc.status = 'pending' AND sc.type = 'scheduled'
-                   AND sc.scheduled_at <= ?
-    ORDER BY sc.scheduled_at ASC`,
-                [new Date().toISOString()],
-                (err, rows) => {
-                    if (err) return reject(err);
+    getDueCampaigns: campaignsRepo.getDueCampaigns,
 
-                    // The campaign's own attachments, else its template's media (core/messaging/campaign-media.js)
-                    const parsedRows = rows.map(row => {
-                        const attachments = campaignAttachments(row);
-                        return {
-                            ...row,
-                            media_path: attachments.length > 0 ? attachments[0].url : null,
-                            media_type: attachments.length > 0 ? (attachments[0].type || null) : null,
-                            attachments
-                        };
-                    });
-                    resolve(parsedRows);
-                }
-            );
-        });
-    },
+    updateScheduledCampaignStatus: campaignsRepo.updateScheduledCampaignStatus,
 
-    /**
-     * updateScheduledCampaignStatus — Update status, sent_count, fail_count
-     */
-    updateScheduledCampaignStatus: (id, status, sentCount = 0, failCount = 0, totalRecipients = null) => {
-        return new Promise((resolve, reject) => {
-            let query = `UPDATE campaigns SET status = ?, sent_count = ?, fail_count = ? `;
-            const params = [status, sentCount, failCount];
-            if (totalRecipients !== null) {
-                query += `, total_recipients = ? `;
-                params.push(totalRecipients);
-            }
-            query += ` WHERE id = ? `;
-            params.push(id);
+    incrementCampaignFailCount: campaignsRepo.incrementCampaignFailCount,
 
-            const stmt = db.prepare(query);
-            stmt.run(...params, function (err) {
-                if (err) reject(err);
-                else resolve({ changes: this.changes });
-            });
-            stmt.finalize();
-        });
-    },
+    toggleScheduledCampaignPause: campaignsRepo.toggleScheduledCampaignPause,
 
-    /**
-     * incrementCampaignFailCount — Atomic Thread-Safe Incrementor
-     */
-    incrementCampaignFailCount: (id, incrementAmount) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`UPDATE campaigns SET fail_count = fail_count + ? WHERE id = ? `);
-            stmt.run(Math.max(0, incrementAmount), id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true, changes: this.changes });
-            });
-            stmt.finalize();
-        });
-    },
+    cancelScheduledCampaign: campaignsRepo.cancelScheduledCampaign,
 
-    /**
-     * toggleScheduledCampaignPause — Pause/Resume a campaign
-     */
-    toggleScheduledCampaignPause: (id, shouldPause) => {
-        return new Promise((resolve, reject) => {
-            const status = shouldPause ? 'paused' : 'pending';
-            const pausedAt = shouldPause ? `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')` : 'NULL';
-            const stmt = db.prepare(
-                `UPDATE campaigns SET status = ?, paused_at = ${pausedAt} WHERE id = ? AND status IN('pending', 'paused')`
-            );
-            stmt.run(status, id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: this.changes > 0 });
-            });
-            stmt.finalize();
-        });
-    },
+    deleteScheduledCampaign: campaignsRepo.deleteScheduledCampaign,
+    resumeScheduledCampaign: campaignsRepo.resumeScheduledCampaign,
+    getCampaignMessages: campaignsRepo.getCampaignMessages,
 
-    cancelScheduledCampaign: (id) => {
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(
-                `UPDATE campaigns SET status = 'cancelled' WHERE id = ? AND status IN('pending', 'running', 'paused')`
-            );
-            stmt.run(id, function (err) {
-                if (err) reject(err);
-                else resolve({ success: this.changes > 0 });
-            });
-            stmt.finalize();
-        });
-    },
+    bulkInsertCancelledMessages: campaignsRepo.bulkInsertCancelledMessages,
 
-    /**
-     * deleteScheduledCampaign — Hard delete (only cancelled/completed)
-     */
-    deleteScheduledCampaign: (id) => {
-        return new Promise((resolve, reject) => {
-            // Also delete associated messages
-            db.serialize(() => {
-                db.run("BEGIN TRANSACTION");
-                db.run(`DELETE FROM messages WHERE campaign_id = ? `, [id]);
-                db.run(`DELETE FROM campaigns WHERE id = ? AND status IN('cancelled', 'completed', 'failed')`, [id], function (err) {
-                    if (err) {
-                        db.run("ROLLBACK");
-                        reject(err);
-                    } else {
-                        const ok = this.changes > 0;
-                        commitThen(() => resolve({ success: ok }), reject);
-                    }
-                });
-            });
-        });
-    },
-    /**
-     * resumeScheduledCampaign — Resume a campaign with optional extension
-     */
-    resumeScheduledCampaign: (id, additionalMinutes = 0) => {
-        return new Promise((resolve, reject) => {
-            db.get(`SELECT scheduled_at, paused_at, original_scheduled_at FROM campaigns WHERE id = ? `, [id], (err, row) => {
-                if (err) return reject(err);
-                if (!row) return resolve({ success: false, error: 'Campaign not found' });
-
-                const now = new Date();
-                let newScheduledAt;
-                const currentScheduled = new Date(row.scheduled_at);
-                const originalScheduledAt = row.original_scheduled_at || row.scheduled_at;
-
-                if (row.paused_at) {
-                    const pausedAt = new Date(row.paused_at);
-                    const pauseDurationMs = now.getTime() - pausedAt.getTime();
-                    newScheduledAt = new Date(currentScheduled.getTime() + pauseDurationMs + (additionalMinutes * 60000));
-                } else {
-                    newScheduledAt = new Date(Math.max(now.getTime(), currentScheduled.getTime()) + (additionalMinutes * 60000));
-                }
-
-                const stmt = db.prepare(
-                    `UPDATE campaigns 
-                     SET status = 'pending',
-    scheduled_at = ?,
-    paused_at = NULL,
-    is_adjusted = 1,
-    original_scheduled_at = ?
-        WHERE id = ? `
-                );
-                stmt.run(newScheduledAt.toISOString(), originalScheduledAt, id, function (err) {
-                    if (err) reject(err);
-                    else resolve({ success: this.changes > 0, newScheduledAt: newScheduledAt.toISOString() });
-                });
-                stmt.finalize();
-            });
-        });
-    },
-    getCampaignMessages: (campaignId) => {
-        return new Promise((resolve, reject) => {
-            db.all(`
-                SELECT m.*, c.name AS "contactName" 
-                FROM messages m
-                LEFT JOIN customers c ON m.number = c.number
-                WHERE m.campaign_id = ?
-    ORDER BY m.id ASC
-        `, [campaignId], (err, rows) => {
-                if (err) reject(err);
-                else resolve(rows);
-            });
-        });
-    },
-
-    /**
-     * EXPERIMENTAL: Batch-Optimized Cancel Tracking for Smart Resend
-     * Saves hundreds of un-evaluated targets into the messages table
-     * as 'cancelled_by_user' so the Resend engine can pick them up later.
-     */
-    bulkInsertCancelledMessages: (campaignId, targets, templateId = null) => {
-        return new Promise((resolve, reject) => {
-            if (!targets || targets.length === 0) return resolve({ inserted: 0 });
-
-            db.serialize(() => {
-                db.run("BEGIN TRANSACTION");
-                const stmt = db.prepare(`
-                    INSERT INTO messages(
-            number, type, timestamp, campaign_id, status, text
-        ) VALUES(?, 'outbound', CURRENT_TIMESTAMP, ?, 'error', 'Cancelled by User')
-                `);
-
-                let count = 0;
-                for (const target of targets) {
-                    const num = target.phone || target.number || target;
-                    if (num) {
-                        stmt.run([num, campaignId]);
-                        count++;
-                    }
-                }
-
-                stmt.finalize();
-                db.run("COMMIT", (err) => {
-                    if (err) {
-                        db.run("ROLLBACK");
-                        return reject(err);
-                    }
-                    resolve({ inserted: count });
-                });
-            });
-        });
-    },
-
-    /**
-     * Prevents duplicate DB entries by clearing out previous failed records
-     * off the messages table, and lowering the campaign fail_count 
-     * before Smart Resend processes them again.
-     */
-    clearFailedMessagesAndDecrementCount: (campaignId, decrementAmount) => {
-        return new Promise((resolve, reject) => {
-            db.serialize(() => {
-                db.run("BEGIN TRANSACTION");
-                db.run(`DELETE FROM messages WHERE campaign_id = ? AND (status LIKE 'error%' OR status = 'failed')`, [campaignId], function (err) {
-                    if (err) {
-                        db.run("ROLLBACK");
-                        return reject(err);
-                    }
-                    db.run(`UPDATE campaigns SET fail_count = GREATEST(0, fail_count - ?) WHERE id = ? `, [decrementAmount, campaignId], function (err2) {
-                        if (err2) {
-                            db.run("ROLLBACK");
-                            return reject(err2);
-                        }
-                        db.run("COMMIT", (err3) => {
-                            if (err3) {
-                                db.run("ROLLBACK");
-                                return reject(err3);
-                            }
-                            resolve({ success: true });
-                        });
-                    });
-                });
-            });
-        });
-    },
+    clearFailedMessagesAndDecrementCount: campaignsRepo.clearFailedMessagesAndDecrementCount,
 
     // ── App Settings ──────────────────────────────────────────────────────────
     getSetting: settingsRepo.getSetting,
@@ -528,85 +216,16 @@ const dbUtils = {
     getAllSettings: settingsRepo.getAllSettings,
 
     // ── Active Executions (Persistence) ───────────────────────────────────────
-    saveActiveExecution: (data) => {
-        const { id, type, current_index, total_count, status, target_data, payload, respect_execution_windows = 1 } = data;
-        return new Promise((resolve, reject) => {
-            const stmt = db.prepare(`
-                INSERT INTO active_executions(
-            id, type, current_index, total_count, status, target_data, payload, respect_execution_windows, updated_at
-        ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            ON CONFLICT (id) DO UPDATE SET type = EXCLUDED.type, current_index = EXCLUDED.current_index,
-                total_count = EXCLUDED.total_count, status = EXCLUDED.status, target_data = EXCLUDED.target_data,
-                payload = EXCLUDED.payload, respect_execution_windows = EXCLUDED.respect_execution_windows,
-                updated_at = CURRENT_TIMESTAMP
-            `);
-            stmt.run(id, type, current_index, total_count, status, JSON.stringify(target_data), JSON.stringify(payload), respect_execution_windows, function (err) {
-                if (err) reject(err);
-                else resolve({ success: true });
-            });
-            stmt.finalize();
-        });
-    },
+    saveActiveExecution: campaignsRepo.saveActiveExecution,
 
-    getActiveExecutions: () => {
-        return new Promise((resolve, reject) => {
-            db.all(`SELECT * FROM active_executions`, (err, rows) => {
-                if (err) reject(err);
-                else {
-                    const parsed = rows.map(r => ({
-                        ...r,
-                        target_data: parseJson(r.target_data),
-                        payload: parseJson(r.payload)
-                    }));
-                    resolve(parsed);
-                }
-            });
-        });
-    },
+    getActiveExecutions: campaignsRepo.getActiveExecutions,
 
-    updateActiveExecutionProgress: (id, currentIndex, status = 'running', totalCount = null) => {
-        return new Promise((resolve, reject) => {
-            // Phase A-7: a NULL index (e.g. from the pause route) keeps the saved progress instead of erasing
-            // it (that made recovery restart the campaign from the first recipient). Saving a real index
-            // also clears the in-flight marker for the recipient that has just been handled.
-            let sql = `UPDATE active_executions SET current_index = COALESCE(CAST(? AS INTEGER), current_index),
-                in_flight_index = CASE WHEN CAST(? AS INTEGER) IS NULL THEN in_flight_index ELSE NULL END,
-                status = ?, updated_at = CURRENT_TIMESTAMP `;
-            let params = [currentIndex, currentIndex, status];
-
-            if (totalCount !== null) {
-                sql += `, total_count = ? `;
-                params.push(totalCount);
-            }
-
-            sql += ` WHERE id = ? `;
-            params.push(id);
-
-            db.run(sql, params, function (err) {
-                if (err) reject(err);
-                else resolve({ success: this.changes > 0 });
-            });
-        });
-    },
+    updateActiveExecutionProgress: campaignsRepo.updateActiveExecutionProgress,
 
     /** Marks the recipient about to be sent (crash safety: recovery skips it instead of re-sending). */
-    markActiveExecutionInFlight: (id, index) => {
-        return new Promise((resolve, reject) => {
-            db.run('UPDATE active_executions SET in_flight_index = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [index, id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: this.changes > 0 });
-            });
-        });
-    },
+    markActiveExecutionInFlight: campaignsRepo.markActiveExecutionInFlight,
 
-    removeActiveExecution: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run(`DELETE FROM active_executions WHERE id = ? `, [id], function (err) {
-                if (err) reject(err);
-                else resolve({ success: this.changes > 0 });
-            });
-        });
-    },
+    removeActiveExecution: campaignsRepo.removeActiveExecution,
 
     // ── Media Assets (SIS) ───────────────────────────────────────────────────
     getAssetByHash: mediaAssetsRepo.getAssetByHash,
@@ -1187,23 +806,7 @@ const dbUtils = {
     campaignAudienceExclusions: audienceGuard.exclusions,
     campaignHealth: audienceGuard.health,
     lowerDailyLimitForSafety: audienceGuard.lowerDailyLimit,
-    /**
-     * Campaign extras stored after the campaign row exists (policy override, follow-up sequence, parent
-     * campaign of a follow-up run). A separate UPDATE so campaign creation never depends on these columns.
-     */
-    setCampaignExtras: async (id, { policy, followupSequenceId, parentCampaignId, followupStep, abGroupId, variantLabel } = {}) => {
-        const sets = []; const params = [];
-        const add = (col, v) => { params.push(v); sets.push(`${col} = $${params.length}`); };
-        if (policy !== undefined) add('policy', policy ? JSON.stringify(policy) : null);
-        if (followupSequenceId !== undefined) add('followup_sequence_id', followupSequenceId || null);
-        if (parentCampaignId !== undefined) add('parent_campaign_id', parentCampaignId || null);
-        if (followupStep !== undefined) add('followup_step', followupStep || null);
-        if (abGroupId !== undefined) add('ab_group_id', abGroupId || null);
-        if (variantLabel !== undefined) add('variant_label', variantLabel || null);
-        if (!sets.length) return 0;
-        params.push(id);
-        return require('./core/repositories/base').changes(`UPDATE campaigns SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
-    },
+    setCampaignExtras: campaignsRepo.setCampaignExtras,
     markCampaignOptOut: async (phone) => campaignRecipientsRepo.markOptOut(phone, undefined, (await campaignPolicy.getPolicy()).tracking.reply_window_days),
     addCustomerTags: customersRepo.addCustomerTags,
     getAIIntentAnalytics: analyticsRepo.getAIIntentAnalytics,
