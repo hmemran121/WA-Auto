@@ -20,6 +20,7 @@ const campaignRecipientsRepo = require('./core/repositories/campaign-recipients'
 const analyticsRepo = require('./core/repositories/analytics');
 const campaignsRepo = require('./core/repositories/campaigns');
 const aiBrainRepo = require('./core/repositories/ai-brain');
+const semanticCacheRepo = require('./core/repositories/semantic-cache');
 const { campaignAttachments } = require('./core/messaging/campaign-media');
 const campaignPolicy = require('./core/messaging/campaign-policy');
 const audienceGuard = require('./core/messaging/audience-guard');
@@ -1367,174 +1368,29 @@ const dbUtils = {
     },
 
     // ── Semantic Caching ──────────────────────────────────────────────────────────
-    getCatalogVersionHash: () => {
-        return new Promise((resolve) => {
-            db.get('SELECT MAX(id) as maxId, COUNT(*) as cnt, SUM(stock_quantity) as totalStock FROM intelligent_product_catalog', [], (err, row) => {
-                if (err || !row) return resolve('v1_default');
-                const state = `${row.maxId || 0}_${row.cnt || 0}_${row.totalStock || 0}`;
-                const crypto = require('crypto');
-                const hash = crypto.createHash('md5').update(state).digest('hex');
-                resolve(hash);
-            });
-        });
-    },
+    getCatalogVersionHash: semanticCacheRepo.getCatalogVersionHash,
 
-    getCachedAIResponse: (queryHash) => {
-        return new Promise((resolve, reject) => {
-            const now = new Date().toISOString();
-            db.get('SELECT * FROM ai_response_cache WHERE query_hash = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1', [queryHash, now], (err, row) => {
-                if (err) reject(err); else resolve(row);
-            });
-        });
-    },
+    getCachedAIResponse: semanticCacheRepo.getCachedAIResponse,
 
-    getRecentCachedAIResponses: (limit = 100) => {
-        return new Promise((resolve) => {
-            const now = new Date().toISOString();
-            db.all('SELECT * FROM ai_response_cache WHERE (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT ?', [now, limit], (err, rows) => {
-                if (err) return resolve([]);
-                resolve(rows || []);
-            });
-        });
-    },
+    getRecentCachedAIResponses: semanticCacheRepo.getRecentCachedAIResponses,
 
-    saveCachedAIResponse: (data) => {
-        return new Promise((resolve) => {
-            const query = 'INSERT INTO ai_response_cache (query_hash, pure_query, product_id, response_text, vector, metadata, intent_key, tenant_id, catalog_version_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
-                'ON CONFLICT (query_hash) DO UPDATE SET pure_query = EXCLUDED.pure_query, product_id = EXCLUDED.product_id, response_text = EXCLUDED.response_text, ' +
-                'vector = EXCLUDED.vector, metadata = EXCLUDED.metadata, intent_key = EXCLUDED.intent_key, tenant_id = EXCLUDED.tenant_id, ' +
-                'catalog_version_hash = EXCLUDED.catalog_version_hash, expires_at = EXCLUDED.expires_at';
-            db.run(query, [
-                data.queryHash,
-                data.pureQuery,
-                data.productId || null,
-                data.responseText,
-                data.vector || null,
-                data.metadata ? JSON.stringify(data.metadata) : null,
-                data.intentKey || null,
-                data.tenantId || 'default',
-                data.catalogVersionHash || null,
-                data.expiresAt || null
-            ], function(err) {
-                if (err) {
-                    // Fallback to legacy schema if columns not added yet
-                    db.run('INSERT INTO ai_response_cache (query_hash, pure_query, product_id, response_text, vector, metadata, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
-                        'ON CONFLICT (query_hash) DO UPDATE SET pure_query = EXCLUDED.pure_query, product_id = EXCLUDED.product_id, response_text = EXCLUDED.response_text, ' +
-                        'vector = EXCLUDED.vector, metadata = EXCLUDED.metadata, expires_at = EXCLUDED.expires_at', [
-                        data.queryHash, data.pureQuery, data.productId || null, data.responseText, data.vector || null, data.metadata ? JSON.stringify(data.metadata) : null, data.expiresAt || null
-                    ], () => resolve({ id: 0 }));
-                } else {
-                    resolve({ id: this.lastID });
-                }
-            });
-        });
-    },
+    saveCachedAIResponse: semanticCacheRepo.saveCachedAIResponse,
 
-    invalidateProductCache: (productId) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM ai_response_cache WHERE product_id = ?', [productId], function(err) {
-                if (err) reject(err); else resolve({ changes: this.changes });
-            });
-        });
-    },
+    invalidateProductCache: semanticCacheRepo.invalidateProductCache,
 
-    invalidateTenantCache: (tenantId = 'default') => {
-        return new Promise((resolve) => {
-            // Keep golden templates intact during CDC invalidation
-            db.run('DELETE FROM ai_response_cache WHERE (is_golden IS NULL OR is_golden = 0) AND (tenant_id = ? OR tenant_id IS NULL)', [tenantId], function(err) {
-                if (err) db.run('DELETE FROM ai_response_cache', [], () => resolve({ changes: 0 }));
-                else resolve({ changes: this ? this.changes : 0 });
-            });
-        });
-    },
+    invalidateTenantCache: semanticCacheRepo.invalidateTenantCache,
 
-    incrementCacheHit: (id) => {
-        return new Promise((resolve) => {
-            db.run('UPDATE ai_response_cache SET hit_count = COALESCE(hit_count, 1) + 1 WHERE id = ?', [id], () => resolve());
-        });
-    },
+    incrementCacheHit: semanticCacheRepo.incrementCacheHit,
 
-    getCacheClusters: (tenantId = 'default') => {
-        return new Promise((resolve) => {
-            db.all('SELECT * FROM ai_response_cache WHERE (tenant_id = ? OR tenant_id IS NULL) ORDER BY id DESC', [tenantId], (err, rows) => {
-                if (err) return resolve([]);
-                const clusters = {};
-                (rows || []).forEach(row => {
-                    const ik = row.intent_key || 'UNASSIGNED';
-                    if (!clusters[ik]) {
-                        clusters[ik] = {
-                            intent_key: ik,
-                            total_queries: 0,
-                            total_hits: 0,
-                            golden_count: 0,
-                            items: []
-                        };
-                    }
-                    clusters[ik].total_queries += 1;
-                    clusters[ik].total_hits += (row.hit_count || 1);
-                    if (row.is_golden) clusters[ik].golden_count += 1;
-                    clusters[ik].items.push(row);
-                });
-                resolve(Object.values(clusters));
-            });
-        });
-    },
+    getCacheClusters: semanticCacheRepo.getCacheClusters,
 
-    updateCacheResponse: (id, responseText, isGolden = 0, intentKey = null) => {
-        return new Promise((resolve, reject) => {
-            const fields = ['response_text = ?', 'is_golden = ?'];
-            const params = [responseText, isGolden ? 1 : 0];
-            if (intentKey) {
-                fields.push('intent_key = ?');
-                params.push(intentKey);
-            }
-            params.push(id);
-            db.run(`UPDATE ai_response_cache SET ${fields.join(', ')} WHERE id = ?`, params, function(err) {
-                if (err) reject(err); else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
+    updateCacheResponse: semanticCacheRepo.updateCacheResponse,
 
-    reassignCacheIntent: (id, targetIntent) => {
-        return new Promise((resolve, reject) => {
-            db.run('UPDATE ai_response_cache SET intent_key = ? WHERE id = ?', [targetIntent, id], function(err) {
-                if (err) reject(err); else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
+    reassignCacheIntent: semanticCacheRepo.reassignCacheIntent,
 
-    deleteCacheItem: (id) => {
-        return new Promise((resolve, reject) => {
-            db.run('DELETE FROM ai_response_cache WHERE id = ?', [id], function(err) {
-                if (err) reject(err); else resolve({ success: true, changes: this.changes });
-            });
-        });
-    },
+    deleteCacheItem: semanticCacheRepo.deleteCacheItem,
 
-    getCacheAnalytics: (tenantId = 'default') => {
-        return new Promise((resolve) => {
-            db.get(`
-                SELECT 
-                    COUNT(*) as total_cached_entries,
-                    SUM(COALESCE(hit_count, 1)) as total_hits,
-                    SUM(CASE WHEN is_golden = 1 THEN 1 ELSE 0 END) as golden_templates_count
-                FROM ai_response_cache
-                WHERE (tenant_id = ? OR tenant_id IS NULL)
-            `, [tenantId], (err, row) => {
-                if (err || !row) return resolve({ total_cached_entries: 0, total_hits: 0, golden_templates_count: 0, estimated_tokens_saved: 0, estimated_cost_saved: 0 });
-                const totalHits = row.total_hits || 0;
-                const estimatedTokensSaved = totalHits * 1800; // Baseline ~1800 tokens saved per hit
-                const estimatedCostSaved = (estimatedTokensSaved / 1000000) * 0.35; // $0.35 per 1M tokens average
-                resolve({
-                    total_cached_entries: row.total_cached_entries || 0,
-                    total_hits: totalHits,
-                    golden_templates_count: row.golden_templates_count || 0,
-                    estimated_tokens_saved: estimatedTokensSaved,
-                    estimated_cost_saved: parseFloat(estimatedCostSaved.toFixed(4))
-                });
-            });
-        });
-    },
+    getCacheAnalytics: semanticCacheRepo.getCacheAnalytics,
 
     getUnrepliedIncomingMessages: aiQueueRepo.getUnrepliedIncomingMessages,
 
