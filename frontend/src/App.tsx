@@ -46,6 +46,7 @@ const PluginsMarketplaceView = React.lazy(() => import('./components/PluginsMark
 import AppHeader from './components/layout/AppHeader';
 import { pushNotification, setNotificationOwner, type AppNotification } from './services/notifications';
 const CommandPalette = React.lazy(() => import('./components/layout/CommandPalette'));
+const ShortcutsSheet = React.lazy(() => import('./components/layout/ShortcutsSheet'));
 
 /** Pages laid out to fill the window, with one scroll area of their own (no page scroll on large screens). */
 const FULL_HEIGHT_TABS: AppTab[] = [AppTab.CONTACTS, AppTab.MESSAGES, AppTab.AIBRAIN];
@@ -105,19 +106,31 @@ const AuthenticatedApp: React.FC = () => {
   useEffect(() => { setContentScrolled(false); }, [activeTab]);
   const canSee = useCallback((tab: AppTab) => canSeeTab(tab, can, user?.role), [can, user?.role]);
 
-  // Command palette (Ctrl/Cmd + K, or the search button in the header)
+  // Command palette (Ctrl/Cmd + K, or the search button in the header) and the shortcuts sheet ("?")
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useEffect(() => {
+    const isTyping = (el: EventTarget | null) => {
+      const node = el as HTMLElement | null;
+      return !!node && (node.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName));
+    };
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setShortcutsOpen(false);
         setPaletteOpen((v) => !v);
+      } else if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setShortcutsOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const openShortcuts = useCallback(() => { setPaletteOpen(false); setShortcutsOpen(true); }, []);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   const goToTab = useCallback((tab: AppTab) => setActiveTab(tab), []);
 
   // Never stay on a section this user may not use (e.g. navigated there from another screen)
@@ -829,6 +842,7 @@ const AuthenticatedApp: React.FC = () => {
             nextRun={nextRun}
             onOpenCampaigns={canSee(AppTab.CAMPAIGN) ? () => setActiveTab(AppTab.CAMPAIGN) : undefined}
             onOpenNotification={openNotification}
+            onOpenShortcuts={openShortcuts}
           />
 
           {/* Full-height pages (Contacts, Messages, AI Brain) fill the window and scroll inside their own table; other pages scroll here */}
@@ -853,7 +867,13 @@ const AuthenticatedApp: React.FC = () => {
             openChat={openChatFromPalette}
             contacts={contacts}
             campaigns={scheduledCampaigns}
+            onOpenShortcuts={openShortcuts}
           />
+        </Suspense>
+      )}
+      {shortcutsOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsSheet onClose={closeShortcuts} />
         </Suspense>
       )}
       <ScheduledCountdownManager

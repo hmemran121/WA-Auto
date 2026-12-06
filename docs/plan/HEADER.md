@@ -1,4 +1,4 @@
-# Top header redesign — plan (2026-12-06; phases 1–3 done)
+# Top header redesign — plan (2026-12-06; phases 1–4 done)
 
 Today (`frontend/src/App.tsx`, `<header className="h-16 bg-white …">`): a menu button, the user's name/role/email,
 Settings and Logout. Plain white, hard-coded gray colours (ignores the surface/ink theme tokens), no page title,
@@ -55,7 +55,10 @@ Menu · page title · search icon (opens the palette full-screen) · status dot 
    incoming messages (folded per chat, none for the open chat), run finished/stopped, back-orders up,
    WhatsApp dropped. Not yet: AI-failover alerts (no socket event exists) and history across devices
    (needs a `notifications` table + endpoint).
-4. Polish: loading bar, shortcuts help sheet, language switch (needs an i18n table).
+4. ✅ Polish: loading bar (`TopLoadingBar.tsx`, in-flight `apiFetch` count from `services/netActivity.ts`, shown only
+   after 400 ms), shortcuts sheet (`ShortcutsSheet.tsx`, "?" or profile menu / palette), language switch
+   (English / বাংলা in the profile menu and palette; table `i18n/strings.ts`, `useT()`, `<html lang>`). Translated:
+   header, palette, bell, live status, shortcuts, page names. Page contents are still English.
 5. Dark mode: dark values for the surface/ink/mut/line tokens, then a page-by-page pass replacing hard-coded
    `bg-white` / `text-gray-*`; then the light/dark/system switch in the header.
 

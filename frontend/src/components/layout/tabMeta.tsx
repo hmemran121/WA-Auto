@@ -3,26 +3,34 @@ import {
   BrainCircuit, Zap, ShieldCheck, ShoppingCart, Truck, Wallet, Crown, Settings, type LucideIcon,
 } from 'lucide-react';
 import { AppTab } from '../../types';
+import { TAB_TEXT } from '../../i18n/strings';
 
-/** Name, icon and one-line purpose of each page (top header title; same names as the sidebar). */
-export const TAB_META: Record<AppTab, { label: string; icon: LucideIcon; hint: string }> = {
-  [AppTab.DASHBOARD]: { label: 'Dashboard', icon: LayoutDashboard, hint: 'Today at a glance' },
-  [AppTab.PLUGINS]: { label: 'Extensions & Store', icon: Store, hint: 'Add features to your workspace' },
-  [AppTab.FISH_BUSINESS]: { label: 'Fish Market', icon: Fish, hint: 'Market prices and stock' },
-  [AppTab.OMS]: { label: 'Orders', icon: PackageCheck, hint: 'Order management' },
-  [AppTab.CONNECT]: { label: 'Connect', icon: QrCode, hint: 'WhatsApp link and health' },
-  [AppTab.CONTACTS]: { label: 'Contacts', icon: Users, hint: 'People, groups and segments' },
-  [AppTab.CAMPAIGN]: { label: 'Campaigns', icon: Send, hint: 'Bulk and scheduled sending' },
-  [AppTab.TEMPLATES]: { label: 'Templates', icon: FileText, hint: 'Reusable messages' },
-  [AppTab.HISTORY]: { label: 'History', icon: History, hint: 'Everything that was sent' },
-  [AppTab.MESSAGES]: { label: 'Messages', icon: MessageSquare, hint: 'Live chats' },
-  [AppTab.ANALYTICS]: { label: 'Analytics', icon: BarChart3, hint: 'Reach, replies and results' },
-  [AppTab.AIBRAIN]: { label: 'AI Brain', icon: BrainCircuit, hint: 'Knowledge and AI replies' },
-  [AppTab.INTELLIGENCE]: { label: 'Intelligence', icon: Zap, hint: 'Insights and signals' },
-  [AppTab.AI_FAILOVER]: { label: 'AI Failover', icon: ShieldCheck, hint: 'AI providers and keys' },
-  [AppTab.PURCHASES]: { label: 'Purchases', icon: ShoppingCart, hint: 'Procurement' },
-  [AppTab.SUPPLIERS]: { label: 'Suppliers', icon: Truck, hint: 'Vendors and terms' },
-  [AppTab.FINANCE]: { label: 'Finance', icon: Wallet, hint: 'Money in and out' },
-  [AppTab.SUPERADMIN]: { label: 'Platform Admin', icon: Crown, hint: 'Tenants and platform' },
-  [AppTab.SETTINGS]: { label: 'Settings', icon: Settings, hint: 'Workspace preferences' },
+const ICONS: Record<AppTab, LucideIcon> = {
+  [AppTab.DASHBOARD]: LayoutDashboard,
+  [AppTab.PLUGINS]: Store,
+  [AppTab.FISH_BUSINESS]: Fish,
+  [AppTab.OMS]: PackageCheck,
+  [AppTab.CONNECT]: QrCode,
+  [AppTab.CONTACTS]: Users,
+  [AppTab.CAMPAIGN]: Send,
+  [AppTab.TEMPLATES]: FileText,
+  [AppTab.HISTORY]: History,
+  [AppTab.MESSAGES]: MessageSquare,
+  [AppTab.ANALYTICS]: BarChart3,
+  [AppTab.AIBRAIN]: BrainCircuit,
+  [AppTab.INTELLIGENCE]: Zap,
+  [AppTab.AI_FAILOVER]: ShieldCheck,
+  [AppTab.PURCHASES]: ShoppingCart,
+  [AppTab.SUPPLIERS]: Truck,
+  [AppTab.FINANCE]: Wallet,
+  [AppTab.SUPERADMIN]: Crown,
+  [AppTab.SETTINGS]: Settings,
 };
+
+/**
+ * Icon and English name / purpose of each page (same names as the sidebar). The text lives in
+ * i18n/strings.ts (TAB_TEXT, English + Bangla); translated text comes from useT().tab(tab).
+ */
+export const TAB_META = Object.fromEntries(
+  (Object.keys(ICONS) as AppTab[]).map((tab) => [tab, { icon: ICONS[tab], label: TAB_TEXT[tab].en[0], hint: TAB_TEXT[tab].en[1] }]),
+) as Record<AppTab, { label: string; icon: LucideIcon; hint: string }>;

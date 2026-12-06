@@ -1,0 +1,125 @@
+import { AppTab } from '../types';
+
+/**
+ * One table for the app chrome (header, command palette, notifications, shortcuts), English + Bangla
+ * (phase 4 of docs/plan/HEADER.md). Page contents are not translated yet. `{name}` marks a value filled in
+ * by t(key, { name }).
+ */
+export const STRINGS = {
+  // Header
+  'header.menu.collapse': { en: 'Collapse menu', bn: 'মেনু ছোট করুন' },
+  'header.menu.expand': { en: 'Expand menu', bn: 'মেনু খুলুন' },
+  'header.breadcrumb': { en: 'Breadcrumb', bn: 'অবস্থান' },
+  'header.search': { en: 'Search and commands', bn: 'খুঁজুন ও কমান্ড' },
+  'header.searchPlaceholder': { en: 'Search or jump to…', bn: 'খুঁজুন বা যেকোনো পেজে যান…' },
+  'header.wa.connected': { en: 'Connected', bn: 'সংযুক্ত' },
+  'header.wa.offline': { en: 'Offline', bn: 'বিচ্ছিন্ন' },
+  'header.wa.connectedLabel': { en: 'WhatsApp connected', bn: 'WhatsApp সংযুক্ত' },
+  'header.wa.offlineLabel': { en: 'WhatsApp disconnected', bn: 'WhatsApp বিচ্ছিন্ন' },
+  'header.wa.connectedTitle': { en: 'WhatsApp is connected', bn: 'WhatsApp সংযুক্ত আছে' },
+  'header.wa.offlineTitle': { en: 'WhatsApp is not connected — open Connect', bn: 'WhatsApp সংযুক্ত নেই — Connect খুলুন' },
+  'header.time': { en: 'Local time', bn: 'স্থানীয় সময়' },
+  'header.fullscreen': { en: 'Full screen', bn: 'পূর্ণ স্ক্রিন' },
+  'header.exitFullscreen': { en: 'Exit full screen', bn: 'পূর্ণ স্ক্রিন বন্ধ' },
+  'header.loading': { en: 'Loading', bn: 'লোড হচ্ছে' },
+  'header.account': { en: 'Account', bn: 'অ্যাকাউন্ট' },
+  'header.user': { en: 'User', bn: 'ব্যবহারকারী' },
+  'header.settings': { en: 'Settings', bn: 'সেটিংস' },
+  'header.shortcuts': { en: 'Keyboard shortcuts', bn: 'কিবোর্ড শর্টকাট' },
+  'header.language': { en: 'Language', bn: 'ভাষা' },
+  'header.logout': { en: 'Log out', bn: 'লগ আউট' },
+  'header.logoutConfirm': { en: 'Log out of this device?', bn: 'এই ডিভাইস থেকে লগ আউট করবেন?' },
+  'common.cancel': { en: 'Cancel', bn: 'বাতিল' },
+  'common.close': { en: 'Close', bn: 'বন্ধ' },
+
+  // Live campaign status
+  'live.paused': { en: 'Paused', bn: 'থামানো' },
+  'live.ringTitle': { en: '{title}: {current} of {total}', bn: '{title}: {total}-এর মধ্যে {current}' },
+  'live.ringLabel': { en: 'Campaign {title}, {current} of {total} sent. Open progress', bn: 'ক্যাম্পেইন {title}, {total}-এর মধ্যে {current} পাঠানো হয়েছে। অগ্রগতি দেখুন' },
+  'live.ringPausedSuffix': { en: ' (paused)', bn: ' (থামানো)' },
+  'live.nextIn': { en: '{min} min', bn: '{min} মিনিট' },
+  'live.nextTitle': { en: '{name} starts at {time}', bn: '{name} শুরু হবে {time}-এ' },
+  'live.nextLabel': { en: 'Next campaign {name} in {min} minutes', bn: 'পরের ক্যাম্পেইন {name}, {min} মিনিট পর' },
+
+  // Notifications
+  'notif.title': { en: 'Notifications', bn: 'নোটিফিকেশন' },
+  'notif.unreadLabel': { en: 'Notifications, {n} unread', bn: 'নোটিফিকেশন, {n}টি না-পড়া' },
+  'notif.new': { en: '{n} new', bn: '{n}টি নতুন' },
+  'notif.markAll': { en: 'Mark all as read', bn: 'সব পড়া হিসেবে চিহ্নিত করুন' },
+  'notif.clear': { en: 'Clear all notifications', bn: 'সব নোটিফিকেশন মুছুন' },
+  'notif.emptyTitle': { en: "You're all caught up", bn: 'নতুন কিছু নেই' },
+  'notif.emptyBody': { en: 'New messages, finished campaigns and alerts show here.', bn: 'নতুন মেসেজ, শেষ হওয়া ক্যাম্পেইন আর সতর্কবার্তা এখানে দেখাবে।' },
+  'notif.unread': { en: 'unread', bn: 'না-পড়া' },
+  'ago.now': { en: 'just now', bn: 'এইমাত্র' },
+  'ago.min': { en: '{n} min', bn: '{n} মিনিট' },
+  'ago.h': { en: '{n} h', bn: '{n} ঘণ্টা' },
+  'ago.d': { en: '{n} d', bn: '{n} দিন' },
+
+  // Command palette
+  'palette.placeholder': { en: 'Search pages, contacts, campaigns, actions…', bn: 'পেজ, কন্টাক্ট, ক্যাম্পেইন, কাজ খুঁজুন…' },
+  'palette.results': { en: 'Results', bn: 'ফলাফল' },
+  'palette.noResults': { en: 'No results for “{q}”', bn: '“{q}”-এর কোনো ফল নেই' },
+  'palette.noResultsHint': { en: "Try a page name, a contact's name or at least 3 digits of a number.", bn: 'পেজের নাম, কন্টাক্টের নাম বা নম্বরের অন্তত ৩টি অঙ্ক লিখে দেখুন।' },
+  'palette.move': { en: 'move', bn: 'সরান' },
+  'palette.open': { en: 'open', bn: 'খুলুন' },
+  'palette.close': { en: 'close', bn: 'বন্ধ' },
+  'palette.section.Recent': { en: 'Recent', bn: 'সাম্প্রতিক' },
+  'palette.section.Actions': { en: 'Actions', bn: 'কাজ' },
+  'palette.section.Pages': { en: 'Pages', bn: 'পেজ' },
+  'palette.section.Contacts': { en: 'Contacts', bn: 'কন্টাক্ট' },
+  'palette.section.Campaigns': { en: 'Campaigns', bn: 'ক্যাম্পেইন' },
+  'act.campaign': { en: 'New campaign', bn: 'নতুন ক্যাম্পেইন' },
+  'act.campaign.sub': { en: 'Send or schedule a message', bn: 'মেসেজ পাঠান বা সময় ঠিক করুন' },
+  'act.addContact': { en: 'Add contact', bn: 'কন্টাক্ট যোগ করুন' },
+  'act.addContact.sub': { en: 'One person', bn: 'একজন' },
+  'act.import': { en: 'Import contacts', bn: 'কন্টাক্ট ইমপোর্ট' },
+  'act.import.sub': { en: 'CSV or Excel', bn: 'CSV বা Excel' },
+  'act.template': { en: 'New template', bn: 'নতুন টেমপ্লেট' },
+  'act.template.sub': { en: 'Reusable message', bn: 'বারবার ব্যবহারের মেসেজ' },
+  'act.connect': { en: 'Connect WhatsApp', bn: 'WhatsApp সংযোগ' },
+  'act.connect.sub': { en: 'Link or check the phone', bn: 'ফোন যুক্ত করুন বা অবস্থা দেখুন' },
+  'act.settings': { en: 'Open settings', bn: 'সেটিংস খুলুন' },
+  'act.shortcuts': { en: 'Keyboard shortcuts', bn: 'কিবোর্ড শর্টকাট' },
+  'act.shortcuts.sub': { en: 'Every key the app knows', bn: 'অ্যাপের সব শর্টকাট' },
+  'act.language': { en: 'বাংলায় দেখুন', bn: 'Switch to English' },
+  'act.language.sub': { en: 'Menus and header in Bangla', bn: 'মেনু ও হেডার ইংরেজিতে' },
+
+  // Shortcuts sheet
+  'keys.title': { en: 'Keyboard shortcuts', bn: 'কিবোর্ড শর্টকাট' },
+  'keys.group.global': { en: 'Anywhere', bn: 'যেকোনো জায়গায়' },
+  'keys.group.palette': { en: 'Search box (Ctrl K)', bn: 'সার্চ বক্স (Ctrl K)' },
+  'keys.group.menus': { en: 'Menus and dialogs', bn: 'মেনু ও ডায়ালগ' },
+  'keys.palette': { en: 'Open or close search and commands', bn: 'সার্চ ও কমান্ড খুলুন / বন্ধ করুন' },
+  'keys.help': { en: 'Show this list', bn: 'এই তালিকা দেখান' },
+  'keys.move': { en: 'Move through the results', bn: 'ফলাফলে ওপর-নিচ যান' },
+  'keys.firstLast': { en: 'First / last result', bn: 'প্রথম / শেষ ফলাফল' },
+  'keys.open': { en: 'Open the highlighted result', bn: 'বাছাই করা ফলাফল খুলুন' },
+  'keys.menuMove': { en: 'Move through the profile menu', bn: 'প্রোফাইল মেনুতে ওপর-নিচ যান' },
+  'keys.esc': { en: 'Close the open menu, panel or dialog', bn: 'খোলা মেনু, প্যানেল বা ডায়ালগ বন্ধ করুন' },
+  'keys.hint': { en: 'Shortcuts do not fire while you type in a text box.', bn: 'টেক্সট বক্সে লেখার সময় শর্টকাট কাজ করে না।' },
+} as const;
+
+export type StringKey = keyof typeof STRINGS;
+
+/** Page names and one-line purposes (header title and the palette's page list). */
+export const TAB_TEXT: Record<AppTab, { en: [string, string]; bn: [string, string] }> = {
+  [AppTab.DASHBOARD]: { en: ['Dashboard', 'Today at a glance'], bn: ['ড্যাশবোর্ড', 'আজকের সারসংক্ষেপ'] },
+  [AppTab.PLUGINS]: { en: ['Extensions & Store', 'Add features to your workspace'], bn: ['এক্সটেনশন ও স্টোর', 'ওয়ার্কস্পেসে ফিচার যোগ করুন'] },
+  [AppTab.FISH_BUSINESS]: { en: ['Fish Market', 'Market prices and stock'], bn: ['মাছের বাজার', 'বাজারদর ও স্টক'] },
+  [AppTab.OMS]: { en: ['Orders', 'Order management'], bn: ['অর্ডার', 'অর্ডার ব্যবস্থাপনা'] },
+  [AppTab.CONNECT]: { en: ['Connect', 'WhatsApp link and health'], bn: ['সংযোগ', 'WhatsApp লিংক ও অবস্থা'] },
+  [AppTab.CONTACTS]: { en: ['Contacts', 'People, groups and segments'], bn: ['কন্টাক্ট', 'মানুষ, গ্রুপ ও সেগমেন্ট'] },
+  [AppTab.CAMPAIGN]: { en: ['Campaigns', 'Bulk and scheduled sending'], bn: ['ক্যাম্পেইন', 'একসাথে ও নির্ধারিত সময়ে পাঠানো'] },
+  [AppTab.TEMPLATES]: { en: ['Templates', 'Reusable messages'], bn: ['টেমপ্লেট', 'বারবার ব্যবহারের মেসেজ'] },
+  [AppTab.HISTORY]: { en: ['History', 'Everything that was sent'], bn: ['ইতিহাস', 'যা যা পাঠানো হয়েছে'] },
+  [AppTab.MESSAGES]: { en: ['Messages', 'Live chats'], bn: ['মেসেজ', 'লাইভ চ্যাট'] },
+  [AppTab.ANALYTICS]: { en: ['Analytics', 'Reach, replies and results'], bn: ['অ্যানালিটিক্স', 'পৌঁছানো, উত্তর ও ফলাফল'] },
+  [AppTab.AIBRAIN]: { en: ['AI Brain', 'Knowledge and AI replies'], bn: ['AI ব্রেইন', 'তথ্যভান্ডার ও AI উত্তর'] },
+  [AppTab.INTELLIGENCE]: { en: ['Intelligence', 'Insights and signals'], bn: ['ইন্টেলিজেন্স', 'অন্তর্দৃষ্টি ও সংকেত'] },
+  [AppTab.AI_FAILOVER]: { en: ['AI Failover', 'AI providers and keys'], bn: ['AI ফেইলওভার', 'AI প্রোভাইডার ও কী'] },
+  [AppTab.PURCHASES]: { en: ['Purchases', 'Procurement'], bn: ['ক্রয়', 'মাল কেনা'] },
+  [AppTab.SUPPLIERS]: { en: ['Suppliers', 'Vendors and terms'], bn: ['সাপ্লায়ার', 'বিক্রেতা ও শর্ত'] },
+  [AppTab.FINANCE]: { en: ['Finance', 'Money in and out'], bn: ['হিসাব', 'টাকার আয়-ব্যয়'] },
+  [AppTab.SUPERADMIN]: { en: ['Platform Admin', 'Tenants and platform'], bn: ['প্ল্যাটফর্ম অ্যাডমিন', 'টেন্যান্ট ও প্ল্যাটফর্ম'] },
+  [AppTab.SETTINGS]: { en: ['Settings', 'Workspace preferences'], bn: ['সেটিংস', 'ওয়ার্কস্পেসের পছন্দ'] },
+};

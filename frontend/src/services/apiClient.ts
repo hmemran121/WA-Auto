@@ -3,12 +3,15 @@
  *
  * Auth lives in HttpOnly cookies set by the backend (wa_at access token, wa_rt refresh token),
  * so no token is ever stored in localStorage or readable by page JavaScript.
+ * Requests in flight are counted (services/netActivity.ts) for the header's loading bar.
  * - Every request to our own API is same-origin with credentials and `X-Requested-With`
  *   (the backend requires that header on cookie-authenticated writes: CSRF protection).
  * - Only a 401 triggers a token refresh; a 403 is a real permission denial and is returned as is.
  * - Refresh is single-flight: parallel 401s share ONE refresh call (the refresh token rotates on
  *   every use, and replaying an old one is treated as token theft by the server).
  */
+
+import { beginRequest, endRequest } from './netActivity';
 
 /**
  * API base URL. Empty string = same origin: in development the Vite dev server proxies /api,
@@ -90,6 +93,16 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}): Pro
     const init: RequestInit = { ...options, headers };
     if (ownApi && init.credentials === undefined) init.credentials = 'same-origin';
 
+    beginRequest();
+    try {
+        return await sendWithRefresh(endpoint, url, init, ownApi);
+    } finally {
+        endRequest();
+    }
+};
+
+/** The request, and on a 401 one session refresh and a retry (see apiFetch). */
+const sendWithRefresh = async (endpoint: string, url: string, init: RequestInit, ownApi: boolean): Promise<Response> => {
     let response = await fetch(url, init);
 
     const isAuthEndpoint = AUTH_ENDPOINTS_WITHOUT_REFRESH.some((p) => endpoint.includes(p));
