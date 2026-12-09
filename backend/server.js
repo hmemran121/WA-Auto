@@ -1,6 +1,7 @@
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
+const { SOCKET_MAX_BUFFER_BYTES } = require('./core/messaging/media-limits');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
@@ -72,6 +73,9 @@ const isAllowedSocketOrigin = (origin, host) => {
 };
 
 const io = new Server(server, {
+    // F9 (2026-12-09): the worker sends media as base64 (up to 25 MB files); the 1 MB default closed its
+    // connection on any bigger photo / video (message lost, full inbox resync). core/messaging/media-limits.js
+    maxHttpBufferSize: SOCKET_MAX_BUFFER_BYTES,
     allowRequest: (req, callback) => {
         const ok = isAllowedSocketOrigin(req.headers.origin, req.headers.host);
         if (!ok) console.warn(`[SOCKET] Rejected handshake from origin ${req.headers.origin}`);
