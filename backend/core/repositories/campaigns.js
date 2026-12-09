@@ -137,10 +137,6 @@ const cancelScheduledCampaign = async (id) => ({
 });
 
 /**
- * Deletes a finished (cancelled / completed / failed) campaign and its messages in one transaction.
- * As before, the messages are removed even when the campaign itself may not be deleted ({ success: false }).
- */
-/**
  * Hard delete of a finished (cancelled / completed / failed) campaign and its messages. Returns { success: true }
  * or { success: false, reason: 'not_found' | 'not_finished' }. F5 (2026-12-09): the messages used to be deleted
  * before the status check, so a refused delete of a running campaign still lost its message records.
