@@ -120,6 +120,18 @@ const toggleScheduledCampaignPause = async (id, shouldPause) => ({
     )) > 0,
 });
 
+/**
+ * Pause / resume of a RUNNING campaign (F6, 2026-12-09): stamps or clears paused_at and keeps status 'running'
+ * (back to 'pending' would make the scheduler start it a second time). Other statuses are left alone.
+ */
+const setRunningCampaignPaused = async (id, shouldPause) => ({
+    success: (await changes(
+        `UPDATE campaigns SET paused_at = ${shouldPause ? 'CURRENT_TIMESTAMP' : 'NULL'}
+          WHERE id = $1 AND status = 'running'`,
+        [id],
+    )) > 0,
+});
+
 const cancelScheduledCampaign = async (id) => ({
     success: (await changes(`UPDATE campaigns SET status = 'cancelled' WHERE id = $1 AND status IN ('pending', 'running', 'paused')`, [id])) > 0,
 });
@@ -282,6 +294,7 @@ module.exports = {
     updateScheduledCampaignStatus,
     incrementCampaignFailCount,
     toggleScheduledCampaignPause,
+    setRunningCampaignPaused,
     cancelScheduledCampaign,
     deleteScheduledCampaign,
     resumeScheduledCampaign,

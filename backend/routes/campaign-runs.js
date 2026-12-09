@@ -46,6 +46,7 @@ module.exports = function register(app, ctx) {
             setCampaignPaused(id, true); // Notify scheduler engine
             await db.updateActiveExecutionProgress(id, null, 'paused').catch(() => { });
             await db.toggleScheduledCampaignPause(id, true).catch(() => { }); // Persist to DB if scheduled
+            await db.setRunningCampaignPaused(id, true).catch(() => { }); // F6: a running one stays running, paused_at set
 
             io.emit('scheduled_campaigns_changed');
             io.emit('execution_state_changed', { campaignId: id, state: 'paused' });
@@ -72,6 +73,7 @@ module.exports = function register(app, ctx) {
 
             // 3. DB Update for Scheduled Campaigns (Pending/Countdown)
             await db.toggleScheduledCampaignPause(id, false).catch(() => { });
+            await db.setRunningCampaignPaused(id, false).catch(() => { }); // F6: clears paused_at, status stays running
 
             io.emit('scheduled_campaigns_changed');
             io.emit('execution_state_changed', { campaignId: id, state: 'running' });

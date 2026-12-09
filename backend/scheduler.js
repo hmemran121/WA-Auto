@@ -237,14 +237,23 @@ async function waitIfPaused(campaignId, io, name) {
  * via the shared schedulerBus EventEmitter.
  * Returns { success: true } or { success: false, reason: string }.
  */
-/** Pause a running scheduled campaign for safety (C-12) and tell the dashboard why. */
-function pauseScheduledForSafety(io, db, id, reason) {
+/**
+ * Pause a running scheduled campaign for safety (C-12) and tell the dashboard why. The in-memory pause happens
+ * at once (callers do not await); the returned promise settles once the DB rows are saved. The campaign row
+ * keeps status 'running' and gets paused_at (F6), so the Scheduled queue shows it as paused.
+ */
+async function pauseScheduledForSafety(io, db, id, reason) {
     setCampaignPaused(String(id), true);
     console.warn(`[Scheduler] Auto-paused #${id}: ${reason}`);
-    if (db && typeof db.updateActiveExecutionProgress === 'function') db.updateActiveExecutionProgress(id, null, 'paused').catch(() => { });
-    if (db && typeof db.toggleScheduledCampaignPause === 'function') db.toggleScheduledCampaignPause(id, true).catch(() => { });
+    const save = (fn, ...args) => (db && typeof db[fn] === 'function' ? db[fn](id, ...args).catch(() => { }) : null);
+    await Promise.all([
+        save('updateActiveExecutionProgress', null, 'paused'),
+        save('toggleScheduledCampaignPause', true),
+        save('setRunningCampaignPaused', true),
+    ]);
     io.emit('execution_state_changed', { campaignId: id, state: 'paused', reason });
     io.emit('anti_ban_triggered', { campaignId: id, reason });
+    io.emit('scheduled_campaigns_changed');
 }
 
 function sendWithAck(io, payload, timeoutMs = ackTimeoutFor(payload)) {
@@ -1111,6 +1120,7 @@ module.exports = {
     runCampaign,
     setCampaignPaused,
     setCampaignCancelled,
+    pauseScheduledForSafety,
     updateCampaignDelay,
     setCampaignSpeed,
     updateScheduledContent,

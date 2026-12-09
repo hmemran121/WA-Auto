@@ -162,6 +162,7 @@ const dbUtils = {
     incrementCampaignFailCount: campaignsRepo.incrementCampaignFailCount,
 
     toggleScheduledCampaignPause: campaignsRepo.toggleScheduledCampaignPause,
+    setRunningCampaignPaused: campaignsRepo.setRunningCampaignPaused,
 
     cancelScheduledCampaign: campaignsRepo.cancelScheduledCampaign,
 

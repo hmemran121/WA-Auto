@@ -306,7 +306,8 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                             const liveSent = isLive ? campaignExecution.sentCount : sc.sent_count;
                                             const liveFail = isLive ? campaignExecution.failCount : (sc.fail_count || 0);
                                             const progress = sc.total_recipients > 0 ? (liveSent / sc.total_recipients) * 100 : 0;
-                                            const isExecPaused = isLive && campaignExecution?.executionState === 'paused';
+                                            // Live state, or the saved row (F6: a paused running campaign keeps 'running' + paused_at)
+                                            const isExecPaused = (isLive && campaignExecution?.executionState === 'paused') || (isRunning && !!sc.paused_at);
 
                                             let adjustmentText = '';
                                             if (sc.is_adjusted && sc.original_scheduled_at) {
