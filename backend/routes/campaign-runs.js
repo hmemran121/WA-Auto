@@ -72,8 +72,16 @@ module.exports = function register(app, ctx) {
                 await db.updateActiveExecutionProgress(id, exe.current_index, 'running').catch(() => null);
             }
 
-            // 3. DB Update for Scheduled Campaigns (Pending/Countdown)
-            await db.toggleScheduledCampaignPause(id, false).catch(() => { });
+            // 3. DB Update for Scheduled Campaigns (Pending/Countdown). F1 (2026-12-09): a paused waiting campaign's
+            // start moves by the pause length (+ extra minutes), as the resume dialog says and as the scheduled
+            // route does; this route used to only flip it back to pending, so "None" in the dialog lost the pause.
+            const waiting = await db.getScheduledCampaignById(id).catch(() => null);
+            if (waiting && waiting.status === 'paused') {
+                const extra = Math.max(0, parseInt(req.body && req.body.additional_minutes, 10) || 0);
+                await db.resumeScheduledCampaign(id, extra).catch(() => { });
+            } else {
+                await db.toggleScheduledCampaignPause(id, false).catch(() => { });
+            }
             await db.setRunningCampaignPaused(id, false).catch(() => { }); // F6: clears paused_at, status stays running
             await db.setActiveExecutionPauseReason(id, null).catch(() => { }); // F7: the reason no longer applies
 

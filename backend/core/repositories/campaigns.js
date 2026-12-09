@@ -137,18 +137,26 @@ const cancelScheduledCampaign = async (id) => ({
 });
 
 /**
- * Deletes a finished (cancelled / completed / failed) campaign and its messages in one transaction.
- * As before, the messages are removed even when the campaign itself may not be deleted ({ success: false }).
+ * Hard delete of a finished (cancelled / completed / failed) campaign and its messages. Returns { success: true }
+ * or { success: false, reason: 'not_found' | 'not_finished' }. F5 (2026-12-09): the messages used to be deleted
+ * before the status check, so a refused delete of a running campaign still lost its message records.
  */
 const deleteScheduledCampaign = (id) => withTransaction(async (ctx) => {
-    await changes('DELETE FROM messages WHERE campaign_id = $1', [id], ctx);
-    const n = await changes(`DELETE FROM campaigns WHERE id = $1 AND status IN ('cancelled', 'completed', 'failed')`, [id], ctx);
-    return { success: n > 0 };
+    const cid = parseInt(id, 10);
+    if (!Number.isFinite(cid)) return { success: false, reason: 'not_found' };
+    const row = await one('SELECT status FROM campaigns WHERE id = $1 FOR UPDATE', [cid], ctx);
+    if (!row) return { success: false, reason: 'not_found' };
+    if (!['cancelled', 'completed', 'failed'].includes(row.status)) return { success: false, reason: 'not_finished' };
+    await changes('DELETE FROM messages WHERE campaign_id = $1', [cid], ctx);
+    await changes('DELETE FROM campaigns WHERE id = $1', [cid], ctx);
+    return { success: true };
 });
 
 /**
  * Back to pending. A paused campaign's start moves by the pause length; otherwise it starts from now (or its
  * start, if later). Both plus additionalMinutes. The first start is kept in original_scheduled_at.
+ * Only a paused or pending campaign changes (F1, 2026-12-09): a running one put back to pending would be started
+ * a second time by the scheduler.
  */
 const resumeScheduledCampaign = async (id, additionalMinutes = 0) => {
     const row = await one('SELECT scheduled_at, paused_at, original_scheduled_at FROM campaigns WHERE id = $1', [id]);
@@ -168,7 +176,7 @@ const resumeScheduledCampaign = async (id, additionalMinutes = 0) => {
     const n = await changes(
         `UPDATE campaigns
             SET status = 'pending', scheduled_at = $1, paused_at = NULL, is_adjusted = 1, original_scheduled_at = $2
-          WHERE id = $3`,
+          WHERE id = $3 AND status IN ('paused', 'pending')`,
         [newScheduledAt.toISOString(), originalScheduledAt, id],
     );
     return { success: n > 0, newScheduledAt: newScheduledAt.toISOString() };

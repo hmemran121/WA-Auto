@@ -228,8 +228,10 @@ module.exports = function register(app, ctx) {
             if (result.success) {
                 io.emit('scheduled_campaigns_changed');
                 res.json({ success: true });
+            } else if (result.reason === 'not_found') {
+                res.status(404).json({ success: false, error: 'Campaign not found (already deleted?)' });
             } else {
-                res.status(409).json({ error: 'Campaign cannot be deleted (must be cancelled/completed/failed first)' });
+                res.status(409).json({ success: false, error: 'Campaign cannot be deleted (must be cancelled/completed/failed first)' });
             }
         } catch (err) {
             res.status(500).json({ error: err.message });

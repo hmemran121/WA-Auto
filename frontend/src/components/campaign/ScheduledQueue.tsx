@@ -62,6 +62,9 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
     const [historyData, setHistoryData] = useState<HistoryCampaign[]>([]);
     const [historyLoading, setHistoryLoading] = useState(false);
     const [deleteLoading, setDeleteLoading] = useState<number | null>(null);
+    const [historyError, setHistoryError] = useState<string | null>(null);
+    // F4 (2026-12-09): a history delete is permanent (the campaign and its message records), so it asks first
+    const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
     const [selectedCampaign, setSelectedCampaign] = useState<HistoryCampaign | null>(null);
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
     const [confirmModal, setConfirmModal] = useState<{
@@ -174,13 +177,23 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
         }
     };
 
+    // F5 (2026-12-09): the row used to leave the list even when the server refused (apiFetch does not throw on
+    // 4xx/5xx). Now it only leaves on success; otherwise the server's reason is shown and the list reloaded.
     const handleDeleteHistory = async (id: number) => {
         setDeleteLoading(id);
+        setHistoryError(null);
         try {
-            await apiFetch(`/api/campaigns/scheduled/${id}`, { method: 'DELETE' });
+            const res = await apiFetch(`/api/campaigns/scheduled/${id}`, { method: 'DELETE' });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || body.success === false) {
+                setHistoryError(body.error || `Could not delete (HTTP ${res.status})`);
+                fetchHistory();
+                return;
+            }
             setHistoryData(prev => prev.filter(c => c.id !== id));
-        } catch (err) { console.error(err); }
-        finally { setDeleteLoading(null); }
+        } catch (err: any) {
+            setHistoryError(err?.message || 'Could not delete: the server did not answer');
+        } finally { setDeleteLoading(null); }
     };
 
     const pendingCount = scheduledCampaigns.filter(c => c.status === 'pending').length;
@@ -433,6 +446,12 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                             {/* ── History Tab ───────────────────────────────────── */}
                             {activeTab === 'history' && (
                                 <div className="px-8 pb-8 space-y-3">
+                                    {historyError && (
+                                        <div role="alert" className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-[11px] font-bold flex justify-between gap-2">
+                                            <span>{historyError}</span>
+                                            <button onClick={() => setHistoryError(null)} aria-label="Dismiss"><XCircle size={12} /></button>
+                                        </div>
+                                    )}
                                     {historyLoading ? (
                                         <div className="flex items-center justify-center py-10">
                                             <Loader2 size={22} className="animate-spin text-indigo-400" />
@@ -494,10 +513,12 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                                                         <button
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                handleDeleteHistory(c.id);
+                                                                setDeleteConfirm({ id: c.id, name: c.name });
                                                             }}
                                                             disabled={deleteLoading === c.id}
-                                                            className="p-2 text-mut/70 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all opacity-0 group-hover/hist:opacity-100"
+                                                            aria-label={`Delete "${c.name}" from history`}
+                                                            title="Delete from history"
+                                                            className="p-2 text-mut/70 hover:text-rose-400 hover:bg-rose-500/10 focus-visible:text-rose-400 rounded-xl transition-all"
                                                         >
                                                             {deleteLoading === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                                                         </button>
@@ -562,6 +583,21 @@ const ScheduledQueue: React.FC<ScheduledQueueProps> = ({
                 confirmText="Stop Campaign"
                 type="danger"
                 isLoading={isActioning === confirmModal.campaignId}
+            />
+
+            <ConfirmationModal
+                isOpen={!!deleteConfirm}
+                onClose={() => setDeleteConfirm(null)}
+                onConfirm={async () => {
+                    if (!deleteConfirm) return;
+                    await handleDeleteHistory(deleteConfirm.id);
+                    setDeleteConfirm(null);
+                }}
+                title="Delete from history?"
+                message={`"${deleteConfirm?.name ?? ''}" and its message records will be deleted for good. This cannot be undone.`}
+                confirmText="Delete"
+                type="danger"
+                isLoading={!!deleteConfirm && deleteLoading === deleteConfirm.id}
             />
         </>
     );
