@@ -35,3 +35,25 @@ pre-flight WhatsApp check 10 s before launch. The scheduler (`scheduler.js`) tic
 
 ## Output
 Pass / fail per step in this file; each bug found → its own fix PR (tests first).
+
+## Results (2026-12-09, run on 3100/3101 + `wa_auto_test`, nothing sent)
+| Step | Result | Notes |
+|---|---|---|
+| 1 Look | ✅ | Opened by itself, 24m 54s, ring, A as "next campaign". |
+| 2 Pause | ✅ | `paused`, `paused_at` set, card stays open (shows "Paused", not the time left). |
+| 3 Resume | ✅ | 0 min: time unchanged. +5 min: new time = old + pause length + 5 min, `original_scheduled_at` kept. F1. |
+| 4 Edit | ✅ | Saved. Empty: Save disabled. API refuses empty and > 4096 (as 409, should be 400). |
+| 5 Overlap | ❌ | Warning shown, but "+5 min" never clears it: F3. |
+| 6 Cancel | ✅ | Confirm modal, `cancelled`, B left the countdown, warning gone. |
+| 7 Delete | ✅ | Row gone (DB and UI). F4, F5. |
+| 8 Launch, no WhatsApp | ✅ | Pre-flight "WhatsApp is in state: DISCONNECTED", tick started it, gate auto-paused, 0 sent / 0 failed, no crash. F6, F7. |
+| 9 Real send | not run | Needs the user's explicit OK. |
+
+Findings (each → its own fix PR, tests first):
+- **F3** `ScheduledCountdownManager.tsx:242`: "+5 min" moves the shown campaign by 5 min, not past the other one. Gap 3 → 2 → 3…: the warning never clears and both drift later (A +15 min after 3 clicks). Fix: move it to `other.scheduled_at + 5 min`.
+- **F6** `campaigns.js:115`: auto-pause of a running campaign leaves the row `running`, `paused_at` NULL (`toggleScheduledCampaignPause` only updates pending/paused).
+- **F7** `useSocketHandlers.ts:404`: the pause reason is emitted but dropped (`anti_ban_triggered` has no listener); the dialog only says "Paused — nothing is sent until you resume".
+- **F2** `campaign-schedule.js:140`: edit accepts a past `scheduled_at` (create refuses with 400); the campaign fires at the next tick. Proved with a probe campaign, cancelled before the tick.
+- **F5** `ScheduledQueue.tsx:177`: delete removes the row from the list even if the server fails (`apiFetch` does not throw on 4xx/5xx).
+- **F1** `App.tsx:278`: resume with 0 min does not add the paused time; resume with N min does (+ pause length).
+- **F4** UX: history delete is permanent with no confirm; the trash icon only shows on hover.
