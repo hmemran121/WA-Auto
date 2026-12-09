@@ -2,6 +2,7 @@
 // Outbox dispatcher: sends queued outgoing messages to the WhatsApp worker every 4 s.
 // Moved out of server.js unchanged (Phase B-5.2). Started by workers/index.js (never under NODE_ENV=test).
 const { state: hub } = require('../socket/hub-state');
+const { isWhatsAppSystemId } = require('../core/messaging/system-senders');
 
 const start = ({ db, io, emitToService, phoneFormatter, parseJson }) => {
     // ── Enterprise Outbox Dispatcher (Background Worker) ────────────────
@@ -35,6 +36,12 @@ const start = ({ db, io, emitToService, phoneFormatter, parseJson }) => {
                     if (!item.chat_id || item.chat_id === '@c.us' || item.chat_id === '@g.us') {
                         console.warn(`[Outbox] ⚠️ Skipping malformed entry ${item.id}: Invalid chat_id='${item.chat_id}'`);
                         await db.updateOutboxStatus(item.id, 'failed', 'Malformed Chat ID (Empty Number)', true);
+                        continue;
+                    }
+                    // F8 (2026-12-09): never send to a WhatsApp system account (an AI reply went to 0@c.us)
+                    if (isWhatsAppSystemId(item.chat_id)) {
+                        console.warn(`[Outbox] ⚠️ Not sending entry ${item.id} to a WhatsApp system account (${item.chat_id}).`);
+                        await db.updateOutboxStatus(item.id, 'failed', 'WhatsApp system account: never sent', true);
                         continue;
                     }
 

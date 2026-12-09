@@ -65,6 +65,18 @@ test('legacy JSON text in the columns still works; media and system memos are pa
     });
 });
 
+test('F8: a reply to WhatsApp\'s system account (0@c.us) is failed permanently and never sent', async () => {
+    const { ctx, emitted } = makeCtx([
+        { id: 11, chat_id: '0@c.us', text: 'auto reply', options: {}, metadata: {} },
+        { id: 12, chat_id: '8801711000111@c.us', text: 'real customer', options: {}, metadata: {} },
+    ]);
+    dispatcher.start(ctx);
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(ctx.db.updateOutboxStatus).toHaveBeenCalledWith(11, 'failed', 'WhatsApp system account: never sent', true);
+    expect(ctx.db.updateOutboxStatus).not.toHaveBeenCalledWith(11, 'sending');
+    expect(emitted.map(([, p]) => p.queueId)).toEqual([12]);
+});
+
 test('a malformed chat id is failed permanently and not sent; nothing happens while WhatsApp is not ready', async () => {
     const { ctx, emitted } = makeCtx([{ id: 9, chat_id: '@c.us', options: {}, metadata: {} }]);
     dispatcher.start(ctx);
