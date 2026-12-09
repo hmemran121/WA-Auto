@@ -138,12 +138,12 @@ describe('campaign rows', () => {
     test('deleteScheduledCampaign: only finished campaigns; their messages go too', async () => {
         const { id } = await create();
         await q(`INSERT INTO messages (number, text, type, status, campaign_id) VALUES ($1, 'x', 'sent', 'sent', $2)`, [N1, id]);
-        // still pending: the campaign stays, but (as before) its messages are removed
-        expect(await db.deleteScheduledCampaign(id)).toEqual({ success: false });
+        // still pending: refused, and nothing is removed (F5: its messages used to be deleted anyway)
+        expect(await db.deleteScheduledCampaign(id)).toEqual({ success: false, reason: 'not_finished' });
         expect(await row(id)).toBeDefined();
-        expect(await q('SELECT id FROM messages WHERE campaign_id = $1', [id])).toHaveLength(0);
+        expect(await q('SELECT id FROM messages WHERE campaign_id = $1', [id])).toHaveLength(1);
+        expect(await db.deleteScheduledCampaign(987654321)).toEqual({ success: false, reason: 'not_found' });
         await db.updateScheduledCampaignStatus(id, 'completed', 1, 0);
-        await q(`INSERT INTO messages (number, text, type, status, campaign_id) VALUES ($1, 'x', 'sent', 'sent', $2)`, [N1, id]);
         expect(await db.deleteScheduledCampaign(id)).toEqual({ success: true });
         expect(await row(id)).toBeUndefined();
         expect(await q('SELECT id FROM messages WHERE campaign_id = $1', [id])).toHaveLength(0);
