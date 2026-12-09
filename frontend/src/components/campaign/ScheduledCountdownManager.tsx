@@ -45,6 +45,13 @@ const updateCampaign = async (id: number, data: { message?: string; scheduled_at
     if (!res.ok || body.success === false) throw new Error(body.error || 'Update failed');
 };
 
+/** Overlap button (F3): the server moves the campaign to the first time ≥ 5 min from every other waiting one. */
+const clearOverlap = async (id: number) => {
+    const res = await apiFetch(`/api/campaigns/scheduled/${id}/clear-overlap`, { method: 'PATCH' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.success === false) throw new Error(body.error || 'Update failed');
+};
+
 const readCollapsed = (): Record<string, boolean> => {
     try { return JSON.parse(localStorage.getItem('countdown.collapsed') || '{}') || {}; } catch { return {}; }
 };
@@ -138,11 +145,11 @@ const ScheduledCountdownManager: React.FC<Props> = ({ campaigns, onPause, onResu
     const overlapCampaign = campaigns.find((c) => c.id !== activeCampaign.id && c.status === 'pending'
         && Math.abs(Date.parse(c.scheduled_at) - Date.parse(activeCampaign.scheduled_at)) < 5 * 60 * 1000);
 
-    const save = async (data: { message?: string; scheduled_at?: string }, done?: () => void) => {
+    const save = async (data: { message?: string; scheduled_at?: string } | 'clear-overlap', done?: () => void) => {
         setIsUpdating(true);
         setError(null);
         try {
-            await updateCampaign(activeCampaign.id, data);
+            await (data === 'clear-overlap' ? clearOverlap(activeCampaign.id) : updateCampaign(activeCampaign.id, data));
             done?.();
         } catch (e: any) {
             setError(e?.message || 'Update failed');
@@ -239,10 +246,11 @@ const ScheduledCountdownManager: React.FC<Props> = ({ campaigns, onPause, onResu
                                 <span className="truncate">Starts within 5 min of "{overlapCampaign.name}"</span>
                             </span>
                             <button
-                                onClick={() => save({ scheduled_at: new Date(Date.parse(activeCampaign.scheduled_at) + 5 * 60 * 1000).toISOString() })}
+                                onClick={() => save('clear-overlap')}
                                 disabled={isUpdating}
+                                title={`Start this campaign 5 min after "${overlapCampaign.name}" (and clear of any other)`}
                                 className="px-2.5 py-1 bg-amber-500 text-white rounded-lg text-[10px] font-black uppercase shrink-0 disabled:opacity-60">
-                                {isUpdating ? '…' : '+5 min'}
+                                {isUpdating ? '…' : 'Move after'}
                             </button>
                         </div>
                     )}

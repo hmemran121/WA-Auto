@@ -50,7 +50,7 @@ Pass / fail per step in this file; each bug found → its own fix PR (tests firs
 | 9 Real send | not run | Needs the user's explicit OK. |
 
 Findings (each → its own fix PR, tests first):
-- **F3** `ScheduledCountdownManager.tsx:242`: "+5 min" moves the shown campaign by 5 min, not past the other one. Gap 3 → 2 → 3…: the warning never clears and both drift later (A +15 min after 3 clicks). Fix: move it to `other.scheduled_at + 5 min`.
+- **F3** ✅ fixed (`fix/countdown-overlap`): "+5 min" moved the shown campaign by 5 min, not past the other one. Gap 3 → 2 → 3…: the warning never cleared and both drifted later (A +15 min after 3 clicks). Now "Move after" calls `PATCH /api/campaigns/scheduled/:id/clear-overlap`, which moves it to the first time ≥ 5 min from every other pending campaign (`countdown_overlap.test.js`; checked in the preview: one click, warning gone).
 - **F6** `campaigns.js:115`: auto-pause of a running campaign leaves the row `running`, `paused_at` NULL (`toggleScheduledCampaignPause` only updates pending/paused).
 - **F7** `useSocketHandlers.ts:404`: the pause reason is emitted but dropped (`anti_ban_triggered` has no listener); the dialog only says "Paused — nothing is sent until you resume".
 - **F2** `campaign-schedule.js:140`: edit accepts a past `scheduled_at` (create refuses with 400); the campaign fires at the next tick. Proved with a probe campaign, cancelled before the tick.
