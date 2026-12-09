@@ -140,6 +140,8 @@ const updatePending = async (id, { message, scheduled_at } = {}, ctx) => {
     if (scheduled_at !== undefined) {
         const at = new Date(scheduled_at);
         if (Number.isNaN(at.getTime())) return { success: false, error: 'Invalid start time' };
+        // F2 (2026-12-09): like create; a past start would make the scheduler start it at the next tick
+        if (at.getTime() <= Date.now()) return { success: false, error: 'Start time must be in the future' };
         params.push(at.toISOString()); sets.push(`scheduled_at = $${params.length}`);
     }
     if (!sets.length) return { success: false, error: 'Nothing to update' };
