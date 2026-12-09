@@ -1,0 +1,59 @@
+# Scheduled campaign + countdown — human-in-the-loop test (2026-12-06)
+
+Goal: prove the scheduler and the countdown work end to end. Claude prepares and checks; the user clicks.
+
+## What the countdown can do today (`ScheduledCountdownManager.tsx`)
+| Action | In the countdown? | How / API |
+|---|---|---|
+| Pause | Yes | `PATCH /api/processes/:id/pause` → status `paused` |
+| Resume | Yes, asks "add minutes?" first | `PATCH /api/campaigns/scheduled/:id/resume` `{additional_minutes}` |
+| Edit | Message only | `PATCH /api/campaigns/scheduled/:id` `{message}` (only pending / paused) |
+| Change time | Only "+5 min", and only when another campaign starts within 5 min | API accepts `scheduled_at`, UI has no time editor |
+| Cancel | Yes, with "cannot be undone" confirm | `PATCH /api/processes/:id/cancel` |
+| Delete | No — only from Scheduled queue → history row | `DELETE /api/campaigns/scheduled/:id` |
+
+Opens by itself in the last 30 min or when paused (otherwise a small pill); "urgent" in the last 2 min;
+pre-flight WhatsApp check 10 s before launch. The scheduler (`scheduler.js`) ticks once a minute.
+
+## Setup (safe: nothing is really sent)
+- Browser preview on the isolated pair from `.claude/launch.json`: `backend-testdb-3101` (hub on
+  `wa_auto_test`, no WhatsApp worker) + `frontend-3100`. Never 3000/3001 or `wa_auto_prod`.
+- Log in with the test fixture user; a test contact group with 1–2 dummy numbers.
+- Claude creates dummy campaign A for now + 25 min (countdown opens at once) and B for now + 40 min.
+
+## Steps (Claude asks → the user does it in the preview → Claude checks UI, DB row, API, socket events)
+1. Look: countdown open, time left and ring correct, A shown before B.
+2. Pause A → status `paused`, timer frozen, card stays open.
+3. Resume A with 0 min, then pause + resume with 5 min → `scheduled_at` moved by 5 min.
+4. Edit A's message → new text saved; empty / > 4096 chars refused.
+5. Move B to 3 min after A (Claude, via API) → overlap warning, user clicks "+5 min" → B moved.
+6. Cancel B → confirm modal, status `cancelled`, B leaves the countdown.
+7. Delete B from Scheduled queue history → row gone.
+8. Let A reach zero: pre-flight shows "WhatsApp not ready" (no worker), then record what the scheduler does
+   at the minute tick (expected: starts, then holds or fails with a clear message — no crash, no silent loss).
+9. Optional, only with the user's explicit OK: one real send to the user's own number on the live app.
+
+## Output
+Pass / fail per step in this file; each bug found → its own fix PR (tests first).
+
+## Results (2026-12-09, run on 3100/3101 + `wa_auto_test`, nothing sent)
+| Step | Result | Notes |
+|---|---|---|
+| 1 Look | ✅ | Opened by itself, 24m 54s, ring, A as "next campaign". |
+| 2 Pause | ✅ | `paused`, `paused_at` set, card stays open (shows "Paused", not the time left). |
+| 3 Resume | ✅ | 0 min: time unchanged. +5 min: new time = old + pause length + 5 min, `original_scheduled_at` kept. F1. |
+| 4 Edit | ✅ | Saved. Empty: Save disabled. API refuses empty and > 4096 (as 409, should be 400). |
+| 5 Overlap | ❌ | Warning shown, but "+5 min" never clears it: F3. |
+| 6 Cancel | ✅ | Confirm modal, `cancelled`, B left the countdown, warning gone. |
+| 7 Delete | ✅ | Row gone (DB and UI). F4, F5. |
+| 8 Launch, no WhatsApp | ✅ | Pre-flight "WhatsApp is in state: DISCONNECTED", tick started it, gate auto-paused, 0 sent / 0 failed, no crash. F6, F7. |
+| 9 Real send | not run | Needs the user's explicit OK. |
+
+Findings (each → its own fix PR, tests first):
+- **F3** `ScheduledCountdownManager.tsx:242`: "+5 min" moves the shown campaign by 5 min, not past the other one. Gap 3 → 2 → 3…: the warning never clears and both drift later (A +15 min after 3 clicks). Fix: move it to `other.scheduled_at + 5 min`.
+- **F6** `campaigns.js:115`: auto-pause of a running campaign leaves the row `running`, `paused_at` NULL (`toggleScheduledCampaignPause` only updates pending/paused).
+- **F7** `useSocketHandlers.ts:404`: the pause reason is emitted but dropped (`anti_ban_triggered` has no listener); the dialog only says "Paused — nothing is sent until you resume".
+- **F2** `campaign-schedule.js:140`: edit accepts a past `scheduled_at` (create refuses with 400); the campaign fires at the next tick. Proved with a probe campaign, cancelled before the tick.
+- **F5** `ScheduledQueue.tsx:177`: delete removes the row from the list even if the server fails (`apiFetch` does not throw on 4xx/5xx).
+- **F1** `App.tsx:278`: resume with 0 min does not add the paused time; resume with N min does (+ pause length).
+- **F4** UX: history delete is permanent with no confirm; the trash icon only shows on hover.
