@@ -140,12 +140,55 @@ const updatePending = async (id, { message, scheduled_at } = {}, ctx) => {
     if (scheduled_at !== undefined) {
         const at = new Date(scheduled_at);
         if (Number.isNaN(at.getTime())) return { success: false, error: 'Invalid start time' };
+        // F2 (2026-12-09): like create; a past start would make the scheduler start it at the next tick
+        if (at.getTime() <= Date.now()) return { success: false, error: 'Start time must be in the future' };
         params.push(at.toISOString()); sets.push(`scheduled_at = $${params.length}`);
     }
     if (!sets.length) return { success: false, error: 'Nothing to update' };
     const n = await changes(
         `UPDATE campaigns SET ${sets.join(', ')} WHERE id = $1 AND status IN ('pending', 'paused')`, params, ctx);
     return n ? { success: true } : { success: false, error: 'Campaign not found or already running' };
+};
+
+/** Two waiting campaigns closer than this get the countdown's overlap warning (same value in the popup). */
+const OVERLAP_GAP_MS = 5 * 60 * 1000;
+
+/**
+ * First start time at or after `startMs` that is at least `gapMs` away from every time in `otherStartsMs`.
+ * Pure. Walking the other starts in order and jumping to `other + gap` whenever one is too close never
+ * lands back near an earlier one, so one pass is enough.
+ */
+const firstFreeStart = (startMs, otherStartsMs, gapMs = OVERLAP_GAP_MS) => {
+    let t = startMs;
+    for (const o of [...otherStartsMs].sort((a, b) => a - b)) {
+        if (Math.abs(t - o) < gapMs) t = o + gapMs;
+    }
+    return t;
+};
+
+/**
+ * Countdown overlap button (F3, 2026-12-09): moves a waiting campaign (pending or paused) to the first start
+ * time at least OVERLAP_GAP_MS away from every other pending scheduled campaign. Adding a flat 5 min used to
+ * swap which campaign came first without ever clearing the warning.
+ * Returns { success: true, moved, scheduled_at } or { success: false, error }.
+ */
+const clearOverlap = async (id, ctx) => {
+    const cid = parseInt(id, 10);
+    if (!Number.isFinite(cid)) return { success: false, error: 'Invalid campaign id' };
+    const row = await one(`SELECT scheduled_at FROM campaigns WHERE id = $1 AND status IN ('pending', 'paused')`, [cid], ctx);
+    if (!row || !row.scheduled_at) return { success: false, error: 'Campaign not found or already running' };
+    const start = new Date(row.scheduled_at).getTime();
+    const others = await many(
+        `SELECT scheduled_at FROM campaigns
+          WHERE status = 'pending' AND type = 'scheduled' AND id <> $1 AND scheduled_at > $2
+          ORDER BY scheduled_at ASC LIMIT 500`,
+        [cid, new Date(start - OVERLAP_GAP_MS).toISOString()], ctx,
+    );
+    const next = firstFreeStart(start, others.map((o) => new Date(o.scheduled_at).getTime()));
+    const at = new Date(next).toISOString();
+    if (next === start) return { success: true, moved: false, scheduled_at: at };
+    const saved = await updatePending(cid, { scheduled_at: at }, ctx);
+    return saved.success ? { success: true, moved: true, scheduled_at: at } : saved;
 };
 
 /**
@@ -162,5 +205,5 @@ const saveLiveMessage = async (id, message, ctx) => {
 
 module.exports = {
     isMissingRecurrence, setRecurrence, createNextOccurrence, stopSeries, calendar, repeatingSeries, pendingBetween, hourStats,
-    updatePending, saveLiveMessage, MAX_MESSAGE_CHARS,
+    updatePending, saveLiveMessage, MAX_MESSAGE_CHARS, OVERLAP_GAP_MS, firstFreeStart, clearOverlap,
 };

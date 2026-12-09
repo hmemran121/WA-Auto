@@ -40,6 +40,8 @@ export interface ScheduledCampaign {
     created_at: string;
     is_adjusted?: number;
     original_scheduled_at?: string;
+    /** Set while paused: a waiting campaign has status 'paused'; a running one keeps 'running' (F6). */
+    paused_at?: string | null;
 }
 
 export type StatusFilter = 'not_read' | 'not_delivered' | 'not_replied' | 'all';

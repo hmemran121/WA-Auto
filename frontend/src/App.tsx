@@ -89,6 +89,8 @@ interface ProcessState {
   queuePosition?: number;
   recipientCount?: number;
   executionState?: 'paused' | 'running' | 'cancelled';
+  /** Why the server paused it by itself (F7), e.g. WhatsApp not connected; null when paused by the user. */
+  pauseReason?: string | null;
   campaignId?: number;
   source?: string;
 }
@@ -589,6 +591,7 @@ const AuthenticatedApp: React.FC = () => {
           campaignId={processState.campaignId}
           source={processState.source}
           executionState={processState.executionState}
+          pauseReason={processState.pauseReason}
           resumeAt={processState.resumeAt}
           etaAt={processState.etaAt}
           speed={processState.speed}

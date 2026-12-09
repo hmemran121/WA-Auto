@@ -162,6 +162,7 @@ const dbUtils = {
     incrementCampaignFailCount: campaignsRepo.incrementCampaignFailCount,
 
     toggleScheduledCampaignPause: campaignsRepo.toggleScheduledCampaignPause,
+    setRunningCampaignPaused: campaignsRepo.setRunningCampaignPaused,
 
     cancelScheduledCampaign: campaignsRepo.cancelScheduledCampaign,
 
@@ -186,6 +187,7 @@ const dbUtils = {
     getActiveExecutions: campaignsRepo.getActiveExecutions,
 
     updateActiveExecutionProgress: campaignsRepo.updateActiveExecutionProgress,
+    setActiveExecutionPauseReason: campaignsRepo.setActiveExecutionPauseReason,
 
     /** Marks the recipient about to be sent (crash safety: recovery skips it instead of re-sending). */
     markActiveExecutionInFlight: campaignsRepo.markActiveExecutionInFlight,

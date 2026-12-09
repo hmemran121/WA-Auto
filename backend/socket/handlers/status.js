@@ -6,6 +6,17 @@
 const hubState = require('../hub-state');
 const hub = hubState.state;
 
+/**
+ * What a browser gets about a running job after a reload: a summary, not target_data (every recipient's details)
+ * or the payload. pause_reason (F7) says why the scheduler paused it, null when it did not.
+ */
+const summarizeExecution = ({ target_data, payload, ...exe }) => ({
+    ...exe,
+    title: payload && (payload.title || payload.name) || null,
+    message: payload && payload.message || null,
+    pause_reason: payload && payload.pause_reason || null,
+});
+
 module.exports = function register(socket, ctx) {
     const { INBOX_COOLDOWN_MS, db, emitToService, io, requestInboxSync } = ctx;
 
@@ -22,12 +33,7 @@ module.exports = function register(socket, ctx) {
             const actives = await db.getActiveExecutions();
             if (actives.length > 0) {
                 // Summary only: target_data (every recipient's details) used to go to every browser
-                socket.emit('active_executions_sync', actives.map(({ target_data, ...exe }) => ({
-                    ...exe,
-                    title: exe.payload && (exe.payload.title || exe.payload.name) || null,
-                    message: exe.payload && exe.payload.message || null,
-                    payload: undefined,
-                })));
+                socket.emit('active_executions_sync', actives.map(summarizeExecution));
             }
         } catch (e) { }
 
@@ -105,3 +111,5 @@ module.exports = function register(socket, ctx) {
         }
     });
 };
+
+module.exports.summarizeExecution = summarizeExecution;

@@ -56,6 +56,8 @@ interface ProcessModalProps {
     onPause?: () => void | Promise<void>;
     onResume?: () => void | Promise<void>;
     executionState?: 'paused' | 'running' | 'cancelled';
+    /** Why the server paused it by itself (F7); shown instead of the generic paused line. */
+    pauseReason?: string | null;
     /** Bumping this number restores the dialog from its minimised pill (header progress ring). */
     expandSignal?: number;
 }
@@ -135,7 +137,7 @@ const Stat: React.FC<{ label: string; value: React.ReactNode; tone?: string }> =
 const ProcessModal: React.FC<ProcessModalProps> = ({
     isOpen, title, current, total, logs, status, id, campaignId, source, antiBan,
     statusDetail = 'active', breakEndsAt, resumeAt, etaAt, speed: serverSpeed, queuePosition,
-    sentCount = 0, failCount = 0, recipientCount, messagePreview, recipients, onClose, onStop, onPause, onResume, executionState, expandSignal,
+    sentCount = 0, failCount = 0, recipientCount, messagePreview, recipients, onClose, onStop, onPause, onResume, executionState, pauseReason, expandSignal,
 }) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     const logContainerRef = useRef<HTMLDivElement>(null);
@@ -192,7 +194,7 @@ const ProcessModal: React.FC<ProcessModalProps> = ({
     }, [processing, total, current, etaAt, now, isPaused]);
 
     const left = (at?: number) => (at ? Math.max(0, at - now) : 0);
-    const waitLine = isPaused ? 'Paused — nothing is sent until you resume'
+    const waitLine = isPaused ? (pauseReason ? `Paused: ${pauseReason}` : 'Paused — nothing is sent until you resume')
         : statusDetail === 'batch_break' ? `Anti-ban rest: ${formatDuration(left(breakEndsAt))}`
             : statusDetail === 'window_wait' ? `Outside sending hours — resumes in ${formatDuration(left(resumeAt))}`
                 : statusDetail === 'jitter_wait' ? `Human-like pause: ${formatDuration(left(antiBan?.jitter?.expiresAt))}`

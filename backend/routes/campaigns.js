@@ -176,6 +176,22 @@ module.exports = function register(app, ctx) {
         }
     });
 
+    /**
+     * PATCH /api/campaigns/scheduled/:id/clear-overlap
+     * Countdown overlap button (F3): moves a waiting campaign to the first start time at least 5 min away
+     * from every other waiting campaign. Returns { success, moved, scheduled_at }.
+     */
+    app.patch('/api/campaigns/scheduled/:id/clear-overlap', async (req, res) => {
+        try {
+            const result = await schedule.clearOverlap(req.params.id);
+            if (!result.success) return res.status(409).json(result);
+            if (result.moved) io.emit('scheduled_campaigns_changed');
+            res.json(result);
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
     app.patch('/api/campaigns/scheduled/:id/resume', async (req, res) => {
         try {
             const id = String(req.params.id);

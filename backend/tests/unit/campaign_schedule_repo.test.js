@@ -87,18 +87,23 @@ describe('updatePending', () => {
         expect(await repo.updatePending(1, { message: 'x'.repeat(repo.MAX_MESSAGE_CHARS + 1) }))
             .toEqual({ success: false, error: 'Message is longer than 4096 characters' });
         expect(await repo.updatePending(1, { scheduled_at: 'not a date' })).toEqual({ success: false, error: 'Invalid start time' });
+        // F2: a start in the past (or now) would make the scheduler start it at the next tick
+        expect(await repo.updatePending(1, { scheduled_at: new Date(Date.now() - 60000).toISOString() }))
+            .toEqual({ success: false, error: 'Start time must be in the future' });
         expect(await repo.updatePending(1, {})).toEqual({ success: false, error: 'Nothing to update' });
         expect(await repo.updatePending(1)).toEqual({ success: false, error: 'Nothing to update' });
         expect(base.changes).not.toHaveBeenCalled();
     });
 
     test('message and / or start time; only waiting campaigns change', async () => {
+        // relative to now: a fixed date would become "the past" and fail one day (F2)
+        const at = new Date(Date.now() + 86400000).toISOString();
         base.changes.mockResolvedValueOnce(1);
-        expect(await repo.updatePending('4', { message: 'new', scheduled_at: '2026-12-10T08:00:00Z' })).toEqual({ success: true });
+        expect(await repo.updatePending('4', { message: 'new', scheduled_at: at })).toEqual({ success: true });
         expect(base.changes.mock.calls[0][0]).toContain('SET message = $2, scheduled_at = $3 WHERE id = $1');
-        expect(base.changes.mock.calls[0][1]).toEqual([4, 'new', '2026-12-10T08:00:00.000Z']);
+        expect(base.changes.mock.calls[0][1]).toEqual([4, 'new', at]);
         base.changes.mockResolvedValueOnce(0);
-        expect(await repo.updatePending(4, { scheduled_at: '2026-12-10T08:00:00Z' }))
+        expect(await repo.updatePending(4, { scheduled_at: at }))
             .toEqual({ success: false, error: 'Campaign not found or already running' });
         expect(base.changes.mock.calls[1][0]).toContain('SET scheduled_at = $2 WHERE');
     });
