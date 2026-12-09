@@ -12,9 +12,9 @@ const wid = (s) => {
     const [user, server] = s.split('@');
     return { user, server, _serialized: s, toString: () => s };
 };
-const msg = (remote, stanza, body, t) => {
+const msg = (remote, stanza, body, t, extra = {}) => {
     const serialized = `false_${remote}_${stanza}`;
-    return { id: { fromMe: false, remote: wid(remote), id: stanza, _serialized: serialized, toString: () => serialized }, body, t, type: 'chat', ack: 3 };
+    return { id: { fromMe: false, remote: wid(remote), id: stanza, _serialized: serialized, toString: () => serialized }, body, t, type: 'chat', ack: 3, ...extra };
 };
 const chat = (jid, msgs, extra = {}) => ({
     id: wid(jid), isGroup: jid.endsWith('@g.us'), msgs: { getModelsArray: () => msgs, length: msgs.length }, ...extra,
@@ -92,4 +92,34 @@ test('a number is not matched by a chat whose number only contains it or is cont
         chat(`${PHONE}9@c.us`, [msg(`${PHONE}9@c.us`, 'S2', 'longer number', 100)])]);
     const r = await fetchHistoryInPage(`${PHONE}@c.us`, PHONE, null, null, 50);
     expect(r.messages).toEqual([]);
+});
+
+describe('F11: a photo / video keeps its JPEG thumbnail (base64) in `body`; history never stores it as text', () => {
+    const THUMB = `/9j/4AAQSkZJRgABAQAAAQABAAD/${'A'.repeat(2600)}`;
+    const PNG = `iVBORw0KGgoAAAANSUhEUgAA${'B'.repeat(400)}`;
+    const G = `${GROUP}@g.us`;
+    const media = (stanza, type, body, t, extra = {}) => msg(G, stanza, body, t, { type, hasMedia: type !== 'location', ...extra });
+
+    test('no caption: the label, not the thumbnail', async () => {
+        setStore([chat(G, [
+            media('M1', 'image', THUMB, 201),
+            media('M2', 'video', THUMB, 202),
+            media('M3', 'sticker', PNG, 203),
+            media('M4', 'location', THUMB, 204),
+        ])]);
+        const r = await fetchHistoryInPage(G, GROUP, null, null, 50);
+        expect(bodies(r)).toEqual(['📷 Photo', '🎥 Video', '🏷️ Sticker', '📍 Location']);
+    });
+
+    test('with a caption: the caption', async () => {
+        setStore([chat(G, [media('M5', 'image', THUMB, 205, { caption: 'New stock today' })])]);
+        const r = await fetchHistoryInPage(G, GROUP, null, null, 50);
+        expect(bodies(r)).toEqual(['New stock today']);
+    });
+
+    test('text messages are unchanged, even one that starts like base64', async () => {
+        setStore([chat(G, [msg(G, 'T1', '/9j/ is how a JPEG starts in base64', 206), msg(G, 'T2', 'hello', 207)])]);
+        const r = await fetchHistoryInPage(G, GROUP, null, null, 50);
+        expect(bodies(r)).toEqual(['/9j/ is how a JPEG starts in base64', 'hello']);
+    });
 });

@@ -274,12 +274,19 @@ async function fetchHistoryInPage(targetJid, phoneNum, reqBeforeId, reqBeforeTim
 
             const sId = getSerializedId(m);
 
-            // Comprehensive text extraction: covers chat, captions, and fallback labels
-            let text = m.body || m.caption || m.text || '';
+            const mType = m.type || (m.hasMedia ? 'media' : 'chat');
+
+            // Comprehensive text extraction: covers chat, captions, and fallback labels.
+            // F11: for a photo / video / sticker / location WhatsApp Web keeps a JPEG / PNG / WebP thumbnail
+            // (base64) in `body` and the caption in `caption`; the thumbnail is never the text (same rule as
+            // cleanBody() in whatsapp-service.js for live messages).
+            let body = typeof m.body === 'string' ? m.body.trim() : '';
+            const isMediaMsg = !!m.hasMedia || ['image', 'video', 'sticker', 'audio', 'ptt', 'document', 'location'].includes(mType);
+            const looksLikeData = /^(\/9j\/|iVBORw0KGgo|UklGR)[A-Za-z0-9+/=\s]{200,}$/.test(body) || (body.length > 1000 && !/\s/.test(body));
+            if (isMediaMsg && looksLikeData) body = '';
+            let text = body || m.caption || m.text || '';
             if (typeof text !== 'string') text = String(text || '');
             text = text.trim();
-
-            const mType = m.type || (m.hasMedia ? 'media' : 'chat');
             if (!text) {
                 switch (mType) {
                     case 'image':

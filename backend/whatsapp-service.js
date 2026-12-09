@@ -26,7 +26,8 @@ console.log('[WA-PRO] FFprobe Path:', finalFfprobePath);
 // patches/whatsapp-web.js+1.34.8.patch (npm postinstall -> patch-package).
 // 1.34.8 removed window.Store: core/whatsapp/store-compat.js provides it for our own page code.
 const { exposeStoreCompat } = require('./core/whatsapp/store-compat');
-// F10: the history page code (moved out so a test can run it; exact chat matching)
+// The history page code (moved out so a test can run it): F10 exact chat matching; F11 a photo's base64
+// thumbnail is never its text (same rule as cleanBody below)
 const { fetchHistoryInPage } = require('./core/whatsapp/history-page');
 
 const phoneFormatter = require('./utils/phoneFormatter');
