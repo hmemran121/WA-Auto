@@ -4,6 +4,8 @@
  * Moved out of server.js unchanged (Phase B-5.4); socket/hub.js registers them on every connection.
  */
 const { state: hub } = require('../hub-state');
+const { isWhatsAppSystemId } = require('../../core/messaging/system-senders');
+const { parseMsgId } = require('../../core/messaging/wa-ids');
 
 module.exports = function register(socket, ctx) {
     const { INBOX_COOLDOWN_MS, OLDER_HISTORY_PER_CHAT_MS, OLDER_HISTORY_PER_HOUR, UPLOADS_DIR, conversations,
@@ -90,9 +92,17 @@ module.exports = function register(socket, ctx) {
     });
 
     socket.on('service_history_result', async (data) => {
-        const { success, chatId, messages, error } = data;
+        const { success, chatId, error } = data;
         const cleanNumber = phoneFormatter.formatNumber(chatId) || chatId;
         if (!success) return emitToChat(io, 'history_error', { chatId: cleanNumber, error });
+
+        // F10 (2026-12-09): never store WhatsApp's own notices (chat 0@c.us, status@broadcast) in a customer's or a
+        // group's chat. The worker's history lookup once matched 0@c.us for almost any chat; this is the hub's guard.
+        const all = Array.isArray(data.messages) ? data.messages : [];
+        const messages = all.filter((m) => !isWhatsAppSystemId(parseMsgId(m && m.whatsappId).remote));
+        if (messages.length < all.length) {
+            console.warn(`[Hub] History for ${cleanNumber}: dropped ${all.length - messages.length} message(s) from a WhatsApp system account.`);
+        }
 
         console.log(`[Hub] Received ${messages.length} messages for chat ${cleanNumber}`);
 
