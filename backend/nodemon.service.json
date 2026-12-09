@@ -7,6 +7,7 @@
         "core/messaging/source-policy.js",
         "core/messaging/wa-ids.js",
         "core/process/fatal-handlers.js",
+        "core/whatsapp/history-page.js",
         "core/whatsapp/store-compat.js",
         "utils/phoneFormatter.js",
         "utils/uploads.js"

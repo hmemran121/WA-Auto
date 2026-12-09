@@ -181,6 +181,25 @@ describe('service_history_result', () => {
         const rows = (await testQuery('SELECT whatsapp_id FROM messages WHERE number = $1 ORDER BY whatsapp_id', [HIST])).rows;
         expect(rows.map((r) => r.whatsapp_id)).toEqual(['false_hub_hist_1', 'true_hub_hist_2']);
     });
+
+    test('F10: a message from WhatsApp\'s own chat (0@c.us) in a history answer is neither stored nor shown', async () => {
+        const loaded = next(operator, 'history_loaded', 2000, (p) => p && p.chatId === HIST);
+        const now = Math.floor(Date.now() / 1000);
+        worker.emit('service_history_result', {
+            success: true, chatId: `${HIST}@c.us`,
+            messages: [
+                { whatsappId: 'false_0@c.us_1808326377164858-1_0@c.us', text: 'Create a holiday ad to discover new customers', timestamp: now - 20, fromMe: false },
+                { whatsappId: 'false_status@broadcast_F10STATUS', text: 'a status update', timestamp: now - 15, fromMe: false },
+                { whatsappId: `false_${HIST}@c.us_F10REAL`, text: 'real customer message', timestamp: now - 10, fromMe: false },
+            ],
+        });
+        const data = await loaded;
+        expect(data.messages.map((m) => m.whatsappId)).toEqual([`false_${HIST}@c.us_F10REAL`]);
+        const rows = (await testQuery(
+            "SELECT whatsapp_id FROM messages WHERE number = $1 AND whatsapp_id NOT LIKE '%hub_hist%' ORDER BY whatsapp_id", [HIST],
+        )).rows;
+        expect(rows.map((r) => r.whatsapp_id)).toEqual([`false_${HIST}@c.us_F10REAL`]);
+    });
 });
 
 describe('browser commands relayed to the worker', () => {
