@@ -5,6 +5,7 @@
  */
 const { runAutoReply } = require('../../core/messaging/auto-reply');
 const { handleIncomingOptOut } = require('../../core/messaging/opt-out');
+const { isWhatsAppSystemId } = require('../../core/messaging/system-senders');
 
 module.exports = function register(socket, ctx) {
     const { UPLOADS_DIR, assetFileExists, chatWorkspace, db, emitToChat, fs, getFileHash, handleSourceMessage,
@@ -60,7 +61,13 @@ module.exports = function register(socket, ctx) {
 
         // 🔒 GUARD 1.5: Reject Non-Numeric or Malformed Senders (Prevents @c.us loop)
         const cleanFrom = phoneFormatter.formatNumber(from);
-        if (!cleanFrom || from === 'status@broadcast') {
+        // F8 (2026-12-09): WhatsApp's own system account (0@c.us) used to pass ("0" is not empty): it was shown
+        // as a chat "0" and the AI auto-reply answered it. It is ignored like status@broadcast.
+        if (isWhatsAppSystemId(from)) {
+            if (from !== 'status@broadcast') console.log(`[Hub] Ignored a message from a WhatsApp system account (${from}): not shown, not answered.`);
+            return;
+        }
+        if (!cleanFrom) {
             return; // Silently ignore non-customer senders
         }
 
