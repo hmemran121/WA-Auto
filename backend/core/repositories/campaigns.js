@@ -276,6 +276,21 @@ const updateActiveExecutionProgress = async (id, currentIndex, status = 'running
     return { success: (await changes(sql, params)) > 0 };
 };
 
+/**
+ * Why a running job is paused (F7, 2026-12-09), kept in its payload so the progress dialog can show it, also
+ * after a reload. A null reason removes it (resume, or a pause by the user). The rest of the payload is kept.
+ */
+const setActiveExecutionPauseReason = async (id, reason) => ({
+    success: (await changes(
+        `UPDATE active_executions
+            SET payload = CASE WHEN $2::text IS NULL THEN coalesce(payload, '{}'::jsonb) - 'pause_reason'
+                               ELSE jsonb_set(coalesce(payload, '{}'::jsonb), '{pause_reason}', to_jsonb($2::text)) END,
+                updated_at = CURRENT_TIMESTAMP
+          WHERE id = $1`,
+        [String(id), reason ? String(reason).slice(0, 300) : null],
+    )) > 0,
+});
+
 /** Marks the recipient about to be sent (crash safety: recovery skips it instead of re-sending). */
 const markActiveExecutionInFlight = async (id, index) => ({
     success: (await changes('UPDATE active_executions SET in_flight_index = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [index, id])) > 0,
@@ -305,6 +320,7 @@ module.exports = {
     saveActiveExecution,
     getActiveExecutions,
     updateActiveExecutionProgress,
+    setActiveExecutionPauseReason,
     markActiveExecutionInFlight,
     removeActiveExecution,
 };

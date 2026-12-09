@@ -187,6 +187,7 @@ const dbUtils = {
     getActiveExecutions: campaignsRepo.getActiveExecutions,
 
     updateActiveExecutionProgress: campaignsRepo.updateActiveExecutionProgress,
+    setActiveExecutionPauseReason: campaignsRepo.setActiveExecutionPauseReason,
 
     /** Marks the recipient about to be sent (crash safety: recovery skips it instead of re-sending). */
     markActiveExecutionInFlight: campaignsRepo.markActiveExecutionInFlight,

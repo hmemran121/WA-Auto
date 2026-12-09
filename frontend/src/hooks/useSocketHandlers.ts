@@ -401,11 +401,16 @@ export const useSocketHandlers = ({
                 });
             });
 
-            socket.on('execution_state_changed', (data: { campaignId: string | number; state: 'paused' | 'running' | 'cancelled' }) => {
+            socket.on('execution_state_changed', (data: { campaignId: string | number; state: 'paused' | 'running' | 'cancelled'; reason?: string }) => {
                 setProcessState((prev: any) => {
                     if (!prev) return prev;
                     if (String(prev.campaignId) === String(data.campaignId) || String(prev.id) === String(data.campaignId)) {
-                        return { ...prev, executionState: data.state, statusDetail: data.state === 'paused' ? 'paused' : (prev.statusDetail === 'paused' ? 'active' : prev.statusDetail) };
+                        // F7: a pause by the server carries its reason (e.g. WhatsApp not connected): show it and log it
+                        const pauseReason = data.state === 'paused' ? (data.reason || null) : null;
+                        const logs = pauseReason
+                            ? [...(prev.logs || []), { id: lineId('pause'), message: `⏸ ${pauseReason}`, type: 'warning', timestamp: clock() }]
+                            : prev.logs;
+                        return { ...prev, logs, pauseReason, executionState: data.state, statusDetail: data.state === 'paused' ? 'paused' : (prev.statusDetail === 'paused' ? 'active' : prev.statusDetail) };
                     }
                     return prev;
                 });
@@ -434,6 +439,7 @@ export const useSocketHandlers = ({
                         status: 'processing',
                         statusDetail: exe.status === 'paused' ? 'paused' : (exe.status_detail || 'active'),
                         executionState: exe.status === 'paused' ? 'paused' : 'running',
+                        pauseReason: exe.status === 'paused' ? (exe.pause_reason || null) : null, // F7
                         messagePreview: exe.message || undefined,
                         sentCount: 0,
                         failCount: 0,

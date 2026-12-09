@@ -250,6 +250,7 @@ async function pauseScheduledForSafety(io, db, id, reason) {
         save('updateActiveExecutionProgress', null, 'paused'),
         save('toggleScheduledCampaignPause', true),
         save('setRunningCampaignPaused', true),
+        save('setActiveExecutionPauseReason', reason), // F7: the dialog shows why, also after a reload
     ]);
     io.emit('execution_state_changed', { campaignId: id, state: 'paused', reason });
     io.emit('anti_ban_triggered', { campaignId: id, reason });
