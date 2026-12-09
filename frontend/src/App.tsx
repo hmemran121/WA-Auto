@@ -264,20 +264,21 @@ const AuthenticatedApp: React.FC = () => {
 
   const handleResumeCampaign = async (id: any, additionalMinutes: number = 0) => {
     const isScheduled = !isNaN(Number(id));
+    const campaign = isScheduled ? scheduledCampaigns.find(c => String(c.id) === String(id)) : undefined;
+    const isWaitingPaused = campaign?.status === 'paused';
 
     // If we're calling this from the initial "Resume" button click without confirming minutes,
     // and the campaign is currently paused, we should show the modal first (only for scheduled).
-    if (isScheduled) {
-      const campaign = scheduledCampaigns.find(c => String(c.id) === String(id));
-      if (campaign?.status === 'paused' && resumeModal.campaignId !== id && additionalMinutes === 0) {
-        setResumeModal({ isOpen: true, campaignId: id, campaignName: campaign.name });
-        return;
-      }
+    if (isWaitingPaused && resumeModal.campaignId !== id && additionalMinutes === 0) {
+      setResumeModal({ isOpen: true, campaignId: id, campaignName: campaign!.name });
+      return;
     }
 
     try {
-      // Unified route for normal resumes, specialized route for scheduled adjustments
-      const endpoint = (isScheduled && additionalMinutes > 0)
+      // F1 (2026-12-09): a paused waiting campaign always goes to the scheduled route, which moves its start by
+      // the pause length (+ extra minutes), as the dialog says. "None" used to go to the general route and the
+      // start did not move. Running and instant campaigns use the general route.
+      const endpoint = isWaitingPaused
         ? `/api/campaigns/scheduled/${id}/resume`
         : `/api/processes/${id}/resume`;
 

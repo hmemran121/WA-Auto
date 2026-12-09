@@ -155,6 +155,8 @@ const deleteScheduledCampaign = (id) => withTransaction(async (ctx) => {
 /**
  * Back to pending. A paused campaign's start moves by the pause length; otherwise it starts from now (or its
  * start, if later). Both plus additionalMinutes. The first start is kept in original_scheduled_at.
+ * Only a paused or pending campaign changes (F1, 2026-12-09): a running one put back to pending would be started
+ * a second time by the scheduler.
  */
 const resumeScheduledCampaign = async (id, additionalMinutes = 0) => {
     const row = await one('SELECT scheduled_at, paused_at, original_scheduled_at FROM campaigns WHERE id = $1', [id]);
@@ -174,7 +176,7 @@ const resumeScheduledCampaign = async (id, additionalMinutes = 0) => {
     const n = await changes(
         `UPDATE campaigns
             SET status = 'pending', scheduled_at = $1, paused_at = NULL, is_adjusted = 1, original_scheduled_at = $2
-          WHERE id = $3`,
+          WHERE id = $3 AND status IN ('paused', 'pending')`,
         [newScheduledAt.toISOString(), originalScheduledAt, id],
     );
     return { success: n > 0, newScheduledAt: newScheduledAt.toISOString() };
