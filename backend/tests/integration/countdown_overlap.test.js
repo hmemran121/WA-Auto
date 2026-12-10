@@ -85,5 +85,6 @@ describe('countdown overlap: PATCH /api/campaigns/scheduled/:id/clear-overlap', 
         const running = await addCampaign('running', 20, 'running');
         const res = await api.patch(`/api/campaigns/scheduled/${running}/clear-overlap`).send({});
         expect(res.status).toBe(409);
+        expect((await api.patch('/api/campaigns/scheduled/abc/clear-overlap').send({})).status).toBe(400);
     });
 });

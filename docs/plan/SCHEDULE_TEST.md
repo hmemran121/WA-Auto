@@ -42,7 +42,7 @@ Pass / fail per step in this file; each bug found → its own fix PR (tests firs
 | 1 Look | ✅ | Opened by itself, 24m 54s, ring, A as "next campaign". |
 | 2 Pause | ✅ | `paused`, `paused_at` set, card stays open (shows "Paused", not the time left). |
 | 3 Resume | ✅ | 0 min: time unchanged. +5 min: new time = old + pause length + 5 min, `original_scheduled_at` kept. F1. |
-| 4 Edit | ✅ | Saved. Empty: Save disabled. API refuses empty and > 4096 (as 409, should be 400). |
+| 4 Edit | ✅ | Saved. Empty: Save disabled. API refuses empty and > 4096 (as 409, should be 400; fixed in `fix/schedule-edit-400`: bad input 400, a campaign that is gone or already running 409). |
 | 5 Overlap | ❌ | Warning shown, but "+5 min" never clears it: F3. |
 | 6 Cancel | ✅ | Confirm modal, `cancelled`, B left the countdown, warning gone. |
 | 7 Delete | ✅ | Row gone (DB and UI). F4, F5. |

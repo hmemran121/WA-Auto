@@ -215,9 +215,12 @@ describe('incoming media from the worker (C-4)', () => {
         });
 
         let added = [];
-        for (let i = 0; i < 40 && added.length === 0; i++) {
+        for (let i = 0; i < 40; i++) {
             await new Promise((r) => setTimeout(r, 100));
             added = fs.readdirSync(UPLOADS_DIR).filter((f) => !before.has(f));
+            // the hub creates the file, then writes it: wait for its content, not only its name
+            // (under load the read once came too early and found it empty, 2026-12-10)
+            if (added.length && fs.statSync(path.join(UPLOADS_DIR, added[0])).size > 0) break;
         }
         added.forEach((f) => created.add(path.join(UPLOADS_DIR, f)));
 

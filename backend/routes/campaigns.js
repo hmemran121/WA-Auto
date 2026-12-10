@@ -8,6 +8,10 @@ const { sanitizeOverride } = require('../core/messaging/campaign-policy');
 const recurrence = require('../core/messaging/recurrence');
 const schedule = require('../core/repositories/campaign-schedule');
 
+/** A refused edit of a waiting campaign: bad input 400, a campaign that is gone or already running 409
+ *  (schedule test step 4, 2026-12-10: every refusal used to answer 409). */
+const statusForScheduleEdit = (result) => (result && result.reason === 'invalid' ? 400 : 409);
+
 module.exports = function register(app, ctx) {
     const { CampaignService, db, getActiveExecutionState, io, pausedProcesses,
         setCampaignPaused, } = ctx;
@@ -169,7 +173,7 @@ module.exports = function register(app, ctx) {
                 io.emit('scheduled_campaigns_changed');
                 res.json({ success: true });
             } else {
-                res.status(409).json({ success: false, error: result.error || 'Update failed' });
+                res.status(statusForScheduleEdit(result)).json({ success: false, error: result.error || 'Update failed' });
             }
         } catch (err) {
             res.status(500).json({ error: err.message });
@@ -184,7 +188,7 @@ module.exports = function register(app, ctx) {
     app.patch('/api/campaigns/scheduled/:id/clear-overlap', async (req, res) => {
         try {
             const result = await schedule.clearOverlap(req.params.id);
-            if (!result.success) return res.status(409).json(result);
+            if (!result.success) return res.status(statusForScheduleEdit(result)).json(result);
             if (result.moved) io.emit('scheduled_campaigns_changed');
             res.json(result);
         } catch (err) {

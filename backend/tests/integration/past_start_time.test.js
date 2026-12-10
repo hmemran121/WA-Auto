@@ -26,7 +26,7 @@ describe('editing a waiting campaign: PATCH /api/campaigns/scheduled/:id', () =>
         const api = await authedRequest(app, 'manager');
 
         const res = await api.patch(`/api/campaigns/scheduled/${row.id}`).send({ scheduled_at: new Date(Date.now() - 3600000).toISOString() });
-        expect(res.status).toBe(409);
+        expect(res.status).toBe(400);
         expect(res.body.error).toMatch(/future/i);
         expect(await startOf(row.id)).toBe(new Date(row.scheduled_at).getTime());
     });
@@ -35,7 +35,7 @@ describe('editing a waiting campaign: PATCH /api/campaigns/scheduled/:id', () =>
         const row = await addPending();
         const api = await authedRequest(app, 'manager');
         const res = await api.patch(`/api/campaigns/scheduled/${row.id}`).send({ scheduled_at: new Date().toISOString() });
-        expect(res.status).toBe(409);
+        expect(res.status).toBe(400);
     });
 
     test('still accepts a future start time', async () => {

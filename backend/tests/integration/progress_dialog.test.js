@@ -105,11 +105,16 @@ describe('countdown popup: PATCH /api/campaigns/scheduled/:id', () => {
         expect(new Date(row.scheduled_at).toISOString()).toBe(at);
     });
 
-    test('refuses empty text, a bad time and a campaign that is already running', async () => {
+    test('bad input answers 400 (empty / too long text, a bad time, a bad id); an already running campaign 409', async () => {
         const api = await authedRequest(app, 'manager');
         const pending = await addCampaign('pending');
-        expect((await api.patch(`/api/campaigns/scheduled/${pending}`).send({ message: '  ' })).status).toBe(409);
-        expect((await api.patch(`/api/campaigns/scheduled/${pending}`).send({ scheduled_at: 'soon' })).status).toBe(409);
+        expect((await api.patch(`/api/campaigns/scheduled/${pending}`).send({ message: '  ' })).status).toBe(400);
+        const long = await api.patch(`/api/campaigns/scheduled/${pending}`).send({ message: 'x'.repeat(4097) });
+        expect(long.status).toBe(400);
+        expect(long.body.error).toMatch(/longer than 4096/);
+        expect((await api.patch(`/api/campaigns/scheduled/${pending}`).send({ scheduled_at: 'soon' })).status).toBe(400);
+        expect((await api.patch(`/api/campaigns/scheduled/${pending}`).send({})).status).toBe(400);
+        expect((await api.patch('/api/campaigns/scheduled/abc').send({ message: 'x' })).status).toBe(400);
         const running = await addCampaign('running');
         const res = await api.patch(`/api/campaigns/scheduled/${running}`).send({ message: 'x' });
         expect(res.status).toBe(409);

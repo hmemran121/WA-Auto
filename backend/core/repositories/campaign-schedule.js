@@ -127,27 +127,28 @@ const MAX_MESSAGE_CHARS = 4096;
 
 /**
  * Edits a WAITING campaign (pending or paused): message and/or start time. Used by the countdown popup.
- * Returns { success } or { success: false, error } (not found / already running / bad input).
+ * Returns { success } or { success: false, reason, error }: reason 'invalid' for bad input (the route answers 400),
+ * 'not_waiting' when the campaign is gone or already running (409).
  */
 const updatePending = async (id, { message, scheduled_at } = {}, ctx) => {
     const sets = []; const params = [parseInt(id, 10)];
-    if (!Number.isFinite(params[0])) return { success: false, error: 'Invalid campaign id' };
+    if (!Number.isFinite(params[0])) return { success: false, reason: 'invalid', error: 'Invalid campaign id' };
     if (message !== undefined) {
-        if (typeof message !== 'string' || !message.trim()) return { success: false, error: 'Message cannot be empty' };
-        if (message.length > MAX_MESSAGE_CHARS) return { success: false, error: `Message is longer than ${MAX_MESSAGE_CHARS} characters` };
+        if (typeof message !== 'string' || !message.trim()) return { success: false, reason: 'invalid', error: 'Message cannot be empty' };
+        if (message.length > MAX_MESSAGE_CHARS) return { success: false, reason: 'invalid', error: `Message is longer than ${MAX_MESSAGE_CHARS} characters` };
         params.push(message); sets.push(`message = $${params.length}`);
     }
     if (scheduled_at !== undefined) {
         const at = new Date(scheduled_at);
-        if (Number.isNaN(at.getTime())) return { success: false, error: 'Invalid start time' };
+        if (Number.isNaN(at.getTime())) return { success: false, reason: 'invalid', error: 'Invalid start time' };
         // F2 (2026-12-09): like create; a past start would make the scheduler start it at the next tick
-        if (at.getTime() <= Date.now()) return { success: false, error: 'Start time must be in the future' };
+        if (at.getTime() <= Date.now()) return { success: false, reason: 'invalid', error: 'Start time must be in the future' };
         params.push(at.toISOString()); sets.push(`scheduled_at = $${params.length}`);
     }
-    if (!sets.length) return { success: false, error: 'Nothing to update' };
+    if (!sets.length) return { success: false, reason: 'invalid', error: 'Nothing to update' };
     const n = await changes(
         `UPDATE campaigns SET ${sets.join(', ')} WHERE id = $1 AND status IN ('pending', 'paused')`, params, ctx);
-    return n ? { success: true } : { success: false, error: 'Campaign not found or already running' };
+    return n ? { success: true } : { success: false, reason: 'not_waiting', error: 'Campaign not found or already running' };
 };
 
 /** Two waiting campaigns closer than this get the countdown's overlap warning (same value in the popup). */
@@ -174,9 +175,9 @@ const firstFreeStart = (startMs, otherStartsMs, gapMs = OVERLAP_GAP_MS) => {
  */
 const clearOverlap = async (id, ctx) => {
     const cid = parseInt(id, 10);
-    if (!Number.isFinite(cid)) return { success: false, error: 'Invalid campaign id' };
+    if (!Number.isFinite(cid)) return { success: false, reason: 'invalid', error: 'Invalid campaign id' };
     const row = await one(`SELECT scheduled_at FROM campaigns WHERE id = $1 AND status IN ('pending', 'paused')`, [cid], ctx);
-    if (!row || !row.scheduled_at) return { success: false, error: 'Campaign not found or already running' };
+    if (!row || !row.scheduled_at) return { success: false, reason: 'not_waiting', error: 'Campaign not found or already running' };
     const start = new Date(row.scheduled_at).getTime();
     const others = await many(
         `SELECT scheduled_at FROM campaigns
