@@ -35,15 +35,26 @@ const isValidPhoneNumber = (number) => {
     return false;
 };
 
+/** A valid international phone number (country code included), by libphonenumber's number plan. */
+const isInternationalNumber = (digits) => {
+    try { return phoneUtil.isValidNumber(phoneUtil.parse('+' + digits)); } catch (e) { return false; }
+};
+
 /**
- * Detects if a string is likely a WhatsApp Linked ID (LID)
- * LIDs are usually 15-16 digits and often start with 1 (but not always).
+ * Detects a WhatsApp Linked ID (LID):
+ *  - anything with the @lid suffix;
+ *  - 15-17 digits (longer than a phone number);
+ *  - F12 (2026-12-10): 12-14 digits that are not a valid international phone number. WhatsApp also hands
+ *    out LIDs this short (3762408186068, the LID of 8801724701657); they are as long as phone numbers, so only
+ *    the number plan tells them apart. Shorter ids are national formats (01712345678, 1712345678), not LIDs.
  */
 const isLid = (id) => {
     if (!id || typeof id !== 'string') return false;
+    if (id.trim().toLowerCase().endsWith('@lid')) return true;
     const cleaned = id.split('@')[0].replace(/[^\d]/g, '');
-    // LIDs are typically 15 or 16 digits. Standard phone numbers are 7-13.
-    return cleaned.length >= 15 && cleaned.length <= 17;
+    if (cleaned.length >= 15 && cleaned.length <= 17) return true;
+    if (cleaned.length >= 12 && cleaned.length <= 14 && !cleaned.startsWith('0')) return !isInternationalNumber(cleaned);
+    return false;
 };
 
 /**
