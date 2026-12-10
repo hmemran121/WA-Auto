@@ -1987,7 +1987,8 @@ socket.on('service_get_inbox_chats', async (data = {}) => {
         let unresolved = 0;
         for (const item of rawChats) {
             const pureNumber = item.phone ? phoneFormatter.formatNumber(item.phone) : null;
-            if (!pureNumber || !/^\d{7,}$/.test(pureNumber)) { unresolved += 1; continue; }
+            // F12: a @c.us chat whose "number" is really a LID (a fake chat WhatsApp Web made for a LID) is no phone
+            if (!pureNumber || !/^\d{7,}$/.test(pureNumber) || phoneFormatter.isLid(pureNumber)) { unresolved += 1; continue; }
             const preview = item.lastMessage
                 ? (cleanBody({ body: item.lastMessage.body, hasMedia: item.lastMessage.hasMedia }) || (item.lastMessage.hasMedia ? '📎 Media' : ''))
                 : null;
