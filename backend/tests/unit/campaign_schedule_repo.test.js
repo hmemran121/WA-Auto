@@ -80,18 +80,19 @@ test('hourStats: offset defaults to 0; days defaults to 90 and stays within 7–
 });
 
 describe('updatePending', () => {
+    // reason: 'invalid' answers 400 (bad input), 'not_waiting' 409 (the campaign started or is gone)
     test('input checks (nothing is written)', async () => {
-        expect(await repo.updatePending('abc', { message: 'hi' })).toEqual({ success: false, error: 'Invalid campaign id' });
-        expect(await repo.updatePending(1, { message: '   ' })).toEqual({ success: false, error: 'Message cannot be empty' });
-        expect(await repo.updatePending(1, { message: 5 })).toEqual({ success: false, error: 'Message cannot be empty' });
+        expect(await repo.updatePending('abc', { message: 'hi' })).toEqual({ success: false, reason: 'invalid', error: 'Invalid campaign id' });
+        expect(await repo.updatePending(1, { message: '   ' })).toEqual({ success: false, reason: 'invalid', error: 'Message cannot be empty' });
+        expect(await repo.updatePending(1, { message: 5 })).toEqual({ success: false, reason: 'invalid', error: 'Message cannot be empty' });
         expect(await repo.updatePending(1, { message: 'x'.repeat(repo.MAX_MESSAGE_CHARS + 1) }))
-            .toEqual({ success: false, error: 'Message is longer than 4096 characters' });
-        expect(await repo.updatePending(1, { scheduled_at: 'not a date' })).toEqual({ success: false, error: 'Invalid start time' });
+            .toEqual({ success: false, reason: 'invalid', error: 'Message is longer than 4096 characters' });
+        expect(await repo.updatePending(1, { scheduled_at: 'not a date' })).toEqual({ success: false, reason: 'invalid', error: 'Invalid start time' });
         // F2: a start in the past (or now) would make the scheduler start it at the next tick
         expect(await repo.updatePending(1, { scheduled_at: new Date(Date.now() - 60000).toISOString() }))
-            .toEqual({ success: false, error: 'Start time must be in the future' });
-        expect(await repo.updatePending(1, {})).toEqual({ success: false, error: 'Nothing to update' });
-        expect(await repo.updatePending(1)).toEqual({ success: false, error: 'Nothing to update' });
+            .toEqual({ success: false, reason: 'invalid', error: 'Start time must be in the future' });
+        expect(await repo.updatePending(1, {})).toEqual({ success: false, reason: 'invalid', error: 'Nothing to update' });
+        expect(await repo.updatePending(1)).toEqual({ success: false, reason: 'invalid', error: 'Nothing to update' });
         expect(base.changes).not.toHaveBeenCalled();
     });
 
@@ -104,7 +105,7 @@ describe('updatePending', () => {
         expect(base.changes.mock.calls[0][1]).toEqual([4, 'new', at]);
         base.changes.mockResolvedValueOnce(0);
         expect(await repo.updatePending(4, { scheduled_at: at }))
-            .toEqual({ success: false, error: 'Campaign not found or already running' });
+            .toEqual({ success: false, reason: 'not_waiting', error: 'Campaign not found or already running' });
         expect(base.changes.mock.calls[1][0]).toContain('SET scheduled_at = $2 WHERE');
     });
 });
