@@ -243,6 +243,7 @@ export const FishBusinessView: React.FC = () => {
   const [rateRows, setRateRows] = useState<RateRow[]>([]);
   const [customNote, setCustomNote] = useState('Fresh river catch of the morning. Packaged in thermocol ice box for safe home delivery.');
   const [generatedSpintax, setGeneratedSpintax] = useState('');
+  const [isBusinessNameMissing, setIsBusinessNameMissing] = useState(false);
   const [isCopiedTemplate, setIsCopiedTemplate] = useState(false);
   const [isSavingRates, setIsSavingRates] = useState(false);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
@@ -269,7 +270,7 @@ export const FishBusinessView: React.FC = () => {
       (note ? `📌 *Note:* ${note}\n\n` : '') +
       `📦 {Packaging: Secure thermocol ice box delivery|Home delivery available}\n` +
       `📲 {Reply to this message to order or call directly|Book your fresh catch now}.\n\n` +
-      `{Best Regards|Warm Wishes},\n*{CompanyName}*`;
+      `{Best Regards|Warm Wishes}`; // the server's version adds the business name
   };
 
   // Fetch live products
@@ -419,6 +420,7 @@ export const FishBusinessView: React.FC = () => {
         const data = await res.json();
         if (data?.success && data?.data?.template) {
           setGeneratedSpintax(data.data.template);
+          setIsBusinessNameMissing(data.data.businessName === '');
         }
       } catch (e) {
         // Fallback local
@@ -1463,6 +1465,12 @@ export const FishBusinessView: React.FC = () => {
                   {isCopiedTemplate ? 'Copied!' : 'Copy'}
                 </button>
               </div>
+
+              {isBusinessNameMissing && (
+                <p className="text-[11px] font-semibold text-amber-600">
+                  Your business name is not saved, so the message is not signed. Add it in AI Brain → Profile → Enterprise Name.
+                </p>
+              )}
 
               {/* Authentic WhatsApp Bubble Simulator */}
               <div className="bg-[#EFEAE2] p-4 rounded-2xl border border-line/80 min-h-[350px] max-h-[500px] overflow-y-auto font-sans text-xs">
