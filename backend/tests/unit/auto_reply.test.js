@@ -28,6 +28,7 @@ const makeDeps = (over = {}) => {
         vectorService: {
             generateEmbedding: jest.fn().mockResolvedValue([0.1, 0.2]),
             getSemanticCachedResponse: jest.fn().mockResolvedValue(null),
+            getCatalogVersion: jest.fn().mockResolvedValue('v7'),
             getUnifiedContextWithEmb: jest.fn().mockResolvedValue('catalog context'),
             setSemanticCachedResponse: jest.fn().mockResolvedValue(),
             getUnifiedContext: jest.fn().mockResolvedValue('catalog context'),
@@ -196,7 +197,7 @@ describe('model reply', () => {
         expect(deps.aiService.generateAutoReply).toHaveBeenCalledWith({
             context: 'catalog context', history: 'history...', userMessage: 'price of hilsa?', businessName: 'Fresh Flow', customerNumber: FROM,
         });
-        expect(deps.vectorService.setSemanticCachedResponse).toHaveBeenCalledWith('price of hilsa?', 'GENERAL', { reply: 'ইলিশ আজ ১২০০ টাকা কেজি।' }, 'default');
+        expect(deps.vectorService.setSemanticCachedResponse).toHaveBeenCalledWith('price of hilsa?', 'GENERAL', { reply: 'ইলিশ আজ ১২০০ টাকা কেজি।' }, 'default', { version: 'v7' });
         expect(out.delayMs).toBe(800 + 5 * 80); // 5 words
         expect(calls.timers[0].ms).toBe(out.delayMs);
         expect(calls.queued).toEqual([]); // only after the delay

@@ -16,17 +16,30 @@ const orElse = async (fn, fallback) => {
     }
 };
 
+/** One hash over the listed columns of every row; NULL and '' differ, so do values moved between columns. */
+const tableState = (table, columns) => `(SELECT md5(string_agg(md5(ROW(${columns})::text), '' ORDER BY id)) FROM ${table})`;
+
+const VERSION_SQL = `SELECT concat_ws('_',
+    ${tableState('intelligent_product_catalog', `id, name, sku, price, regular_price, sale_price, stock_status, stock_quantity, variants,
+        category_id, description, full_description, ai_summary, ai_attributes, aliases`)},
+    ${tableState('product_categories', 'id, name, shipping_inside, shipping_outside, special_policy')},
+    ${tableState('knowledge_documents', 'id, title, content, is_pinned, pinned_item_id, response_style, expiry_date, media_url, media_type, action_tag')},
+    ${tableState('knowledge_pins', 'id, knowledge_id, item_id, item_type')},
+    ${tableState('business_profiles', `id, company_name, about_text, contact_email, contact_phone, address, delivery_charge_inside,
+        delivery_charge_outside, delivery_timeframe, payment_methods, social_links, return_policy, refund_policy, shipping_policy,
+        exchange_policy, operating_hours, main_website_url`)}) AS state`;
+
 /**
- * A hash of the catalog's state (newest product id, product count, total stock); 'v1_default' when it
- * cannot be read. Cached answers saved under an older hash are not reused (vector-service.js).
- * The aliases are lower-case: PostgreSQL lower-cases unquoted names, and the old camel-case aliases read
- * back as undefined, which left only the count in the hash (fixed 2026-12-06).
+ * A hash of everything an AI answer is built from: products (prices, sizes, stock), category delivery charges,
+ * knowledge and the business profile; 'v1_default' when it cannot be read. Answers saved under another hash are
+ * not reused, and the product index is rebuilt when it changes (vector-service.js). It used to cover only stock
+ * and the number of products, so a changed price was quoted wrong for up to an hour (fixed 2026-12-17).
+ * Embeddings, use counters and updated_at are left out: they change without changing an answer.
  */
 const getCatalogVersionHash = () => orElse(async () => {
-    const row = await one('SELECT MAX(id) AS max_id, COUNT(*) AS cnt, SUM(stock_quantity) AS total_stock FROM intelligent_product_catalog');
+    const row = await one(VERSION_SQL);
     if (!row) return 'v1_default';
-    const state = `${row.max_id || 0}_${row.cnt || 0}_${row.total_stock || 0}`;
-    return crypto.createHash('md5').update(state).digest('hex');
+    return crypto.createHash('md5').update(row.state).digest('hex');
 }, 'v1_default');
 
 /** The newest unexpired answer for this query hash; `undefined` (not null) on a miss, as before. */

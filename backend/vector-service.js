@@ -34,13 +34,23 @@ class VectorService {
         this.productIndex = [];
         this.knowledgeIndex = [];
         this.indexBuiltAt = null;
+        this.indexVersion = null; // getCatalogVersion() the index was read at
+        this.buildsStarted = 0;
+        this.buildInUse = 0;
         this.INDEX_TTL = 5 * 60 * 1000; // 5 minutes refresh
     }
 
     // --- Enterprise In-Memory Indexing ---
+    /** Changes whenever prices, stock, delivery charges, knowledge or the business profile change. */
+    getCatalogVersion() {
+        return dbUtils.getCatalogVersionHash();
+    }
+
     async buildIndex() {
+        const build = ++this.buildsStarted;
+        const version = await this.getCatalogVersion(); // before the rows: a change in between causes one more rebuild
         const products = await dbUtils.getAIProducts({ limit: 50000 });
-        this.productIndex = (products || []).map(p => {
+        const productIndex = (products || []).map(p => {
             let vec = null;
             if (p.embedding && p.embedding !== 'null' && p.embedding.length > 10) {
                 try { vec = new Float32Array(JSON.parse(p.embedding)); } catch (e) {}
@@ -49,7 +59,7 @@ class VectorService {
         });
 
         const docs = await dbUtils.getKnowledgeDocuments();
-        this.knowledgeIndex = (docs || []).map(d => {
+        const knowledgeIndex = (docs || []).map(d => {
             let vec = null;
             if (d.embedding && d.embedding !== 'null' && d.embedding.length > 10) {
                 try { vec = new Float32Array(JSON.parse(d.embedding)); } catch (e) {}
@@ -57,18 +67,23 @@ class VectorService {
             return { ...d, vec };
         });
 
+        if (build < this.buildInUse) return; // a newer build finished first
+        this.buildInUse = build;
+        this.productIndex = productIndex;
+        this.knowledgeIndex = knowledgeIndex;
+        this.indexVersion = version;
         this.indexBuiltAt = Date.now();
         console.log(`[Index] ⚡ Built with ${this.productIndex.length} products and ${this.knowledgeIndex.length} docs`);
     }
 
     async getIndex() {
-        if (!this.indexBuiltAt || Date.now() - this.indexBuiltAt > this.INDEX_TTL) {
-            if (!this.isSyncing) {
-                this.buildIndex().catch(console.error);
-            }
-        }
-        if (this.productIndex.length === 0 && this.knowledgeIndex.length === 0) {
+        // A changed price must be in the very next answer, so this rebuild is waited for ('v1_default': unreadable)
+        const version = await this.getCatalogVersion();
+        const changed = version !== 'v1_default' && version !== this.indexVersion;
+        if (changed || (this.productIndex.length === 0 && this.knowledgeIndex.length === 0)) {
             await this.buildIndex();
+        } else if (Date.now() - this.indexBuiltAt > this.INDEX_TTL && !this.isSyncing) {
+            this.buildIndex().catch(console.error); // new embeddings, which are not part of the version
         }
         return { products: this.productIndex, knowledge: this.knowledgeIndex };
     }
@@ -726,7 +741,8 @@ class VectorService {
     }
 
     // curated: added by staff on the cache page, any question is allowed
-    async setSemanticCachedResponse(queryText, intent, responseObj, tenantId = 'default', { curated = false } = {}) {
+    // version: getCatalogVersion() from before the answer was written, so a price changed meanwhile drops it
+    async setSemanticCachedResponse(queryText, intent, responseObj, tenantId = 'default', { curated = false, version = null } = {}) {
         try {
             if (!curated && !(await this.isShareableQuestion(queryText))) return;
             // Skip caching for private personalized intents
@@ -736,7 +752,7 @@ class VectorService {
             const crypto = require('crypto');
             const cleanQuery = queryText.toLowerCase().replace(/[^\w\s\u0980-\u09FF]/gi, '').trim();
             const queryHash = crypto.createHash('md5').update(`${tenantId}_${cleanQuery}`).digest('hex');
-            const liveHash = await dbUtils.getCatalogVersionHash();
+            const liveHash = version || await this.getCatalogVersion();
             
             await dbUtils.saveCachedAIResponse({
                 queryHash: queryHash,

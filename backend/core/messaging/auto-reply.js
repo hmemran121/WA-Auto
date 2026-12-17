@@ -97,6 +97,7 @@ const fromCache = (cachedResponse) => {
 /** Layer 3: full model reply; answers that hold nothing about this customer are written to the semantic cache. */
 const generateReply = async (deps, { text, from, cleanFrom, notifyName, profile, enhancedContext, queryEmbedding, queryAnalysis }) => {
     const { db, aiService, vectorService } = deps;
+    const version = await vectorService.getCatalogVersion(); // before the context is read
     const contextStr = await vectorService.getUnifiedContextWithEmb(text, from, queryEmbedding);
     const aiResult = await aiService.generateAutoReply({
         context: contextStr,
@@ -112,7 +113,7 @@ const generateReply = async (deps, { text, from, cleanFrom, notifyName, profile,
             const customer = await db.getCustomerByNumber(cleanFrom);
             if (!isShareableAnswer(aiResult, { context: enhancedContext, names: [notifyName, customer && customer.name] })) return aiResult;
             const detectedIntent = aiResult.detected_intent || (aiResult.intel ? aiResult.intel.detected_intent : 'GENERAL');
-            await vectorService.setSemanticCachedResponse(text, detectedIntent, { reply: aiResult.reply }, 'default');
+            await vectorService.setSemanticCachedResponse(text, detectedIntent, { reply: aiResult.reply }, 'default', { version });
         } catch (e) { console.error('[Cache] Save Error:', e.message); }
     }
     return aiResult;
