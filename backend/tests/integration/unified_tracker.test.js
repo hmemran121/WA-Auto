@@ -51,4 +51,8 @@ async function runUnifiedCampaignTest() {
     console.log('🎉 Unified Campaign Tracker test completed successfully.');
 }
 
-runUnifiedCampaignTest().catch(console.error);
+// Manual script (`node tests/integration/unified_tracker.test.js`), not a Jest suite: it talks to the
+// LIVE server. jest.config.js skips it; if Jest loads it anyway, it must not send anything.
+if (process.env.JEST_WORKER_ID === undefined) {
+    runUnifiedCampaignTest().catch(console.error);
+}
