@@ -5,9 +5,9 @@
 - **Waiting on the user:** free AI keys in AI Failover → AI Key Pool. Migrations: all 25 applied to wa_auto_prod (`1766361600000_product_technical_attributes_text` on 2026-12-06; backup `backend/backups/wa_auto_prod_2026-12-06_before_1766361600000.dump`).
 - **Blockers:** none. Phase C paused until the VPS exists.
 - **Side fix, PR open:** `fix/back-order-count`: the OMS badge polls `/api/ai-brain/products/back-order-count` (a number) instead of up to 1000 products every 30 s.
-- **AI auto-reply fixes, PR open:** `fix/ai-auto-reply`: one customer's cached answer / name / address no longer reaches another (`core/messaging/cache-policy.js`); the retry worker uses the normal auto-reply (order drafts, no double answers, real retries); asking for a human gets a confirmation. Restarts the hub when merged; no migration.
 - **Rules / status / decisions:** `docs/REMEDIATION_HANDOFF.md` — read only when unsure of a rule.
 - **Live numbers:** `npm --prefix backend run status` (git, migrations, type-check baseline, doc budgets).
 - **History:** `grep -i <word> docs/HISTORY.md`, then `git show <hash>` — never read it whole.
+- **AI auto-reply fixes, PR open:** `fix/ai-auto-reply`: one customer's cached answer / name / address no longer reaches another (`core/messaging/cache-policy.js`); the retry worker uses the normal auto-reply (order drafts, no double answers, real retries); asking for a human gets a confirmation. Restarts the hub when merged; no migration.
 
 Update this file at every checkpoint (active step, last commit, waiting/blockers). Keep ≤ 15 lines.
