@@ -7,7 +7,6 @@
  */
 'use strict';
 
-const crypto = require('crypto');
 const db = require('../../db');
 const { testQuery } = require('../helpers/test-db');
 
@@ -140,10 +139,9 @@ describe('invalidation', () => {
 });
 
 describe('getCatalogVersionHash', () => {
-    test('md5 of newest id, count and total stock; changes when a product is added and when stock changes', async () => {
-        const [s] = await q('SELECT MAX(id) AS m, COUNT(*) AS c, SUM(stock_quantity) AS t FROM intelligent_product_catalog');
+    test('an md5; changes when a product is added and when stock changes (prices: ai_price_freshness.test.js)', async () => {
         const h1 = await db.getCatalogVersionHash();
-        expect(h1).toBe(crypto.createHash('md5').update(`${s.m || 0}_${s.c || 0}_${s.t || 0}`).digest('hex'));
+        expect(h1).toMatch(/^[0-9a-f]{32}$/);
         await q("INSERT INTO intelligent_product_catalog (name, stock_quantity) VALUES ('b43cache_prod', 3)");
         const h2 = await db.getCatalogVersionHash();
         expect(h2).not.toBe(h1);
