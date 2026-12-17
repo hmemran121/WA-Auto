@@ -30,6 +30,6 @@ test. Strengthen it into real assertions in Phase B-6.
 
 | File | Why |
 |---|---|
-| `tests/integration/unified_tracker.test.js` | Not a Jest test: on import it POSTs `/api/campaigns/run-instant` to the **live** server at `http://localhost:3001`, which would launch a real instant campaign if the dev server and WhatsApp session were running. Run manually only, against a disposable setup. |
+| `tests/integration/unified_tracker.test.js` | Not a Jest test: on import it POSTs `/api/campaigns/run-instant` to the **live** server at `http://localhost:3001`, which would launch a real instant campaign if the dev server and WhatsApp session were running. Run manually only, against a disposable setup. Second safety layer: the script does nothing when `JEST_WORKER_ID` is set. |
 - **B-2:** `oms_integrity` A/B/C rewritten for the OrderService rules (add into the open order, no debt
   chains, ledger balances); no `test.failing` tests remain.
