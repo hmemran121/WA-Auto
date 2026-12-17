@@ -242,6 +242,8 @@ const dbUtils = {
 
     countAIProductsPendingVector: aiBrainRepo.countAIProductsPendingVector,
 
+    countBackOrders: aiBrainRepo.countBackOrders,
+
     addAIProduct: aiBrainRepo.addAIProduct,
 
     updateAIProduct: aiBrainRepo.updateAIProduct,

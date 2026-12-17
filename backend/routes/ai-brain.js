@@ -54,6 +54,12 @@ module.exports = function register(app, ctx) {
         } catch (e) { res.status(500).json({ success: false, error: e.message }); }
     });
 
+    // The OMS badge asks for this every 30 s: only the number, never the product list
+    app.get('/api/ai-brain/products/back-order-count', async (req, res) => {
+        try { res.json({ success: true, count: await db.countBackOrders() }); }
+        catch (e) { res.status(500).json({ success: false, error: e.message }); }
+    });
+
     // Other names customers use for a product ("ইলিশ, ilish"): AI order drafts match them too
     const saveProductAliases = async (productId, aliases) => {
         if (!(await require('../core/database/schema-cache').hasColumn('intelligent_product_catalog', 'aliases'))) return;
