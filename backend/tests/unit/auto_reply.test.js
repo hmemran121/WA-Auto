@@ -1,5 +1,5 @@
 // B-5.5: core/messaging/auto-reply.js with a fake model and fake stores (no DB, no network).
-const { runAutoReply, isHandoverRequest, normalizeQuery } = require('../../core/messaging/auto-reply');
+const { runAutoReply, isHandoverRequest, normalizeQuery, HANDOVER_CONFIRMATION } = require('../../core/messaging/auto-reply');
 
 const FROM = '8801711000111@c.us';
 const NUMBER = '8801711000111';
@@ -13,7 +13,7 @@ const makeDeps = (over = {}) => {
         updateCustomerAIStatusByNumber: jest.fn().mockResolvedValue(),
         getCachedAIResponse: jest.fn().mockResolvedValue(null),
         getSetting: jest.fn().mockResolvedValue('0.9'),
-        getEnhancedConversationContext: jest.fn().mockResolvedValue({ fullContext: 'history...' }),
+        getEnhancedConversationContext: jest.fn().mockResolvedValue({ fullContext: 'history...', currentSummary: '', rawCount: 1 }),
         updateCustomerIntel: jest.fn().mockResolvedValue(),
         getCustomerByNumber: jest.fn().mockResolvedValue({ interest_score: 50, price_sensitivity_score: 90 }),
         updateCustomerMetrics: jest.fn().mockResolvedValue(),
@@ -99,12 +99,13 @@ describe('guards', () => {
 });
 
 describe('handover', () => {
-    test.each(['I want to talk to human', 'মানুষের সাথে কথা বলব', 'customer care please'])('"%s" asks for a human: flag, alert, push, no AI reply', async (text) => {
+    test.each(['I want to talk to human', 'মানুষের সাথে কথা বলব', 'customer care please'])('"%s" asks for a human: flag, alert, push, a short confirmation, no AI reply', async (text) => {
         const { deps, calls } = makeDeps();
         expect((await runAutoReply(deps, msg(text))).status).toBe('handover');
         expect(deps.db.updateCustomerAIStatusByNumber).toHaveBeenCalledWith(FROM, { handover_requested: 1 });
         expect(calls.chatEmits).toEqual([['handover_alert', { number: FROM, name: 'Rahim' }]]);
         expect(calls.push[0][1]).toMatchObject({ type: 'handover', chatKey: FROM, body: 'Rahim' });
+        expect(calls.queued).toEqual([[`${NUMBER}@c.us`, HANDOVER_CONFIRMATION, null, {}, { customer_number: NUMBER, contactName: 'Rahim', kind: 'handover_confirmation' }]]);
         expect(deps.aiService.generateAutoReply).not.toHaveBeenCalled();
     });
 
@@ -117,21 +118,31 @@ describe('handover', () => {
         expect(calls.timers).toHaveLength(1);
     });
 
-    test('isHandoverRequest', () => {
-        expect(isHandoverRequest('need an agent')).toBe(true);
-        expect(isHandoverRequest('2 kg hilsa')).toBe(false);
+    test('a confirmation that cannot be queued still leaves the staff alert', async () => {
+        const { deps, calls } = makeDeps({ db: { addOutgoingQueue: jest.fn().mockRejectedValue(new Error('db down')) } });
+        expect((await runAutoReply(deps, msg('customer care please'))).status).toBe('handover');
+        expect(calls.chatEmits).toHaveLength(1);
+        expect(deps.db.addAIRetryTask).not.toHaveBeenCalled();
     });
+
+    test.each(['need an agent', 'মালিকের সাথে কথা বলতে চাই', 'মানুষের সঙ্গে কথা বলব', 'একজন মানুষ দেন', 'ম্যানেজারকে দিন',
+        'কাস্টমার কেয়ারে কথা বলবো', 'manusher sathe kotha bolte chai', 'প্রতিনিধির সাথে যোগাযোগ করতে চাই', 'can I talk to a real person?',
+    ])('asks for a human: %s', (t) => expect(isHandoverRequest(t)).toBe(true));
+
+    test.each(['2 kg hilsa', '৫ জন মানুষের জন্য কত কেজি লাগবে?', 'আমরা ১০ জন মানুষ, কত কেজি নিব?', 'মাছ কি মানুষের খাওয়ার উপযোগী?',
+        'আপনারা কি দোকানের মালিক?', 'humane society', 'reagents', 'মানুষ বলে আপনাদের মাছ ভালো',
+    ])('an ordinary question: %s', (t) => expect(isHandoverRequest(t)).toBe(false));
 });
 
 describe('cache layers', () => {
-    test('exact cache hit (JSON with intel): no model call, the cached reply is queued', async () => {
+    test('exact cache hit: no model call, the cached reply is queued, cached intel is ignored', async () => {
         const { deps, calls } = makeDeps({ db: { getCachedAIResponse: jest.fn().mockResolvedValue({ response_text: JSON.stringify({ reply: 'cached answer', intel: { tags: ['fresh'] } }) }) } });
         const out = await runAutoReply(deps, msg('Price of Hilsa?'));
         expect(out.status).toBe('queued');
         expect(out.aiResult).toMatchObject({ reply: 'cached answer', cached: true, handover: false, action: null });
         expect(deps.aiService.generateAutoReply).not.toHaveBeenCalled();
         expect(deps.vectorService.generateEmbedding).not.toHaveBeenCalled();
-        expect(deps.db.updateCustomerIntel).toHaveBeenCalledWith(NUMBER, { tags: ['fresh'] });
+        expect(deps.db.updateCustomerIntel).not.toHaveBeenCalled(); // the intel is about whoever asked first
         await flushTimers(calls);
         expect(calls.queued).toEqual([[`${NUMBER}@c.us`, 'cached answer', null, {}, { customer_number: NUMBER, contactName: 'Rahim' }]]);
     });
@@ -185,7 +196,7 @@ describe('model reply', () => {
         expect(deps.aiService.generateAutoReply).toHaveBeenCalledWith({
             context: 'catalog context', history: 'history...', userMessage: 'price of hilsa?', businessName: 'Fresh Flow', customerNumber: FROM,
         });
-        expect(deps.vectorService.setSemanticCachedResponse).toHaveBeenCalledWith('price of hilsa?', 'GENERAL', expect.objectContaining({ reply: expect.any(String) }), 'default');
+        expect(deps.vectorService.setSemanticCachedResponse).toHaveBeenCalledWith('price of hilsa?', 'GENERAL', { reply: 'ইলিশ আজ ১২০০ টাকা কেজি।' }, 'default');
         expect(out.delayMs).toBe(800 + 5 * 80); // 5 words
         expect(calls.timers[0].ms).toBe(out.delayMs);
         expect(calls.queued).toEqual([]); // only after the delay
@@ -332,10 +343,18 @@ describe('failures go to the AI retry queue', () => {
         deps.aiService.generateAutoReply.mockRejectedValue(new Error('quota exceeded'));
         expect(await runAutoReply(deps, msg('hello'))).toEqual({ status: 'retry', error: 'quota exceeded' });
         expect(deps.db.addAIRetryTask).toHaveBeenCalledWith(FROM, 'hello', {
-            context: 'catalog context', history: 'history...', userMessage: 'hello', businessName: 'Fresh Flow',
-            customerNumber: FROM, notifyName: 'Rahim', receivedAt: '2026-12-02T10:00:00.000Z',
+            userMessage: 'hello', customerNumber: FROM, notifyName: 'Rahim', receivedAt: '2026-12-02T10:00:00.000Z',
+            messageId: 42, whatsappId: 'false_wid_1', mediaPath: null, mediaType: null,
         });
+        expect(deps.vectorService.getUnifiedContext).not.toHaveBeenCalled(); // saving the task needs no AI
         expect(calls.timers).toEqual([]);
+    });
+
+    test('a retry that fails again is reported to the worker, not queued twice', async () => {
+        const { deps } = makeDeps();
+        deps.aiService.generateAutoReply.mockRejectedValue(new Error('quota exceeded'));
+        expect(await runAutoReply(deps, msg('hello', { isRetry: true }))).toEqual({ status: 'retry', error: 'quota exceeded' });
+        expect(deps.db.addAIRetryTask).not.toHaveBeenCalled();
     });
 
     test('a failing retry queue is logged, never thrown', async () => {

@@ -17,9 +17,12 @@ const addAIRetryTask = async (chatId, userMessage, payload, ctx) => {
     return { id: row ? row.id : null };
 };
 
-/** Pending tasks with fewer than 5 tries, oldest first. */
+/** Waiting tasks with fewer than 5 tries, oldest first; a failed one rests 2 min per try before the next. */
 const getPendingAIRetryTasks = async (limit = 5, ctx) => many(
-    "SELECT * FROM ai_generation_queue WHERE status = 'pending' AND retry_count < 5 ORDER BY id ASC LIMIT $1",
+    `SELECT * FROM ai_generation_queue
+     WHERE retry_count < 5
+       AND (status = 'pending' OR (status = 'failed' AND updated_at <= now() - retry_count * interval '2 minutes'))
+     ORDER BY id ASC LIMIT $1`,
     [limit],
     ctx,
 );
@@ -37,10 +40,13 @@ const updateAIRetryStatus = async (id, status, error = null, ctx) => ({
 
 const deleteAIRetryTask = async (id, ctx) => ({ changes: await changes('DELETE FROM ai_generation_queue WHERE id = $1', [id], ctx) });
 
-/** Startup: tasks left 'processing' by a crash go back to 'pending'. */
-const resetStaleAIRetryTasks = async (ctx) => ({
-    changes: await changes("UPDATE ai_generation_queue SET status = 'pending' WHERE status = 'processing'", [], ctx),
-});
+/** Startup: tasks left 'processing' by a crash go back to 'pending'; finished / given-up ones go after 7 days. */
+const resetStaleAIRetryTasks = async (ctx) => {
+    await changes(
+        `DELETE FROM ai_generation_queue
+         WHERE (status = 'done' OR (status = 'failed' AND retry_count >= 5)) AND updated_at < now() - interval '7 days'`, [], ctx);
+    return { changes: await changes("UPDATE ai_generation_queue SET status = 'pending' WHERE status = 'processing'", [], ctx) };
+};
 
 /** Did staff (or the AI) send this customer anything after sinceTimestamp? */
 const hasRepliedSince = async (number, sinceTimestamp, ctx) => !!(await one(
@@ -51,10 +57,11 @@ const hasRepliedSince = async (number, sinceTimestamp, ctx) => !!(await one(
 
 /**
  * Customer messages of the last `hours` with no later answer, nothing in the outbox or AI queue for the
- * number, and AI not paused / handed over for the customer (offline recovery), oldest first.
+ * number, and AI not paused / handed over for the customer (offline recovery), oldest first. A finished or
+ * given-up task (5 tries) covers only the messages that came before it.
  */
 const getUnrepliedIncomingMessages = async (hours = 24, ctx) => many(
-    `SELECT m1.id, m1.number, m1.text, m1.timestamp, m1.metadata, c.name AS contact_name
+    `SELECT m1.id, m1.number, m1.text, m1.timestamp, m1.metadata, m1.whatsapp_id, m1.media_path, m1.media_type, c.name AS contact_name
      FROM messages m1
      LEFT JOIN customers c ON c.number = m1.number
      WHERE m1.type = 'received'
@@ -69,7 +76,9 @@ const getUnrepliedIncomingMessages = async (hours = 24, ctx) => many(
        AND NOT EXISTS (SELECT 1 FROM outgoing_queue oq WHERE oq.chat_id LIKE '%' || m1.number || '%')
        AND NOT EXISTS (
            SELECT 1 FROM ai_generation_queue agq
-           WHERE agq.chat_id LIKE '%' || m1.number || '%' OR agq.payload::text LIKE '%' || m1.number || '%')
+           WHERE (agq.chat_id LIKE '%' || m1.number || '%' OR agq.payload::text LIKE '%' || m1.number || '%')
+             AND (agq.status IN ('pending', 'processing') OR (agq.status = 'failed' AND agq.retry_count < 5)
+                  OR agq.created_at >= m1.timestamp))
      ORDER BY m1.id ASC`,
     [new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()],
     ctx,

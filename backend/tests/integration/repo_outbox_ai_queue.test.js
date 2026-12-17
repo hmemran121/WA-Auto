@@ -110,6 +110,16 @@ describe('AI retry queue', () => {
         await db.updateAIRetryStatus(a.id, 'failed', 'quota');
         expect(await aiRow(a.id)).toMatchObject({ status: 'failed', retry_count: 1, last_error: 'quota' });
 
+        // a failed task comes back after a pause that grows with the tries (2 min, 4 min, ...), at most 5 tries
+        const listed = async () => (await db.getPendingAIRetryTasks(1000)).some((r) => r.id === a.id);
+        expect(await listed()).toBe(false);
+        await testQuery("UPDATE ai_generation_queue SET updated_at = now() - interval '3 minutes' WHERE id = $1", [a.id]);
+        expect(await listed()).toBe(true);
+        await testQuery('UPDATE ai_generation_queue SET retry_count = 2 WHERE id = $1', [a.id]);
+        expect(await listed()).toBe(false);
+        await testQuery("UPDATE ai_generation_queue SET retry_count = 5, updated_at = now() - interval '1 day' WHERE id = $1", [a.id]);
+        expect(await listed()).toBe(false);
+
         expect(await db.deleteAIRetryTask(a.id)).toEqual({ changes: 1 });
         expect(await db.deleteAIRetryTask(a.id)).toEqual({ changes: 0 });
     });
@@ -120,6 +130,19 @@ describe('AI retry queue', () => {
         const res = await db.resetStaleAIRetryTasks();
         expect(res.changes).toBeGreaterThanOrEqual(1);
         expect((await aiRow(id)).status).toBe('pending');
+    });
+
+    test('resetStaleAIRetryTasks drops finished and given-up tasks after 7 days', async () => {
+        const ids = [];
+        for (const [status, tries] of [['done', 0], ['failed', 5], ['failed', 1]]) {
+            const { id } = await db.addAIRetryTask('b43aiq2-old', 'x', {});
+            await testQuery("UPDATE ai_generation_queue SET status = $2, retry_count = $3, updated_at = now() - interval '8 days' WHERE id = $1", [id, status, tries]);
+            ids.push(id);
+        }
+        await db.resetStaleAIRetryTasks();
+        expect(await aiRow(ids[0])).toBeUndefined();
+        expect(await aiRow(ids[1])).toBeUndefined();
+        expect((await aiRow(ids[2])).status).toBe('failed');
     });
 
     test('hasRepliedSince: a sent message after the time (number formatted)', async () => {
