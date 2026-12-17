@@ -160,12 +160,9 @@ const AuthenticatedApp: React.FC = () => {
 
   const checkBackOrders = useRef(async () => {
     try {
-      const res = await apiFetch('/api/ai-brain/products?limit=1000');
+      const res = await apiFetch('/api/ai-brain/products/back-order-count');
       const data = await res.json();
-      if (data.success) {
-        const count = data.products.filter((p: any) => p.stock_quantity < 0).length;
-        setBackOrderCount(count);
-      }
+      if (data.success) setBackOrderCount(data.count);
     } catch (e) { }
   }).current;
 
