@@ -84,7 +84,7 @@ router.put('/catalog/rates', async (req, res) => {
     try {
         const { rates } = req.body;
         if (!Array.isArray(rates)) {
-            return res.status(400).json({ success: false, error: 'Rates array is required [{ id, price }]' });
+            return res.status(400).json({ success: false, error: 'Rates array is required [{ id, price, sizes: [{ name, price }] }]' });
         }
 
         await fishService.updateCatalogRates(rates, req.tenantId);
@@ -93,7 +93,7 @@ router.put('/catalog/rates', async (req, res) => {
             message: 'Fish market rates updated successfully in catalog'
         });
     } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+        res.status(err.status || 500).json({ success: false, error: err.message });
     }
 });
 

@@ -7,7 +7,7 @@
  */
 
 const { customerDueSql } = require('../../core/ledger/balances'); // B-1b: dues from the ledger once live
-const { query } = require('../../core/database/db-pg');
+const { query, withTransaction } = require('../../core/database/db-pg');
 const phoneFormatter = require('../../utils/phoneFormatter');
 const { emitToService } = require('../../core/auth/socket-policy');
 
@@ -224,13 +224,20 @@ const getFishCatalog = async (tenantId) => {
     const effectiveTenantId = tenantId || '00000000-0000-0000-0000-000000000001';
     const res = await query(`
         SELECT id, name, price, regular_price, sale_price, stock_quantity, stock_status, 
-               category_id, image_url, description
+               category_id, image_url, description, variants
         FROM intelligent_product_catalog
         WHERE (tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000001' OR tenant_id IS NULL)
         ORDER BY updated_at DESC, id DESC;
     `, [effectiveTenantId]);
 
-    return res.rows;
+    // sizes: the variants with the names orders use
+    const { variantList, variantNameOf } = require('../../core/orders/order-items'); // here: it requires this file
+    return res.rows.map(({ variants, ...product }) => ({
+        ...product,
+        sizes: variantList(variants)
+            .map((v, i) => (v && typeof v === 'object' ? { name: variantNameOf(v, i), price: String(v.price ?? '') } : null))
+            .filter(Boolean),
+    }));
 };
 
 /**
@@ -257,18 +264,51 @@ const deleteFishProduct = async (id, tenantId) => {
     return true;
 };
 
+/** A refused rate update; the route answers with this status. */
+const rateError = (message, status) => Object.assign(new Error(message), { status });
+
+const ratePrice = (value, label) => {
+    const price = String(value ?? '').replace(/[৳,\s]/g, '');
+    if (!/^\d+(\.\d+)?$/.test(price) || Number(price) <= 0 || Number(price) > 10000000) {
+        throw rateError(`"${label}" needs a price above 0. Nothing was saved.`, 400);
+    }
+    return price;
+};
+
 /**
- * Bulk update daily prices in intelligent_product_catalog
+ * Bulk update daily prices in intelligent_product_catalog: all of them, or none when one is refused.
+ * rateUpdates: [{ id, price?, sizes?: [{ name, price }] }]; size names as in getFishCatalog(). A size's price is
+ * what the AI quotes and what an order for that size costs. Orders change the stock inside the same JSON, so the
+ * row is locked and only the price is replaced.
  */
 const updateCatalogRates = async (rateUpdates = [], tenantId) => {
-    for (const item of rateUpdates) {
-        if (!item.id || item.price === undefined) continue;
-        await query(`
-            UPDATE intelligent_product_catalog
-            SET price = $1, updated_at = NOW()
-            WHERE id = $2 AND (tenant_id = $3 OR tenant_id = '00000000-0000-0000-0000-000000000001');
-        `, [String(item.price), item.id, tenantId]);
-    }
+    const { variantList, variantNameOf } = require('../../core/orders/order-items'); // here: it requires this file
+    const updates = rateUpdates
+        .filter((u) => u && u.id && (u.price !== undefined || (Array.isArray(u.sizes) && u.sizes.length)))
+        .sort((x, y) => Number(x.id) - Number(y.id)); // one lock order for everybody
+    await withTransaction(async (client) => {
+        for (const { id, price, sizes } of updates) {
+            const { rows: [product] } = await client.query(`
+                SELECT name, variants FROM intelligent_product_catalog
+                WHERE id = $1 AND (tenant_id = $2 OR tenant_id = '00000000-0000-0000-0000-000000000001' OR tenant_id IS NULL)
+                FOR UPDATE;
+            `, [id, tenantId]);
+            if (!product) throw rateError('A product on the sheet is no longer in the catalog. Nothing was saved; refresh and try again.', 409);
+            if (price !== undefined) {
+                await client.query('UPDATE intelligent_product_catalog SET price = $1, updated_at = NOW() WHERE id = $2',
+                    [ratePrice(price, product.name), id]);
+            }
+            if (!Array.isArray(sizes) || !sizes.length) continue;
+            const list = variantList(product.variants);
+            for (const size of sizes) {
+                const matches = list.filter((v, i) => v && typeof v === 'object' && variantNameOf(v, i) === String(size.name).trim());
+                if (matches.length !== 1) throw rateError(`"${product.name}" has no single size "${size.name}". Nothing was saved; refresh and try again.`, 409);
+                matches[0].price = ratePrice(size.price, `${product.name} (${size.name})`);
+            }
+            await client.query('UPDATE intelligent_product_catalog SET variants = $1::jsonb, updated_at = NOW() WHERE id = $2',
+                [JSON.stringify(Array.isArray(product.variants) ? list : { ...product.variants, items: list }), id]);
+        }
+    });
     return true;
 };
 
