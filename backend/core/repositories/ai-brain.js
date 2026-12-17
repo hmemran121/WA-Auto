@@ -121,6 +121,10 @@ const countAIProductsPendingVector = async () => {
     return row?.count || 0;
 };
 
+/** Products on back-order: stock below zero (a number). */
+const countBackOrders = async () =>
+    (await one('SELECT COUNT(*)::int AS count FROM intelligent_product_catalog WHERE stock_quantity < 0')).count;
+
 /**
  * A new product. Resolves { id }. technical_attributes (or specifications) is plain text such as
  * "Fit: Slim | Stretch: Low"; none gives '' (TEXT since migration 1766361600000).
@@ -372,6 +376,7 @@ module.exports = {
     getAIProductById,
     countAIProducts,
     countAIProductsPendingVector,
+    countBackOrders,
     addAIProduct,
     updateAIProduct,
     deleteAIProduct,

@@ -82,6 +82,7 @@ const RULES = [
     R(WRITE, '/api/ai-brain/categories/**', any('catalog.manage')),
     R(WRITE, '/api/ai-brain/categories', any('catalog.manage')),
     R(GET, '/api/ai-brain/products', any('catalog.view')),
+    R(GET, '/api/ai-brain/products/back-order-count', any('catalog.view')),
     R(WRITE, '/api/ai-brain/products/**', any('catalog.manage')),
     R(WRITE, '/api/ai-brain/products', any('catalog.manage')),
     R(ALL, '/api/ai-brain/configs/**', any('ai.config')),
