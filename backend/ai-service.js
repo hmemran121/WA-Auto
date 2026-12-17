@@ -428,25 +428,8 @@ ${tagVocabulary}`;
                 .join('\n');
         }
 
-        // ── Semantic Cache Check (10ms Latency, 0 Tokens) ─────────────────────
-        const vectorService = require('./vector-service');
-        const cachedHit = await vectorService.getSemanticCachedResponse(userMessage, detectedIntent, 'default');
-        if (cachedHit) {
-            return {
-                finalOutput: cachedHit,
-                inputTokens: 0,
-                outputTokens: 0,
-                metadata: {
-                    customer_number: customerNumber,
-                    query: userMessage,
-                    context: '[SEMANTIC CACHE HIT]',
-                    handover: cachedHit.handover ? 1 : 0,
-                    intel: cachedHit.intel,
-                    detected_intent: detectedIntent
-                }
-            };
-        }
-
+        // No cache here: the answer cache is read and written in core/messaging/auto-reply.js only, which knows
+        // whether an answer is safe to reuse (this place used to cache every reply, orders and addresses included).
         const inputTokens = await model.countTokens(systemPrompt);
         const result = await model.generateContent(systemPrompt);
         const response = await result.response;
@@ -476,9 +459,6 @@ ${tagVocabulary}`;
             intel: intel,
             detected_intent: detectedIntent
         };
-
-        // Cache the clean response asynchronously for future queries
-        vectorService.setSemanticCachedResponse(userMessage, detectedIntent, finalOutputObj, 'default').catch(() => {});
 
         return {
             finalOutput: finalOutputObj,

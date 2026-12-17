@@ -53,6 +53,19 @@ test('isAIRetryQueuedForNumber finds a task by chat id or by the number inside t
 test('getUnrepliedIncomingMessages: only messages nobody answered, queued or paused', async () => {
     const rows = (await db.getUnrepliedIncomingMessages(24)).filter((r) => ALL.includes(r.number));
     expect(rows.map((r) => r.number)).toEqual([A]);
-    expect(rows[0]).toMatchObject({ text: 'hi', contact_name: null });
+    expect(rows[0]).toMatchObject({ text: 'hi', contact_name: null, whatsapp_id: null, media_path: null, media_type: null });
     expect((await db.getUnrepliedIncomingMessages(0)).filter((r) => ALL.includes(r.number))).toEqual([]);
+});
+
+test('a finished or given-up task covers only the messages before it, not later ones', async () => {
+    const mine = async () => (await db.getUnrepliedIncomingMessages(24)).filter((r) => r.number === A);
+    await testQuery("INSERT INTO ai_generation_queue (chat_id, user_message, payload, status) VALUES ($1, 'hi', '{}', 'done')", [A]);
+    expect(await mine()).toEqual([]);
+    await testQuery("UPDATE ai_generation_queue SET created_at = now() - interval '40 minutes' WHERE chat_id = $1", [A]);
+    expect(await mine()).toHaveLength(1);
+    await testQuery("UPDATE ai_generation_queue SET status = 'failed', retry_count = 1 WHERE chat_id = $1", [A]);
+    expect(await mine()).toEqual([]); // still being retried
+    await testQuery("UPDATE ai_generation_queue SET retry_count = 5 WHERE chat_id = $1", [A]);
+    expect(await mine()).toHaveLength(1);
+    await testQuery('DELETE FROM ai_generation_queue WHERE chat_id = $1', [A]);
 });

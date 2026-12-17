@@ -57,7 +57,8 @@ module.exports = function register(app, ctx) {
                 pureQuery,
                 intentKey,
                 typeof responseText === 'string' ? JSON.parse(responseText) : (responseText || { reply: 'Default approved answer.' }),
-                'default'
+                'default',
+                { curated: true }
             );
             if (isGolden) {
                 const cleanQuery = pureQuery.toLowerCase().replace(/[^\w\s\u0980-\u09FF]/gi, '').trim();

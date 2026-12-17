@@ -1,6 +1,7 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 require('dotenv').config();
 const dbUtils = require('./db');
+const { isShareableQuestion } = require('./core/messaging/cache-policy');
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const EMBEDDING_MODEL = 'gemini-embedding-001';
@@ -664,6 +665,13 @@ class VectorService {
             .slice(0, limit);
     }
 
+    /** Does this question mean the same in every chat? (core/messaging/cache-policy.js) */
+    async isShareableQuestion(queryText) {
+        const { products } = await this.getIndex();
+        return isShareableQuestion(queryText, products.flatMap((p) => [p.name, ...(Array.isArray(p.aliases) ? p.aliases : [])]));
+    }
+
+    // Only golden answers (approved by staff) and questions that stand on their own are served.
     async getSemanticCachedResponse(queryText, intent, tenantId = 'default', queryEmbedding = null) {
         try {
             const languageNeutralParser = require('./utils/languageNeutralParser');
@@ -674,13 +682,14 @@ class VectorService {
                 return null;
             }
 
+            const shareable = await this.isShareableQuestion(queryText);
             const crypto = require('crypto');
             const cleanQuery = queryText.toLowerCase().replace(/[^\w\s\u0980-\u09FF]/gi, '').trim();
             const queryHash = crypto.createHash('md5').update(`${tenantId}_${cleanQuery}`).digest('hex');
             
             // 🔒 TIER 1: Exact Query Hash Match (Zero-Miss High Precision)
             const exactHit = await dbUtils.getCachedAIResponse(queryHash);
-            if (exactHit && exactHit.response_text) {
+            if (exactHit && exactHit.response_text && (exactHit.is_golden || shareable)) {
                 const liveHash = await dbUtils.getCatalogVersionHash();
                 if (exactHit.is_golden || !exactHit.catalog_version_hash || exactHit.catalog_version_hash === liveHash) {
                     dbUtils.incrementCacheHit(exactHit.id);
@@ -697,7 +706,7 @@ class VectorService {
 
             if (queryEmbedding && queryEmbedding.length > 0) {
                 const semanticHit = await this.findSemanticCacheHit(queryEmbedding, threshold);
-                if (semanticHit && semanticHit.response_text) {
+                if (semanticHit && semanticHit.response_text && (semanticHit.is_golden || shareable)) {
                     const liveHash = await dbUtils.getCatalogVersionHash();
                     if (semanticHit.is_golden || !semanticHit.catalog_version_hash || semanticHit.catalog_version_hash === liveHash) {
                         dbUtils.incrementCacheHit(semanticHit.id);
@@ -716,8 +725,10 @@ class VectorService {
         }
     }
 
-    async setSemanticCachedResponse(queryText, intent, responseObj, tenantId = 'default') {
+    // curated: added by staff on the cache page, any question is allowed
+    async setSemanticCachedResponse(queryText, intent, responseObj, tenantId = 'default', { curated = false } = {}) {
         try {
+            if (!curated && !(await this.isShareableQuestion(queryText))) return;
             // Skip caching for private personalized intents
             const NON_CACHEABLE_INTENTS = ['ORDER_CONFIRMATION_BUYING', 'ORDER_STATUS_TRACKING', 'DISCOUNT_NEGOTIATION', 'CRM_LIFECYCLE', 'CUSTOMER_SUPPORT_HANDOVER'];
             if (NON_CACHEABLE_INTENTS.includes(intent)) return;

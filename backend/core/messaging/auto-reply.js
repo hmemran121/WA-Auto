@@ -19,12 +19,21 @@
 const crypto = require('crypto'); // node:crypto: the global `crypto` is WebCrypto, which has no createHash
 const languageNeutralParser = require('../../utils/languageNeutralParser');
 const { mediaKind } = require('./media-kinds');
+const { isShareableAnswer } = require('./cache-policy');
 
 const UNCLEAR_AUDIO = '[অস্পষ্ট]';
 
 // 🔒 GUARD 2: Specific keyword check for MANUAL handover request
-const HANDOVER_PATTERN = /(talk to human|agent|মানুষ|অধিকার|মালিক|human|customer care)/i;
+// A person is asked for, not just mentioned: "৫ জন মানুষের জন্য কত কেজি?" used to count and got no answer at all.
+const PERSON = '(?:মানুষ|মালিক|ম্যানেজার|প্রতিনিধি|এজেন্ট|স্টাফ)';
+const HANDOVER_PATTERN = new RegExp([
+    '\\b(?:human|agent|real person|customer (?:care|support|service))\\b',
+    'কাস্টমার (?:কেয়ার|কেয়ার|সাপোর্ট|সার্ভিস)', 'ভোক্তা অধিকার',
+    `${PERSON}(?:ের|র)? (?:সাথে|সঙ্গে|নাম্বার|নম্বর)`, `${PERSON}(?:কে)? (?:দেন|দিন|দাও|চাই|লাগবে|ডাকেন|ডাকুন)`,
+    '\\b(?:manush|malik|manager)(?:er| er)? (?:sathe|shathe|songe|number)',
+].join('|'), 'i');
 const HANDOVER_TITLE = '🙋 কাস্টমার মানুষের সাথে কথা বলতে চান';
+const HANDOVER_CONFIRMATION = 'আপনার অনুরোধ পেয়েছি। আমাদের একজন প্রতিনিধি যত দ্রুত সম্ভব এখানেই আপনার সাথে কথা বলবেন। ধন্যবাদ।';
 const ORDER_NOT_UNDERSTOOD = 'আপনার অর্ডারের পণ্যগুলো ঠিক বুঝতে পারিনি। অনুগ্রহ করে পণ্যের নাম ও পরিমাণ আরেকবার লিখবেন? আমাদের টিমও আপনার সাথে যোগাযোগ করবে।';
 const ORDER_RECEIVED = 'ধন্যবাদ! আপনার অর্ডারের অনুরোধ পেয়েছি। আমাদের টিম যাচাই করে শীঘ্রই মোট বিলসহ মেমো পাঠাবে।';
 
@@ -75,19 +84,19 @@ const semanticCache = async (deps, text, normalizedQuery, queryAnalysis) => {
     return { cachedResponse: null, queryEmbedding };
 };
 
-/** A cache row becomes the same shape as a model result. */
+/** A cache row becomes the same shape as a model result. Its intel is about whoever asked first: never used. */
 const fromCache = (cachedResponse) => {
     try {
         const parsedHit = JSON.parse(cachedResponse.response_text);
-        return { reply: parsedHit.reply || cachedResponse.response_text, handover: false, action: null, intel: parsedHit.intel || null, cached: true };
+        return { reply: parsedHit.reply || cachedResponse.response_text, handover: false, action: null, cached: true };
     } catch (e) {
         return { reply: cachedResponse.response_text, handover: false, action: null, cached: true };
     }
 };
 
-/** Layer 3: full model reply; static FAQ answers are written to the semantic cache. */
-const generateReply = async (deps, { text, from, profile, enhancedContext, queryEmbedding, queryAnalysis }) => {
-    const { aiService, vectorService } = deps;
+/** Layer 3: full model reply; answers that hold nothing about this customer are written to the semantic cache. */
+const generateReply = async (deps, { text, from, cleanFrom, notifyName, profile, enhancedContext, queryEmbedding, queryAnalysis }) => {
+    const { db, aiService, vectorService } = deps;
     const contextStr = await vectorService.getUnifiedContextWithEmb(text, from, queryEmbedding);
     const aiResult = await aiService.generateAutoReply({
         context: contextStr,
@@ -97,11 +106,13 @@ const generateReply = async (deps, { text, from, profile, enhancedContext, query
         customerNumber: from,
     });
 
-    // Save to Cache if it's a static FAQ browsing query
-    if (aiResult && aiResult.reply && !aiResult.action && queryAnalysis.isStaticFAQ) {
+    // Save to Cache if it's a static FAQ browsing query (vector-service checks the question itself)
+    if (queryAnalysis.isStaticFAQ && isShareableAnswer(aiResult, { context: enhancedContext })) {
         try {
+            const customer = await db.getCustomerByNumber(cleanFrom);
+            if (!isShareableAnswer(aiResult, { context: enhancedContext, names: [notifyName, customer && customer.name] })) return aiResult;
             const detectedIntent = aiResult.detected_intent || (aiResult.intel ? aiResult.intel.detected_intent : 'GENERAL');
-            await vectorService.setSemanticCachedResponse(text, detectedIntent, aiResult, 'default');
+            await vectorService.setSemanticCachedResponse(text, detectedIntent, { reply: aiResult.reply }, 'default');
         } catch (e) { console.error('[Cache] Save Error:', e.message); }
     }
     return aiResult;
@@ -174,21 +185,21 @@ const queueIntentMedia = async (deps, { action, chatId, cleanNumber, notifyName 
     debugLog(`[AI Hook] 📦 Automated Media Queued for intent: ${action}`);
 };
 
-/** PRODUCTION-GRADE RECOVERY: the message goes to the AI retry queue (workers/ai-retry.js). */
-const queueRetry = async (deps, { from, text, notifyName, timestamp }) => {
-    const { db, vectorService } = deps;
+/**
+ * The message goes to the AI retry queue (workers/ai-retry.js). Only the message itself is saved: building the AI
+ * context here needed the same AI service that had just failed, and the task was then lost.
+ */
+const queueRetry = async ({ db }, { from, text, notifyName, timestamp, savedMsgId, whatsappId, media }) => {
     try {
-        const contextStr = await vectorService.getUnifiedContext(text, from);
-        const enhancedContext = await db.getEnhancedConversationContext(from, 10);
-        const profile = await db.getBusinessProfile();
         await db.addAIRetryTask(from, text, {
-            context: contextStr,
-            history: enhancedContext.fullContext,
             userMessage: text,
-            businessName: profile.company_name,
             customerNumber: from,
             notifyName,
-            receivedAt: timestamp, // The anchor for the Hybrid Filter
+            receivedAt: timestamp, // The anchor for "answered meanwhile?"
+            messageId: savedMsgId,
+            whatsappId,
+            mediaPath: (media && media.path) || null,
+            mediaType: (media && media.type) || null,
         });
         console.log(`[AI Hook] 📦 Generation Task saved to Retry Queue for ${from}`);
         return true;
@@ -234,7 +245,7 @@ const textForMedia = (caption, understood) => {
 
 /**
  * msg: { from (raw sender id), cleanFrom (formatted number), text, notifyName, whatsappId, savedMsgId, timestamp,
- *        media? { path, type } }
+ *        media? { path, type }, isRetry? (from workers/ai-retry.js: a failure is returned, not queued again) }
  * Resolves with what happened: { status: 'off' | 'media-unreadable' | 'handover' | 'system-task' | 'no-reply' |
  * 'queued' | 'retry', aiResult? }
  */
@@ -268,6 +279,13 @@ const runAutoReply = async (deps, msg) => {
 
         if (isHandoverRequest(text)) {
             await raiseHandover(deps, from, notifyName);
+            // Staff may be away: the customer must not be left without any answer
+            const number = phoneFormatter.formatNumber(from);
+            try {
+                await db.addOutgoingQueue(`${number}@c.us`, HANDOVER_CONFIRMATION, null, {}, { customer_number: number, contactName: notifyName, kind: 'handover_confirmation' });
+            } catch (qErr) {
+                console.error('[AI Hook] Failed to queue the handover confirmation:', qErr.message);
+            }
             return { status: 'handover' };
         }
 
@@ -292,7 +310,7 @@ const runAutoReply = async (deps, msg) => {
             console.log(`[Cache Hit] 🎯 Fast AI Cache Response served for: "${text.substring(0, 30)}..."`);
             aiResult = fromCache(cachedResponse);
         } else {
-            aiResult = await generateReply(deps, { text, from, profile, enhancedContext, queryEmbedding, queryAnalysis });
+            aiResult = await generateReply(deps, { text, from, cleanFrom, notifyName, profile, enhancedContext, queryEmbedding, queryAnalysis });
         }
 
         if (!aiResult.reply) return { status: 'no-reply', aiResult };
@@ -338,10 +356,10 @@ const runAutoReply = async (deps, msg) => {
         return { status: 'queued', aiResult, delayMs: thinkingDelay, ...(usedMedia ? { understoodText: text } : {}) };
     } catch (err) {
         console.error('[AI Hook] Error during auto-reply generation. Queuing for retry:', err.message);
-        await queueRetry(deps, { from, text, notifyName, timestamp });
+        if (!msg.isRetry) await queueRetry(deps, msg);
         debugLog(`[AI Hook] ❌ Error: ${err.message}`);
         return { status: 'retry', error: err.message };
     }
 };
 
-module.exports = { runAutoReply, isHandoverRequest, normalizeQuery, HANDOVER_PATTERN };
+module.exports = { runAutoReply, isHandoverRequest, normalizeQuery, HANDOVER_PATTERN, HANDOVER_CONFIRMATION };
