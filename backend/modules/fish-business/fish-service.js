@@ -8,6 +8,7 @@
 
 const { customerDueSql } = require('../../core/ledger/balances'); // B-1b: dues from the ledger once live
 const { query, withTransaction } = require('../../core/database/db-pg');
+const aiBrain = require('../../core/repositories/ai-brain');
 const phoneFormatter = require('../../utils/phoneFormatter');
 const { emitToService } = require('../../core/auth/socket-policy');
 
@@ -134,10 +135,23 @@ const calculateHybridOrder = ({
 };
 
 /**
+ * The name messages are signed with (AI Brain → business profile), '' when none is saved: the name line is then
+ * left out. Not written as {CompanyName}: the WhatsApp worker would send that word itself.
+ */
+const getBusinessName = async () => {
+    try {
+        return String((await aiBrain.getBusinessProfile()).company_name || '').trim();
+    } catch (e) {
+        console.error('[Fish] Business name not read:', e.message);
+        return '';
+    }
+};
+
+/**
  * Generate Spintax-enabled Morning Fish Market Price List. A fish with sizes ([{ name, price }]) lists the price
  * of each size; its base prices are left out (they contradict the sizes).
  */
-const generateDailyRateSpintax = (items, dateStr = '', customNote = '') => {
+const generateDailyRateSpintax = (items, dateStr = '', customNote = '', businessName = '') => {
     const today = dateStr || new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
 
     let itemLines = items.map((item) => {
@@ -162,7 +176,7 @@ const generateDailyRateSpintax = (items, dateStr = '', customNote = '') => {
         (customNote ? `📌 *বিশেষ দ্রষ্টব্য:* ${customNote}\n\n` : '') +
         `📦 {প্যাকেজিং: থার্মোকল আইস বক্সে সুরক্ষিত ডেলিভারি|হোম ডেলিভারি সুবিধা আছে}\n` +
         `📲 {অর্ডার করতে সরাসরি মেসেজে জানান অথবা কল করুন|বুকিংয়ের জন্য আপনার পছন্দ জানান}.\n` +
-        `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ},\n*{CompanyName}*`;
+        `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ}${businessName ? `,\n*${businessName}*` : ''}`;
 
     return template;
 };
@@ -178,7 +192,8 @@ const formatFishMemo = ({
     discount = 0,
     previousDue = 0,
     amountPaid = 0,
-    orderId = ''
+    orderId = '',
+    businessName = ''
 }) => {
     const calc = calculateHybridOrder({
         items,
@@ -215,7 +230,7 @@ const formatFishMemo = ({
         (calc.amountPaid > 0 ? `✅ *পরিশোধিত:* ৳${calc.amountPaid.toLocaleString()}\n` : '') +
         `📌 *অবশিষ্ট বকেয়া:* *৳${calc.netBalance.toLocaleString()}*\n\n` +
         `📦 {প্যাকেজিং: থার্মোকল আইস বক্সে সুরক্ষিত অবস্থায় পৌঁছে দেওয়া হবে|তাজা মাছ বরফ বক্সে পাঠানো হচ্ছে}.\n` +
-        `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ},\n*{CompanyName}*`;
+        `{ধন্যবাদান্তে|আন্তরিক শুভেচ্ছাসহ}${businessName ? `,\n*${businessName}*` : ''}`;
 
     return {
         memoText: memo,
@@ -396,6 +411,7 @@ module.exports = {
     CUT_STYLE_LABELS,
     calculateFishOrder,
     calculateHybridOrder,
+    getBusinessName,
     generateDailyRateSpintax,
     formatFishMemo,
     getFishCatalog,

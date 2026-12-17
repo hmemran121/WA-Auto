@@ -7,6 +7,6 @@
 - **Rules / status / decisions:** `docs/REMEDIATION_HANDOFF.md` — read only when unsure of a rule.
 - **Live numbers:** `npm --prefix backend run status` (git, migrations, type-check baseline, doc budgets).
 - **History:** `grep -i <word> docs/HISTORY.md`, then `git show <hash>` — never read it whole.
-- **AI auto-reply fixes** (PR 36, 37, 38 merged; size prices in the rate broadcast: `feat/broadcast-size-prices`): one customer's cached answer / name / address no longer reaches another (`core/messaging/cache-policy.js`); the retry worker uses the normal auto-reply (order drafts, no double answers, real retries); asking for a human gets a confirmation. A changed price / delivery charge / stock is in the very next answer (version hash covers them). Restarts the hub when merged; no migration.
+- **AI auto-reply fixes** (PR 36–39 merged; business name in the rate broadcast and due reminder: `fix/business-name-in-messages`): one customer's cached answer / name / address no longer reaches another (`core/messaging/cache-policy.js`); the retry worker uses the normal auto-reply (order drafts, no double answers, real retries); asking for a human gets a confirmation. A changed price / delivery charge / stock is in the very next answer (version hash covers them). Restarts the hub when merged; no migration.
 
 Update this file at every checkpoint (active step, last commit, waiting/blockers). Keep ≤ 15 lines.

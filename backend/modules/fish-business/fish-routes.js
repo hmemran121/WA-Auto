@@ -145,17 +145,18 @@ router.post('/calculate-hybrid', (req, res) => {
  * POST /api/v1/fish/rate-sheet/generate
  * Generate anti-ban protected Spintax WhatsApp broadcast template
  */
-router.post('/rate-sheet/generate', (req, res) => {
+router.post('/rate-sheet/generate', async (req, res) => {
     try {
         const { items, dateStr, customNote } = req.body;
         if (!items || !Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, error: 'Items array is required' });
         }
 
-        const template = fishService.generateDailyRateSpintax(items, dateStr, customNote);
+        const businessName = await fishService.getBusinessName();
+        const template = fishService.generateDailyRateSpintax(items, dateStr, customNote, businessName);
         res.json({
             success: true,
-            data: { template }
+            data: { template, businessName }
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -346,18 +347,19 @@ router.get('/dues', async (req, res) => {
  * POST /api/v1/fish/dues/send-reminder
  * 1-Click WhatsApp payment reminder dispatch
  */
-router.post('/dues/send-reminder', (req, res) => {
+router.post('/dues/send-reminder', async (req, res) => {
     try {
         const { phone, customerName, dueAmount, customNote } = req.body;
         if (!phone || dueAmount === undefined) {
             return res.status(400).json({ success: false, error: 'Customer phone and due amount are required' });
         }
 
+        const businessName = await fishService.getBusinessName();
         const reminderText = `{আসসালামু আলাইকুম|নমস্কার|সুপ্রিয় গ্রাহক} *${customerName || 'সম্মানিত ক্রেতা'}*,\n\n` +
             `আশা করি ভালো আছেন। আপনার ফ্রেশ মাছের পূর্বের ক্রয় বাবদ *৳${parseFloat(dueAmount).toLocaleString()}* বকেয়া রয়েছে।\n\n` +
             (customNote ? `📌 *নোট:* ${customNote}\n\n` : '') +
             `📲 অনুগ্রহ করে বিকাশ/নগদে পরিশোধ করে ট্রানজেকশন আইডি জানাতে অনুরোধ করছি।\n\n` +
-            `আপনার অব্যাহত সহযোগিতার জন্য ধন্যবাদ।\n*{CompanyName}*`;
+            `আপনার অব্যাহত সহযোগিতার জন্য ধন্যবাদ।${businessName ? `\n*${businessName}*` : ''}`;
 
         const result = fishService.sendWhatsAppMessage(phone, reminderText);
         res.json({
