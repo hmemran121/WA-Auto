@@ -46,6 +46,13 @@ interface CatalogProduct {
   image_url: string | null;
   category_id: number | null;
   description?: string | null;
+  sizes?: SizePrice[];
+}
+
+/** A size of a product; its price is what the AI quotes and what an order for that size costs. */
+interface SizePrice {
+  name: string;
+  price: string;
 }
 
 interface RateRow {
@@ -54,6 +61,9 @@ interface RateRow {
   size: string;
   wholesaleRate: string;
   retailRate: string;
+  sizes: SizePrice[];
+  /** Prices as they are in the catalog: only what was changed here is sent back. */
+  saved: { retailRate: string; sizes: SizePrice[] };
 }
 
 interface OrderItemRow {
@@ -113,6 +123,29 @@ const parseRate = (priceStr: string | null | undefined): { wholesale: string; re
     retail: String(single),
     size: 'Standard Size'
   };
+};
+
+const toRateRow = (p: CatalogProduct): RateRow => {
+  const parsed = parseRate(p.price);
+  const sizes = p.sizes || [];
+  return {
+    id: p.id,
+    name: p.name,
+    size: parsed.size,
+    wholesaleRate: parsed.wholesale,
+    retailRate: parsed.retail,
+    sizes,
+    saved: { retailRate: parsed.retail, sizes }
+  };
+};
+
+/** The prices changed on this row, or null when there are none. */
+const changedRates = (row: RateRow): { id: number; price?: string; sizes?: SizePrice[] } | null => {
+  if (typeof row.id !== 'number') return null;
+  const sizes = row.sizes.filter((s, i) => s.price !== row.saved.sizes[i]?.price);
+  const priceChanged = row.retailRate !== row.saved.retailRate;
+  if (!priceChanged && sizes.length === 0) return null;
+  return { id: row.id, ...(priceChanged ? { price: row.retailRate } : {}), ...(sizes.length ? { sizes } : {}) };
 };
 
 export const FishBusinessView: React.FC = () => {
@@ -275,16 +308,7 @@ export const FishBusinessView: React.FC = () => {
 
         setRateRows(prev => {
           if (prev.length > 0) return prev;
-          const initialRows: RateRow[] = products.slice(0, 8).map((p: CatalogProduct) => {
-            const parsed = parseRate(p.price);
-            return {
-              id: p.id,
-              name: p.name,
-              size: parsed.size,
-              wholesaleRate: parsed.wholesale,
-              retailRate: parsed.retail
-            };
-          });
+          const initialRows: RateRow[] = products.slice(0, 8).map(toRateRow);
           setGeneratedSpintax(buildLocalSpintax(initialRows, customNote));
           return initialRows;
         });
@@ -355,15 +379,7 @@ export const FishBusinessView: React.FC = () => {
       setActiveSubTab('broadcast');
       return;
     }
-    const parsed = parseRate(p.price);
-    const newRow: RateRow = {
-      id: p.id,
-      name: p.name,
-      size: parsed.size,
-      wholesaleRate: parsed.wholesale,
-      retailRate: parsed.retail
-    };
-    const updated = [...rateRows, newRow];
+    const updated = [...rateRows, toRateRow(p)];
     setRateRows(updated);
     setGeneratedSpintax(buildLocalSpintax(updated, customNote));
     showToast(`'${p.name}' added to rate sheet!`);
@@ -375,16 +391,7 @@ export const FishBusinessView: React.FC = () => {
       showToast('Catalog has no products', 'error');
       return;
     }
-    const allRows: RateRow[] = catalogProducts.map(p => {
-      const parsed = parseRate(p.price);
-      return {
-        id: p.id,
-        name: p.name,
-        size: parsed.size,
-        wholesaleRate: parsed.wholesale,
-        retailRate: parsed.retail
-      };
-    });
+    const allRows: RateRow[] = catalogProducts.map(toRateRow);
     setRateRows(allRows);
     setGeneratedSpintax(buildLocalSpintax(allRows, customNote));
     showToast(`${allRows.length} items added to rate sheet!`);
@@ -414,7 +421,7 @@ export const FishBusinessView: React.FC = () => {
     generatePreview();
   }, [rateRows, customNote]);
 
-  const handleUpdateRateRow = (idx: number, field: keyof RateRow, val: string) => {
+  const handleUpdateRateRow = (idx: number, field: 'size' | 'wholesaleRate' | 'retailRate', val: string) => {
     setRateRows(prev => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], [field]: val };
@@ -422,12 +429,21 @@ export const FishBusinessView: React.FC = () => {
     });
   };
 
+  const handleUpdateSizePrice = (idx: number, sizeIdx: number, price: string) => {
+    setRateRows(prev => prev.map((row, i) => (i === idx
+      ? { ...row, sizes: row.sizes.map((s, j) => (j === sizeIdx ? { ...s, price } : s)) }
+      : row)));
+  };
+
   const handleSaveRatesToCatalog = async () => {
+    const updates = rateRows.map(changedRates).filter(u => u !== null);
+    if (updates.length === 0) {
+      showToast('No price was changed', 'info');
+      return;
+    }
     setIsSavingRates(true);
     try {
-      const updates = rateRows
-        .filter(r => typeof r.id === 'number')
-        .map(r => ({ id: r.id, price: r.retailRate }));
+      const sent = rateRows;
 
       const res = await apiFetch('/api/v1/fish/catalog/rates', {
         method: 'PUT',
@@ -436,6 +452,11 @@ export const FishBusinessView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         showToast('Rates synced to catalog successfully!');
+        // What was sent is now the catalog's price; anything typed meanwhile still counts as changed
+        setRateRows(prev => prev.map(row => {
+          const was = sent.find(r => r.id === row.id);
+          return was ? { ...row, saved: { retailRate: was.retailRate, sizes: was.sizes } } : row;
+        }));
         loadCatalog();
       } else {
         showToast(data.error || 'Failed to sync rates', 'error');
@@ -1316,7 +1337,8 @@ export const FishBusinessView: React.FC = () => {
                       </thead>
                       <tbody className="divide-y divide-line/40 text-xs font-medium">
                         {rateRows.map((row, idx) => (
-                          <tr key={idx} className="hover:bg-surface-3/60 transition-colors">
+                          <React.Fragment key={idx}>
+                          <tr className="hover:bg-surface-3/60 transition-colors">
                             <td className="py-2 px-3 font-bold text-ink">{row.name}</td>
                             <td className="py-2 px-2">
                               <input
@@ -1351,10 +1373,33 @@ export const FishBusinessView: React.FC = () => {
                               </button>
                             </td>
                           </tr>
+                          {row.sizes.map((s, sizeIdx) => (
+                            <tr key={sizeIdx} className="border-0! hover:bg-surface-3/60 transition-colors">
+                              <td colSpan={3} className="py-1.5 pl-6 pr-2 text-mut font-semibold">↳ {s.name}</td>
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={s.price}
+                                  aria-label={`${row.name}, ${s.name}: price`}
+                                  onChange={(e) => handleUpdateSizePrice(idx, sizeIdx, e.target.value)}
+                                  className={`w-20 px-2 py-1 bg-surface-3 border rounded-lg text-xs font-bold text-ink outline-none focus:ring-1 focus:ring-wa-teal ${s.price !== row.saved.sizes[sizeIdx]?.price ? 'border-amber-500' : 'border-line'}`}
+                                />
+                              </td>
+                              <td />
+                            </tr>
+                          ))}
+                          </React.Fragment>
                         ))}
                       </tbody>
                     </table>
                   </div>
+
+                  {rateRows.some(r => r.sizes.length > 0) && (
+                    <p className="text-[11px] font-semibold text-mut">
+                      ↳ Prices per size are what the AI quotes and orders use. They do not follow the retail price above them: change each one, then sync.
+                    </p>
+                  )}
 
                   {/* Customer Broadcast Note */}
                   <div className="pt-2">
