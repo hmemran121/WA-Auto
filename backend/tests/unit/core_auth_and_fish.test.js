@@ -108,6 +108,19 @@ describe('EAIOS Core Architecture & Fish Domain Unit Tests', () => {
             expect(template).toContain('৩৫০');
             expect(template).toContain('১৪০০');
             expect(template).toContain('সীমিত স্টক');
+            expect(template).toContain('🐟 *পদ্মার রুই* (২ - ৩ কেজি)\n   • পাইকারি দর: ৳৩৫০ /কেজি\n   • খুচরা দর: ৳৪২০ /কেজি');
+        });
+
+        test('a fish with sizes lists the price of each size instead of its base prices', () => {
+            const fish = { name: 'নদীর রুই', size: 'Standard Size', wholesaleRate: '553', retailRate: '650' };
+            const text = (sizes) => fishService.generateDailyRateSpintax([{ ...fish, sizes }], '৩১ অক্টোবর ২০২৬');
+            const template = text([{ name: '১-২ কেজি সাইজ', price: '350' }, { name: '৬০০ গ্রাম প্রতি কেজি', price: '480' }, { name: '৫ কেজি', price: '' }]);
+            expect(template).toContain('🐟 *নদীর রুই*\n   • ১-২ কেজি সাইজ: ৳350 /কেজি\n   • ৬০০ গ্রাম প্রতি কেজি: ৳480\n\n');
+            expect(template).not.toMatch(/553|650|Standard Size|৫ কেজি/);
+            // no usable size price: the base prices, as before
+            for (const none of [[], undefined, [{ name: '৫ কেজি', price: '' }]]) {
+                expect(text(none)).toContain('🐟 *নদীর রুই* (Standard Size)\n   • পাইকারি দর: ৳553 /কেজি\n   • খুচরা দর: ৳650 /কেজি');
+            }
         });
     });
 });

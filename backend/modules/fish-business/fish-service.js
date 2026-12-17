@@ -134,7 +134,8 @@ const calculateHybridOrder = ({
 };
 
 /**
- * Generate Spintax-enabled Morning Fish Market Price List
+ * Generate Spintax-enabled Morning Fish Market Price List. A fish with sizes ([{ name, price }]) lists the price
+ * of each size; its base prices are left out (they contradict the sizes).
  */
 const generateDailyRateSpintax = (items, dateStr = '', customNote = '') => {
     const today = dateStr || new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -143,6 +144,11 @@ const generateDailyRateSpintax = (items, dateStr = '', customNote = '') => {
         const wholesale = item.wholesaleRate || item.purchase_price || '';
         const retail = item.retailRate || item.price || '';
         const sizeInfo = item.size || 'স্ট্যান্ডার্ড সাইজ';
+        const sizes = (Array.isArray(item.sizes) ? item.sizes : []).filter((s) => s && s.name && s.price);
+        if (sizes.length) {
+            return `🐟 *${item.name}*\n` + sizes
+                .map((s) => `   • ${s.name}: ৳${s.price}${/(প্রতি কেজি|per kg)/i.test(s.name) ? '' : ' /কেজি'}`).join('\n');
+        }
 
         return `🐟 *${item.name}* (${sizeInfo})\n` +
                (wholesale ? `   • পাইকারি দর: ৳${wholesale} /কেজি\n` : '') +

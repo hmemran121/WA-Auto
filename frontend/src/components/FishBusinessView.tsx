@@ -251,6 +251,12 @@ export const FishBusinessView: React.FC = () => {
   const buildLocalSpintax = (items: RateRow[], note = '') => {
     const today = new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
     const itemLines = items.map(it => {
+      // Same rule as generateDailyRateSpintax (backend): sizes replace the base prices
+      const sizes = it.sizes.filter(s => s.price);
+      if (sizes.length > 0) {
+        return `🐟 *${it.name}*\n` + sizes
+          .map(s => `   • ${s.name}: ৳${s.price}${/(প্রতি কেজি|per kg)/i.test(s.name) ? '' : '/kg'}`).join('\n');
+      }
       const wholesale = it.wholesaleRate ? `   • Wholesale: ৳${it.wholesaleRate}/kg\n` : '';
       const retail = it.retailRate ? `   • Retail: ৳${it.retailRate}/kg` : '';
       return `🐟 *${it.name}* (${it.size || 'Standard'})\n${wholesale}${retail}`;
@@ -1397,7 +1403,7 @@ export const FishBusinessView: React.FC = () => {
 
                   {rateRows.some(r => r.sizes.length > 0) && (
                     <p className="text-[11px] font-semibold text-mut">
-                      ↳ Prices per size are what the AI quotes and orders use. They do not follow the retail price above them: change each one, then sync.
+                      ↳ Prices per size are what the AI quotes, orders use and the broadcast lists (instead of the wholesale and retail price above them). They do not follow the retail price above them: change each one, then sync.
                     </p>
                   )}
 
