@@ -29,6 +29,7 @@ const { exposeStoreCompat } = require('./core/whatsapp/store-compat');
 // The history page code (moved out so a test can run it): F10 exact chat matching; F11 a photo's base64
 // thumbnail is never its text (same rule as cleanBody below)
 const { fetchHistoryInPage } = require('./core/whatsapp/history-page');
+const { createBrowserGuard } = require('./core/whatsapp/browser-guard');
 
 const phoneFormatter = require('./utils/phoneFormatter');
 const { DEFAULT_POLICY, classifyJid, isAllowed, shouldDownloadMedia } = require('./core/messaging/source-policy');
@@ -519,6 +520,7 @@ const robustInitialize = async (retryCount = 0) => {
         // Ensure clean state before start
         await ensureBrowserCleanState();
         
+        client.info = undefined; // from the previous browser: it made the READY fallback think READY had come
         await client.initialize();
         
         // Success: State will be updated by 'ready' event
@@ -773,32 +775,33 @@ client.on('authenticated', () => {
     console.log('[WA-Service] AUTHENTICATED');
     updateState('authenticated');
 
-    // Resiliency: If ready does not fire within 12s due to WA Web sync race-condition, verify and force ready safely
-    setTimeout(async () => {
-        if (lastState.state === 'authenticated' && client.pupPage) {
-            try {
-                const evalPromise = client.pupPage.evaluate(() => typeof window.Store !== 'undefined');
-                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('eval timeout')), 3000));
-                const isReady = await Promise.race([evalPromise, timeoutPromise]).catch(() => false);
-                if (isReady && !client.info) {
-                    console.log('[WA-Service] ⚡ Session verified active in browser. Emitting READY...');
-                    const info = await client.pupPage.evaluate(() => {
-                        return { ...window.Store.Conn?.serialize?.(), wid: window.Store.User?.getMaybeMePnUser?.() || window.Store.User?.getMaybeMeLidUser?.() };
-                    }).catch(() => ({}));
-                    try {
-                        const ClientInfo = require(path.join(__dirname, 'node_modules', 'whatsapp-web.js', 'src', 'structures', 'ClientInfo'));
-                        client.info = new ClientInfo(client, info);
-                    } catch (ciErr) {
-                        client.info = { pushname: 'WhatsApp User', platform: 'web' };
-                    }
-                    client.emit('ready');
-                }
-            } catch (err) {
-                console.warn('[WA-Service] Auth recovery notice:', err.message);
-            }
-        }
-    }, 12000);
+    // READY may not follow (WA Web sync race): browserGuard below retries the fallback and restarts a dead browser
 });
+
+/** READY fallback: the page is signed in and whatsapp-web.js is loaded in it, but its 'ready' event never came. */
+const confirmReady = async () => {
+    if (lastState.state !== 'authenticated' || !client.pupPage || client.info) return;
+    const evalPromise = client.pupPage.evaluate(() => typeof window.Store !== 'undefined' && typeof window.WWebJS !== 'undefined');
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('eval timeout')), 3000));
+    const isReady = await Promise.race([evalPromise, timeoutPromise]).catch(() => false);
+    if (!isReady || client.info || lastState.state !== 'authenticated') return;
+    console.log('[WA-Service] ⚡ Session verified active in browser. Emitting READY...');
+    const info = await client.pupPage.evaluate(() => {
+        return { ...window.Store.Conn?.serialize?.(), wid: window.Store.User?.getMaybeMePnUser?.() || window.Store.User?.getMaybeMeLidUser?.() };
+    }).catch(() => ({}));
+    if (!info.wid || client.info || lastState.state !== 'authenticated') return; // not loaded yet, or the real event came
+    const ClientInfo = require(path.join(__dirname, 'node_modules', 'whatsapp-web.js', 'src', 'structures', 'ClientInfo'));
+    client.info = new ClientInfo(client, info);
+    client.emit('ready');
+};
+
+createBrowserGuard({
+    getState: () => lastState.state,
+    isBrowserConnected: () => !!client.pupBrowser?.isConnected(),
+    isPaused: () => logoutInProgress,
+    confirmReady,
+    restart: triggerAggressiveRestart,
+}).start();
 
 client.on('auth_failure', (msg) => {
     console.error('[WA-Service] AUTH FAILURE', msg);

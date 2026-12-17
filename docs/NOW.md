@@ -5,8 +5,9 @@
 - **Waiting on the user:** free AI keys in AI Failover → AI Key Pool. Migrations: all 25 applied to wa_auto_prod (`1766361600000_product_technical_attributes_text` on 2026-12-06; backup `backend/backups/wa_auto_prod_2026-12-06_before_1766361600000.dump`).
 - **Blockers:** none. Phase C paused until the VPS exists.
 - **Rules / status / decisions:** `docs/REMEDIATION_HANDOFF.md` — read only when unsure of a rule.
+- **WhatsApp dropped every hour, PR open:** `fix/worker-browser-killed`: `resource-watchdog.js` closed the worker's Chrome hourly; `core/whatsapp/browser-guard.js` restarts a dead or stuck one. Needs `npm run dev` stopped and started again on the laptop.
 - **Live numbers:** `npm --prefix backend run status` (git, migrations, type-check baseline, doc budgets).
 - **History:** `grep -i <word> docs/HISTORY.md`, then `git show <hash>` — never read it whole.
-- **AI auto-reply fixes** (PR 36–39 merged; business name in the rate broadcast and due reminder: `fix/business-name-in-messages`): one customer's cached answer / name / address no longer reaches another (`core/messaging/cache-policy.js`); the retry worker uses the normal auto-reply (order drafts, no double answers, real retries); asking for a human gets a confirmation. A changed price / delivery charge / stock is in the very next answer (version hash covers them). Restarts the hub when merged; no migration.
+- **AI auto-reply fixes** (PR 36–40 merged): one customer's cached answer / name / address no longer reaches another (`core/messaging/cache-policy.js`); the retry worker uses the normal auto-reply (order drafts, no double answers, real retries); asking for a human gets a confirmation. A changed price / delivery charge / stock is in the very next answer (version hash covers them). Restarts the hub when merged; no migration.
 
 Update this file at every checkpoint (active step, last commit, waiting/blockers). Keep ≤ 15 lines.
